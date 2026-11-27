@@ -267,11 +267,13 @@ Signals: `damaged(amount, attacker)`, `healed(amount)`, `died(attacker)`,
 ## 7. Infantry
 
 Script: [`player_controller.gd`](../godot/scripts/player/player_controller.gd) ·
-Scene: [`player.tscn`](../godot/scenes/infantry/player.tscn)
+Scene: [`player.tscn`](../godot/scenes/infantry/player.tscn) ·
+Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
 (`CharacterBody3D`, layer Players, mask World + Vehicles)
 
 - **Movement:** walk 5.0, sprint 8.5 (`Shift`), crouch 2.5 m/s (`Ctrl`), all × the kit's
   speed; jump 4.5 m/s (`Space`); mouse sensitivity 0.002, pitch clamped to ±89°.
+  Measured on Godot 4.4.1: walk 5.00 m/s, sprint 8.50 m/s, jump apex 1.07 m.
 - **Weapons:** slot `1` rifle, slot `2` RPG (fired from 1.4 m in front of the camera,
   inheriting the player's velocity, 1.1 s cooldown). See [Health & damage](#6-health--damage).
 - **Team look:** the capsule's tan uniform is tinted 55 % toward the team colour.
@@ -336,7 +338,8 @@ the utility vehicle):
 ## 9. Helicopter
 
 Script: [`helicopter_controller.gd`](../godot/scripts/vehicles/helicopter_controller.gd) ·
-Scene: [`helicopter.tscn`](../godot/scenes/vehicles/helicopter.tscn)
+Scene: [`helicopter.tscn`](../godot/scenes/vehicles/helicopter.tscn) ·
+Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
 
 `RigidBody3D`, 5,000 kg, health 300. Shown in game as "Attack Helicopter".
 
@@ -358,12 +361,18 @@ Scene: [`helicopter.tscn`](../godot/scenes/vehicles/helicopter.tscn)
 - **Seats & camera:** two seat positions are defined but only the pilot seat is used; chase
   camera at (0, 4, 13).
 
+**Measured handling** (`handling_test.gd`, Godot 4.4.1): climbing at 20.7 m/s after 4 s of
+full collective from the ground; hands-off from the top of the climb it sinks 10 m in 3 s
+(idle thrust is below its weight); full yaw ≈ 61°/s after 2 s; nose held 10° down with full
+collective, 6.1 m/s forward after 4 s.
+
 ---
 
 ## 10. Utility vehicle
 
 Script: [`humvee_controller.gd`](../godot/scripts/vehicles/humvee_controller.gd) ·
-Scene: [`humvee.tscn`](../godot/scenes/vehicles/humvee.tscn)
+Scene: [`humvee.tscn`](../godot/scenes/vehicles/humvee.tscn) ·
+Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
 
 `VehicleBody3D`, 2,400 kg with the centre of mass lowered to (0, −0.35, 0), health 200,
 four `VehicleWheel3D`s (radius 0.46 m, suspension stiffness 45). Shown in game as
@@ -374,14 +383,29 @@ four `VehicleWheel3D`s (radius 0.46 m, suspension stiffness 45). Shown in game a
 - `Space`: handbrake (80). Empty utility vehicles hold a resting brake of 15.
 - No weapons; one seat (driver); chase camera at (0, 2.8, 7.5).
 
+⚠ `W` drives it tail first: `VehicleBody3D` drives toward its +Z, but the scene, seat and
+chase camera treat −Z as the front. From the player's view `W` reverses and `A` / `D` steer
+like a car in reverse.
+
+**Measured handling** (`handling_test.gd`, Godot 4.4.1, driving tail first as above):
+0 → 15 m/s in 3.4 s, 32.4 m/s after 10 s at full throttle; the handbrake stops it from
+15 m/s in 11.9 m; full steer at 10 m/s yaws at 92°/s; at most 12.5° of roll and 7.1° of
+pitch.
+
 ---
 
 ## 11. Tank
 
 Script: [`tank_controller.gd`](../godot/scripts/vehicles/tank_controller.gd) ·
-Scene: [`tank.tscn`](../godot/scenes/vehicles/tank.tscn)
+Scene: [`tank.tscn`](../godot/scenes/vehicles/tank.tscn) ·
+Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
 
 `RigidBody3D`, 62,000 kg, health 500. Shown in game as "Main Battle Tank".
+
+⚠ The tank can't move. Its hull and track boxes sit on the ground with the default friction
+(1.0), which holds 62 t with about 600 kN, against 220 kN of `drive_force` and 180 kNm of
+`turn_torque`. Measured on Godot 4.4.1 (`handling_test.gd`): 0 m/s after 8 s of full throttle,
+0°/s when steering at a standstill.
 
 | Parameter | Value | Notes |
 |---|---|---|

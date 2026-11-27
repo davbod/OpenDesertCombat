@@ -33,7 +33,7 @@ export GODOT=/Applications/Godot.app/Contents/MacOS/Godot   # macOS
 
 ### Tests
 
-Headless test suites, run in real time (about 100 s in total). The runner does the import,
+Headless test suites, run in real time (about 160 s in total). The runner does the import,
 runs every suite, prints a pass/fail table and exits non-zero if anything failed. It works
 from any directory; [CI](.github/workflows/ci.yml) runs the same script on every pull
 request and push to `master`.
@@ -54,6 +54,7 @@ up automatically: name them `*_test.gd` and extend `res://tests/test_base.gd` (s
 | `match_test.gd` | Participants, kill credit, spawn rules, flag spawns, deploy menu, main bases, vehicle wreck / abandon / respawn |
 | `jet_flight_test.gd` | Jet takeoff, climb, cruise, hard turn, stall, crash |
 | `combat_test.gd` | Rifle and RPG against soldiers, friendly fire, tank HE direct hit and splash, helicopter rocket and bomb credit after the pilot bails out, splash on a multi-shape vehicle, bomb direct hit, ticket bleed rate |
+| `handling_test.gd` | Handling baseline: soldier walk, sprint and jump; utility vehicle, tank and helicopter speeds, braking, turn rates, climb and tilt, each checked against a pass band measured on Godot 4.4.1 |
 
 ## Controls
 
@@ -168,7 +169,8 @@ OpenDesertCombat/
 │       ├── teams_test.gd                   # Sprint 4.1 headless test
 │       ├── match_test.gd                   # Sprint 4.2 headless test
 │       ├── jet_flight_test.gd              # Jet flight-model test
-│       └── combat_test.gd                  # Weapons vs soldiers, tank HE, ticket bleed
+│       ├── combat_test.gd                  # Weapons vs soldiers, tank HE, ticket bleed
+│       └── handling_test.gd                # Soldier and vehicle handling numbers with pass bands
 └── docs/
     ├── design_goals.md                     # Pillars, reference match, gap analysis, asset policy
     ├── architecture.md                     # Engine, physics layers, scene tree, game-state layer, testing

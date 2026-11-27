@@ -224,8 +224,8 @@ signals and damage sources.
 ## 8. Testing
 
 Tests are headless Godot scripts in `godot/tests/`. Each suite loads the real map, drives
-it from code (teleports, damage, menu calls), prints one `  PASS  ` or `  FAIL  ` line per
-check and a `N failure(s)` summary, and exits with code 0 or 1.
+it from code (teleports, input actions, damage, menu calls), prints one `  PASS  ` or
+`  FAIL  ` line per check and a `N failure(s)` summary, and exits with code 0 or 1.
 
 | Test | Covers | Checks | Runtime |
 |---|---|---|---|
@@ -233,8 +233,20 @@ check and a `N failure(s)` summary, and exits with code 0 or 1.
 | `match_test.gd` | Participants, kill credit, spawn rules, flag spawns, deploy menu, lost flags, main bases, vehicle wreck/abandon/respawn | 59 | ≈ 17 s |
 | `jet_flight_test.gd` | Takeoff, climb, cruise, hard turn, stall, crash | 15 | ≈ 45 s |
 | `combat_test.gd` | Rifle and RPG against soldiers, friendly fire, tank HE direct hit and splash with kill credit, helicopter rocket and bomb credit after the pilot bails out, splash on a multi-shape vehicle, bomb direct hit, ticket bleed rate | 33 | ≈ 25 s |
+| `handling_test.gd` | Handling baseline with pass bands: soldier walk, sprint and jump; utility vehicle acceleration, speed, handbrake distance, turn rate and tilt; tank speed, pivot turn and tilt; helicopter climb, hands-off drift, yaw and forward flight | 29 | ≈ 56 s |
 
 Tests run in real time (physics at 60 Hz).
+
+**Handling baseline.** `handling_test.gd` drives the soldier, utility vehicle, tank and
+helicopter through the real input actions (`Input.action_press`) on open, flat ground and
+prints one `  INFO  HANDLING <metric> = <value> <unit>` line per number. Each number is
+checked against a band (baseline ± tolerance) at the top of the file, measured on Godot 4.4.1;
+the jet's envelope stays in `jet_flight_test.gd`. If an engine or physics change moves a
+number out of its band, re-measure, decide on purpose whether to accept the new handling or
+retune, then update the band and [Gameplay Systems](gameplay_systems.md). The helicopter's
+cyclic is mouse motion, so the test pushes `InputEventMouseMotion` into the root viewport in
+local coordinates: the headless root window is 64×64 px, and the `canvas_items` stretch would
+otherwise scale `relative` by 30.
 
 **Shared base.** Every suite starts with `extends "res://tests/test_base.gd"` (a
 `SceneTree` script, deliberately without a `class_name`) and overrides `_run()`, which the

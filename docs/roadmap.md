@@ -131,6 +131,7 @@ From the 2026-11-27 review; fixes the [Known issues](#known-issues) marked *Hard
 - [x] Pre-public clean-up from C0: remove the converter tool and Refractor notes; generic in-game vehicle and weapon names
 
 ### Engine upgrade: Godot 4.7.2 — before 4.3
+- [x] Handling baseline first: `tests/handling_test.gd` (29 checks) pins how the soldier, utility vehicle, tank and helicopter handle on 4.4.1, each number with a pass band, so a physics change shows up as numbers. It found the two vehicle issues under [Known issues](#known-issues)
 - [ ] Godot 4.4.1 → 4.7.2 in its own PR with CI green: re-check the jet envelope and vehicle handling under the newer Jolt; update the README and CI to the new binary (CI: the `GODOT_VERSION` line in `ci.yml`). Needed for Terrain3D 1.1; cheapest while the codebase is small
 
 ### 4.3 Menus
@@ -188,6 +189,8 @@ italic note says which milestone fixes it.*
 - [x] **Rockets and bombs lose their pilot in flight** — they credited the helicopter or jet, whose team and occupant were looked up on impact. If the pilot bailed out (or the vehicle was destroyed) first, the blast hurt teammates with friendly fire off and nobody got the kill. *Fixed in Hardening: the occupant is the attacker, fixed at launch.*
 - [x] **Ticket bleed is flat** — `ceil(bleed_rate × difference / total)` was 1 ticket/s for *any* flag deficit. *Fixed in Hardening: fractional accumulator.*
 - [ ] **Kits are health and speed only** — every kit carries the same rifle + RPG; the listed weapons and gadgets aren't implemented. *5.1 kit loadouts*
+- [ ] **The tank can't move** — its hull and track boxes sit on the ground with the default friction (1.0), which holds 62 t with about 600 kN; `drive_force` is 220 kN and `turn_torque` 180 kNm, so it stays at 0 m/s and 0°/s. `handling_test.gd` pins today's zeros. *Not scheduled yet*
+- [ ] **`W` drives the utility vehicle tail first** — `VehicleBody3D` drives toward its +Z, but the scene, seat and chase camera treat −Z as the front, so from the player's view `W` reverses and `A` / `D` steer like a car in reverse. `handling_test.gd` checks today's direction. *Not scheduled yet*
 
 ### Architecture (blocks bots and multiplayer)
 - [ ] **Vehicles and the player read `Input` directly** (5 scripts), so only the local keyboard can drive anything. Bots and network clients need a controls abstraction that local input, a bot brain or the network can fill. *5.0*

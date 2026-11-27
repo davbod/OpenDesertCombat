@@ -1,0 +1,387 @@
+## Handling regression test: how the soldier, utility vehicle, tank and attack helicopter move
+## on flat ground, driven through the real input actions, as numbers with pass bands. An engine
+## or physics change that alters the handling fails here instead of just "feeling different".
+## The jet is covered by jet_flight_test.gd.
+## Run with godot/tests/run_all.sh, or alone from the repository root (after an --import pass):
+##   <godot> --headless --path godot/ --script res://tests/handling_test.gd
+## Prints one "  INFO  HANDLING <metric> = <value> <unit>" line per metric, checks it against its
+## band and exits non-zero if any check fails. Helpers live in test_base.gd.
+
+extends "res://tests/test_base.gd"
+
+# --- Pass bands ---
+# Measured on Godot 4.4.1 (standard macOS arm64 build, JoltPhysics3D, 60 ticks/s). Each band is
+# Vector2(baseline, tolerance): the baseline is the median of 3 runs, the tolerance is
+# max(3 × the run-to-run spread, 7 % of the value), or an absolute tolerance for values near 0.
+# The 3 runs were identical (fixed steps, input applied on tick boundaries), so the tolerances
+# are 7 %; that also leaves room for floating-point differences on CI's Linux x86_64.
+# If an engine or physics upgrade moves a value out of its band, don't just widen the band:
+# re-measure on the new engine, decide on purpose whether the new handling is acceptable (or
+# retune the vehicle's exports to get the old feel back), then update the baseline and tolerance
+# here and the measured numbers in docs/gameplay_systems.md.
+const SOLDIER_WALK_SPEED := Vector2(5.00, 0.35)  ## m/s
+const SOLDIER_SPRINT_SPEED := Vector2(8.50, 0.60)  ## m/s
+const SOLDIER_JUMP_APEX := Vector2(1.07, 0.08)  ## m above standing height
+const HUMVEE_TIME_TO_15 := Vector2(3.44, 0.25)  ## s, 0 → 15 m/s at full throttle
+const HUMVEE_SPEED_10S := Vector2(32.42, 2.27)  ## m/s after 10 s at full throttle
+const HUMVEE_STOP_DIST_15 := Vector2(11.92, 0.84)  ## m, handbrake from 15 m/s to a stop
+const HUMVEE_YAW_RATE_10 := Vector2(92.12, 6.45)  ## deg/s, full steer at ~10 m/s
+const HUMVEE_MAX_ROLL := Vector2(12.47, 0.88)  ## deg, largest roll in all of the above
+const HUMVEE_MAX_PITCH := Vector2(7.05, 0.50)  ## deg, largest pitch in all of the above
+# On 4.4.1 the tank doesn't move: ground friction holds it (see the roadmap's known issues).
+const TANK_SPEED_8S := Vector2(0.0, 0.5)  ## m/s after 8 s at full throttle
+const TANK_PIVOT_YAW_RATE := Vector2(0.0, 2.0)  ## deg/s, full steer at a standstill
+const TANK_MAX_ROLL := Vector2(0.0, 1.0)  ## deg
+const TANK_MAX_PITCH := Vector2(0.0, 1.0)  ## deg
+const HELI_CLIMB_RATE_4S := Vector2(20.70, 1.45)  ## m/s after 4 s of full collective from the ground
+const HELI_DRIFT_3S := Vector2(-9.97, 0.70)  ## m, height change in 3 s hands-off from the top of the climb
+const HELI_YAW_RATE := Vector2(61.31, 4.30)  ## deg/s, full yaw (with full collective)
+const HELI_FORWARD_SPEED_4S := Vector2(6.05, 0.43)  ## m/s after 4 s nose 10° down, full collective
+
+## Test lanes: open desert far from the bases, flags, bunkers and the runway (x = 300).
+const SOLDIER_LANE := Vector3(-1200, 0, -1200)
+const HELI_LANE := Vector3(-1200, 0, -600)
+const HUMVEE_LANE := Vector3(-1200, 0, 600)
+const TANK_LANE := Vector3(-1200, 0, 1200)
+const SETTLE_TICKS := 45
+const TICK_RATE := 60.0
+
+var player: PlayerController
+var _max_roll: float = 0.0
+var _max_pitch: float = 0.0
+
+
+func _run() -> void:
+	if not _load_map(TEST_DESERT):
+		_finish()
+		return
+	player = _find("Player") as PlayerController
+	var humvee := _find("Humvee") as HumveeController
+	var tank := _find("Tank") as TankController
+	var heli := _find("Helicopter") as HelicopterController
+	if not (player and humvee and tank and heli):
+		_fail("test_desert.tscn is missing the Player, Humvee, Tank or Helicopter")
+		_finish()
+		return
+	await _ticks(10)
+
+	await _test_soldier()
+	await _test_humvee(humvee)
+	await _test_tank(tank)
+	await _test_helicopter(heli)
+	_finish()
+
+
+# --- Soldier ---
+
+func _test_soldier() -> void:
+	print("\n-- Soldier: walk, sprint, jump")
+	_release_all()
+	_teleport(player, SOLDIER_LANE + Vector3(0, 1.0, 0))
+	player.rotation = Vector3.ZERO
+	await _ticks(SETTLE_TICKS)
+	_check(player.is_on_floor(), "the soldier stands on flat ground before measuring")
+
+	Input.action_press("move_forward")
+	await _ticks(30)
+	var walk: float = await _ground_speed(player, 60)
+	Input.action_press("sprint")
+	await _ticks(15)
+	var sprint: float = await _ground_speed(player, 60)
+	_release_all()
+	await _ticks(15)
+
+	var standing_y: float = player.global_position.y
+	var apex: float = standing_y
+	Input.action_press("jump")
+	await _ticks(1)
+	Input.action_release("jump")
+	for i in range(90):
+		apex = maxf(apex, player.global_position.y)
+		await _ticks(1)
+	_check(player.is_on_floor(), "the soldier lands again within 1.5 s")
+
+	_metric("soldier_walk_speed", walk, "m/s", SOLDIER_WALK_SPEED)
+	_metric("soldier_sprint_speed", sprint, "m/s", SOLDIER_SPRINT_SPEED)
+	_metric("soldier_jump_apex", apex - standing_y, "m", SOLDIER_JUMP_APEX)
+
+
+# --- Utility vehicle ---
+
+func _test_humvee(car: HumveeController) -> void:
+	print("\n-- Utility vehicle: full throttle, handbrake, full steer")
+	_release_all()
+	await _place(car, HUMVEE_LANE + Vector3(0, 1.0, 0), "utility vehicle")
+	player._enter_vehicle(car)
+	_max_roll = 0.0
+	_max_pitch = 0.0
+
+	# Full throttle for 10 s from a standstill
+	var start: Vector3 = car.global_position
+	Input.action_press("move_forward")
+	var time_to_15: float = -1.0
+	var prev_v: float = 0.0
+	for i in range(600):
+		await _ticks(1)
+		_track_tilt(car)
+		var v: float = _hspeed(car)
+		if time_to_15 < 0.0 and v >= 15.0:
+			time_to_15 = (i + (15.0 - prev_v) / (v - prev_v)) / TICK_RATE
+		prev_v = v
+	var speed_10s: float = _hspeed(car)
+	# VehicleBody3D drives toward its +Z, but the scene, seat and chase camera treat -Z as the
+	# front, so W moves the utility vehicle tail first (a known issue, pinned here).
+	var travel: Vector3 = car.global_position - start
+	_check(travel.z > 100.0 and absf(travel.x) < 5.0,
+			"W drives the utility vehicle toward +Z, tail first, as on 4.4.1 (moved %.0f m along Z)" % travel.z)
+	Input.action_release("move_forward")
+
+	# Handbrake to a stop; the distance counts from where the speed fell through 15 m/s
+	Input.action_press("jump")
+	var brake_from: Vector3 = Vector3.INF
+	var prev_pos: Vector3 = car.global_position
+	prev_v = _hspeed(car)
+	var stopped: bool = false
+	for i in range(600):
+		await _ticks(1)
+		_track_tilt(car)
+		var v: float = _hspeed(car)
+		if brake_from == Vector3.INF and v <= 15.0 and prev_v > 15.0:
+			brake_from = prev_pos.lerp(car.global_position, (prev_v - 15.0) / (prev_v - v))
+		prev_v = v
+		prev_pos = car.global_position
+		if v < 0.1:
+			stopped = true
+			break
+	var stop_dist: float = _flat(car.global_position - brake_from) if brake_from != Vector3.INF else -1.0
+	_check(stopped, "the handbrake stops the utility vehicle within 10 s")
+	Input.action_release("jump")
+
+	# Up to 10 m/s, then full left steer, holding ~10 m/s with the throttle
+	Input.action_press("move_forward")
+	for i in range(300):
+		if _hspeed(car) >= 10.0:
+			break
+		await _ticks(1)
+		_track_tilt(car)
+	Input.action_press("move_left")
+	var turned: float = 0.0
+	var turn_speed: float = 0.0
+	var heading: float = _heading_deg(car)
+	for i in range(150):
+		if _hspeed(car) < 10.0:
+			Input.action_press("move_forward")
+		else:
+			Input.action_release("move_forward")
+		await _ticks(1)
+		_track_tilt(car)
+		var h: float = _heading_deg(car)
+		if i >= 60:  # steering is fully in and the turn has settled
+			turned += wrapf(h - heading, -180.0, 180.0)
+			turn_speed += _hspeed(car)
+		heading = h
+	_check(turned < 0.0, "A turns the utility vehicle's nose right (driving tail first), as on 4.4.1")
+	print("  INFO  average speed in the turn: %.2f m/s" % (turn_speed / 90.0))
+	_release_all()
+	player._exit_vehicle()
+
+	_metric("humvee_time_0_to_15", time_to_15, "s", HUMVEE_TIME_TO_15)
+	_metric("humvee_speed_after_10s", speed_10s, "m/s", HUMVEE_SPEED_10S)
+	_metric("humvee_stop_dist_from_15", stop_dist, "m", HUMVEE_STOP_DIST_15)
+	_metric("humvee_yaw_rate_full_steer_10", absf(turned) / (90.0 / TICK_RATE), "deg/s", HUMVEE_YAW_RATE_10)
+	_metric("humvee_max_roll", _max_roll, "deg", HUMVEE_MAX_ROLL)
+	_metric("humvee_max_pitch", _max_pitch, "deg", HUMVEE_MAX_PITCH)
+
+
+# --- Tank ---
+
+func _test_tank(tank: TankController) -> void:
+	print("\n-- Tank: full throttle, pivot turn")
+	_release_all()
+	await _place(tank, TANK_LANE + Vector3(0, 1.0, 0), "tank")
+	player._enter_vehicle(tank)
+	_max_roll = 0.0
+	_max_pitch = 0.0
+
+	# Full throttle for 8 s from a standstill
+	var start: Vector3 = tank.global_position
+	Input.action_press("move_forward")
+	for i in range(480):
+		await _ticks(1)
+		_track_tilt(tank)
+	var speed_8s: float = _hspeed(tank)
+	print("  INFO  distance in 8 s at full throttle: %.2f m" % _flat(tank.global_position - start))
+	Input.action_release("move_forward")
+
+	# Off the throttle the tank brakes itself
+	var stopped: bool = false
+	for i in range(300):
+		if _hspeed(tank) < 0.1:
+			stopped = true
+			break
+		await _ticks(1)
+		_track_tilt(tank)
+	_check(stopped, "the tank stops within 5 s off the throttle")
+
+	# Pivot turn at a standstill
+	Input.action_press("move_left")
+	var turned: float = 0.0
+	var heading: float = _heading_deg(tank)
+	for i in range(150):
+		await _ticks(1)
+		_track_tilt(tank)
+		var h: float = _heading_deg(tank)
+		if i >= 60:
+			turned += wrapf(h - heading, -180.0, 180.0)
+		heading = h
+	_release_all()
+	player._exit_vehicle()
+
+	_metric("tank_speed_after_8s", speed_8s, "m/s", TANK_SPEED_8S)
+	_metric("tank_pivot_yaw_rate", absf(turned) / (90.0 / TICK_RATE), "deg/s", TANK_PIVOT_YAW_RATE)
+	_metric("tank_max_roll", _max_roll, "deg", TANK_MAX_ROLL)
+	_metric("tank_max_pitch", _max_pitch, "deg", TANK_MAX_PITCH)
+
+
+# --- Attack helicopter ---
+
+func _test_helicopter(heli: HelicopterController) -> void:
+	print("\n-- Attack helicopter: climb, hands-off drift, yaw, forward flight")
+	_release_all()
+	await _place(heli, HELI_LANE + Vector3(0, 1.5, 0), "helicopter")
+	player._enter_vehicle(heli)
+	await _ticks(15)
+	_check(heli.altitude_agl < 1.5, "the helicopter stays on the ground at idle")
+
+	# Full collective for 4 s from the ground
+	Input.action_press("heli_collective_up")
+	await _ticks(240)
+	var climb_rate: float = heli.linear_velocity.y
+	Input.action_release("heli_collective_up")
+
+	# Coast to the top of the climb, then 3 s hands-off
+	for i in range(600):
+		if heli.linear_velocity.y <= 0.0:
+			break
+		await _ticks(1)
+	var top_y: float = heli.global_position.y
+	print("  INFO  top of the climb: %.1f m AGL" % heli.altitude_agl)
+	await _ticks(180)
+	var drift: float = heli.global_position.y - top_y
+	_check(heli.altitude_agl > 5.0, "the helicopter is still airborne after the hands-off drift")
+
+	# Full yaw left, with full collective to stay clear of the ground
+	Input.action_press("heli_collective_up")
+	Input.action_press("heli_yaw_left")
+	var turned: float = 0.0
+	var heading: float = _heading_deg(heli)
+	for i in range(150):
+		await _ticks(1)
+		var h: float = _heading_deg(heli)
+		if i >= 90:
+			turned += wrapf(h - heading, -180.0, 180.0)
+		heading = h
+	_check(turned > 0.0, "A (yaw left) turns the helicopter's nose left")
+	Input.action_release("heli_yaw_left")
+
+	_metric("heli_climb_rate_after_4s", climb_rate, "m/s", HELI_CLIMB_RATE_4S)
+	_metric("heli_drift_3s_hands_off", drift, "m", HELI_DRIFT_3S)
+	_metric("heli_yaw_rate_full", absf(turned) / (60.0 / TICK_RATE), "deg/s", HELI_YAW_RATE)
+
+	# Forward flight. The cyclic comes from mouse motion, so a test pilot moves the "mouse" every
+	# tick to hold the nose 10° down (a PD loop on pitch), with full collective.
+	if not _mouse_reaches(heli):
+		print("  INFO  HANDLING heli_forward_speed_after_4s skipped: mouse motion does not reach the helicopter")
+		_release_all()
+		return
+	var target_pitch: float = deg_to_rad(-10.0)
+	for i in range(240):
+		var b: Basis = heli.global_transform.basis
+		var pitch: float = asin(clampf(-b.z.y, -1.0, 1.0))
+		var pitch_rate: float = heli.angular_velocity.dot(b.x)
+		var want: float = clampf(3.0 * (target_pitch - pitch) - 1.0 * pitch_rate, -1.0, 1.0)
+		_mouse_y((want - heli.cyclic_pitch) / heli.cyclic_sensitivity)
+		await _ticks(1)
+	var fwd: Vector3 = -heli.global_transform.basis.z
+	fwd.y = 0.0
+	var forward_speed: float = heli.linear_velocity.dot(fwd.normalized())
+	print("  INFO  forward flight ends at pitch %.1f°, %.1f m AGL" % [
+		rad_to_deg(asin(clampf(-heli.global_transform.basis.z.y, -1.0, 1.0))), heli.altitude_agl])
+	_release_all()
+	_metric("heli_forward_speed_after_4s", forward_speed, "m/s", HELI_FORWARD_SPEED_4S)
+
+
+## True if a 1 px mouse movement changes the helicopter's cyclic by exactly its sensitivity.
+func _mouse_reaches(heli: HelicopterController) -> bool:
+	var before: float = heli.cyclic_pitch
+	_mouse_y(-1.0)
+	var moved: bool = is_equal_approx(heli.cyclic_pitch, before - heli.cyclic_sensitivity)
+	_mouse_y(1.0)
+	return moved
+
+
+## Vertical mouse motion through the viewport, as the mouse would send it. In local coordinates,
+## because the headless root window is 64×64 px and the canvas_items stretch would scale it.
+func _mouse_y(dy: float) -> void:
+	var ev := InputEventMouseMotion.new()
+	ev.relative = Vector2(0.0, dy)
+	root.push_input(ev, true)
+
+
+# --- Helpers ---
+
+## Puts a vehicle upright at `pos`, facing -Z, at rest, and lets it settle on the ground.
+func _place(body: RigidBody3D, pos: Vector3, label: String) -> void:
+	body.global_transform = Transform3D(Basis.IDENTITY, pos)
+	body.linear_velocity = Vector3.ZERO
+	body.angular_velocity = Vector3.ZERO
+	await _ticks(SETTLE_TICKS)
+	_check(body.linear_velocity.length() < 0.2 and _roll_deg(body) < 2.0 and _pitch_deg(body) < 2.0,
+			"the %s has settled on flat ground before measuring" % label)
+
+
+## Prints a metric in the HANDLING format and checks it against its band.
+func _metric(metric: String, value: float, unit: String, band: Vector2) -> void:
+	print("  INFO  HANDLING %s = %.2f %s" % [metric, value, unit])
+	_check(absf(value - band.x) <= band.y,
+			"%s %.2f %s is within %.2f ± %.2f" % [metric, value, unit, band.x, band.y])
+
+
+## Average horizontal speed over `ticks` physics ticks, from the distance covered.
+func _ground_speed(body: Node3D, ticks: int) -> float:
+	var start: Vector3 = body.global_position
+	await _ticks(ticks)
+	return _flat(body.global_position - start) * TICK_RATE / ticks
+
+
+func _hspeed(body: RigidBody3D) -> float:
+	return _flat(body.linear_velocity)
+
+
+func _flat(v: Vector3) -> float:
+	return Vector2(v.x, v.z).length()
+
+
+## Heading of the body's nose (-Z) in degrees, increasing as it turns left.
+func _heading_deg(body: Node3D) -> float:
+	var f: Vector3 = -body.global_transform.basis.z
+	return rad_to_deg(atan2(-f.x, -f.z))
+
+
+func _roll_deg(body: Node3D) -> float:
+	return absf(rad_to_deg(asin(clampf(body.global_transform.basis.x.y, -1.0, 1.0))))
+
+
+func _pitch_deg(body: Node3D) -> float:
+	return absf(rad_to_deg(asin(clampf(-body.global_transform.basis.z.y, -1.0, 1.0))))
+
+
+func _track_tilt(body: Node3D) -> void:
+	_max_roll = maxf(_max_roll, _roll_deg(body))
+	_max_pitch = maxf(_max_pitch, _pitch_deg(body))
+
+
+func _release_all() -> void:
+	for action: StringName in InputMap.get_actions():
+		if Input.is_action_pressed(action):
+			Input.action_release(action)
