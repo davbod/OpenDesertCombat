@@ -41,3 +41,16 @@
 - [ ] Server-authoritative vehicle ownership, hit registration, and `MultiplayerSynchronizer` replication
 - [ ] Team/kit selection screen and server direct-connect UI
 - [ ] Standalone Linux binary export
+
+## Versioning & Playtest Release Pipeline
+- [ ] **SemVer + Alpha Tagging**: Follow `vMAJOR.MINOR.PATCH-alpha.N` scheme with in-game HUD version watermark
+- [ ] **Linux Tester Distribution Packaging**:
+  - Self-contained `.tar.gz` bundle (`OpenDesertCombat.x86_64` + `.pck` + `start.sh` permissions wrapper)
+  - `README_TESTERS.txt` with hardware/controls guide and Vulkan/OpenGL fallback commands
+- [ ] **GitHub Releases & CI/CD Export Pipeline**:
+  - GitHub Actions workflow triggering on `v*` tags to compile and package headless Linux release binaries
+  - Automatic GitHub Pre-release draft creation with changelog templates
+- [ ] **Playtester Feedback Loop**:
+  - In-game crash log instructions (`~/.local/share/godot/app_userdata/OpenDesertCombat/logs/godot.log`)
+  - GitHub Issue Template for playtest feedback (hardware, distro, steps to reproduce, targeted focus questions)
+  - Optional: Itch.io restricted/password-protected channel for friends using the Itch app (delta patch auto-updates)
