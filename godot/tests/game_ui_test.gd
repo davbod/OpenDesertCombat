@@ -44,6 +44,7 @@ func _run() -> void:
 	await _ticks(5)
 
 	_test_start_state()
+	_test_controller_bindings()
 	await _test_esc_pauses()
 	await _test_tab_scoreboard()
 	await _test_death_opens_deploy()
@@ -53,6 +54,28 @@ func _run() -> void:
 	await _test_menu_loop()
 	await _test_pause_off()
 	_finish()
+
+
+## Godot's built-in ui_accept / ui_cancel have no gamepad buttons; project.godot adds them.
+func _test_controller_bindings() -> void:
+	print("\n-- A controller can press, go back, pause and hold the scoreboard")
+	var bindings := {
+		&"ui_accept": JOY_BUTTON_A, &"ui_cancel": JOY_BUTTON_B,
+		&"menu": JOY_BUTTON_START, &"scoreboard": JOY_BUTTON_BACK,
+	}
+	for action: StringName in bindings:
+		var ev := InputEventJoypadButton.new()
+		ev.device = 0
+		ev.button_index = bindings[action]
+		ev.pressed = true
+		_check(ev.is_action_pressed(action), "%s: gamepad button %d on the first pad" % [action, bindings[action]])
+	var keys := {&"ui_accept": KEY_ENTER, &"ui_cancel": KEY_ESCAPE, &"menu": KEY_ESCAPE, &"scoreboard": KEY_TAB}
+	for action: StringName in keys:
+		var key := InputEventKey.new()
+		key.keycode = keys[action]
+		key.physical_keycode = keys[action]
+		key.pressed = true
+		_check(key.is_action_pressed(action), "%s: keyboard %s still bound" % [action, OS.get_keycode_string(keys[action])])
 
 
 ## Esc: a press and a release, as a key would send them.
