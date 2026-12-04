@@ -43,7 +43,7 @@ Layers are named in `godot/project.godot`:
 
 | Layer | Name | Bit | Used by |
 |---|---|---|---|
-| 1 | `World` | 1 | Ground, helipad, runway, bunkers (`StaticBody3D`) |
+| 1 | `World` | 1 | Ground and terrain, helipads, runway, bunkers, graybox buildings and cover (`StaticBody3D`) |
 | 2 | `Players` | 2 | `PlayerController` (`CharacterBody3D`) |
 | 3 | `Vehicles` | 4 | Helicopter, jet, tank (`RigidBody3D`), utility vehicle (`VehicleBody3D`) |
 | 4 | `Projectiles` | 8 | Reserved — projectiles are ray-swept, not bodies |
@@ -85,7 +85,7 @@ main_menu.tscn ── Play → map + match options ── Game.start_match(Match
 ```
 
 Running a map directly (the editor's *Run Current Scene*, the tests' `_load_map()`, or
-`$GODOT --path godot/ res://scenes/maps/test_desert.tscn`) skips the menus: nothing is
+`$GODOT --path godot/ res://scenes/maps/test_desert.tscn`, or `graybox_desert.tscn`) skips the menus: nothing is
 injected, so `MatchManager` creates default `MatchSettings` and the player starts alive at
 the map's `Player` position.
 
@@ -147,6 +147,44 @@ input (`PlayerController.input_enabled`).
 
 With `MatchSettings.allow_pause = false` (multiplayer, later), `request_pause` refuses and
 the pause menu opens as an unpaused overlay that says so.
+
+The graybox map (Desert Outpost, `graybox_desert.tscn`) has the same gameplay nodes (managers,
+`MapArea`, flags, spawn points, `Player`, vehicle spawns, `GameUI`); what differs is that its
+ground and props are generated at load from short, hand-tunable settings in the scene:
+
+```
+GrayboxDesertMap (Node3D — graybox_desert.gd)
+├── WorldEnvironment / Sun
+├── Terrain                   StaticBody3D — GrayboxTerrain: hills / ridges / wadis + flat pads
+│   ├── TerrainMesh           (generated) ArrayMesh, 513×513 vertices 8 m apart, desert_terrain.gdshader
+│   ├── TerrainCollision      (generated) HeightMapShape3D, scaled ×8, same heights and triangles
+│   └── OuterGround*          (generated) flat slabs from the grid edge out to 8 km
+├── HelipadUSMC / HelipadOPFOR / Runway   StaticBody3D slabs on flat pads
+├── MapArea                   2600×4000 m
+├── ConquestManager / MatchManager
+├── BaseUSMC / BaseOPFOR      uncapturable flags, 2.8 km apart
+├── CapturePointDepot / Quarry / Town / Oasis / Ridge   (Depot USMC, Ridge OPFOR at start)
+├── Spawn*                    one SpawnPoint per base and flag
+├── Player
+├── *Spawn                    VehicleSpawns: 5 per base, a utility vehicle at 4 flags
+├── Buildings*                GrayboxBuildings: town, compounds, base buildings (generated children)
+├── Cover                     GrayboxCover: rocks, berms, sandbags, bunkers along the routes
+└── GameUI
+```
+
+The three generators are plain scripts with fixed seeds, so the same scene always builds the
+same map:
+
+| Script | Group | Builds | Reads |
+|---|---|---|---|
+| `GrayboxTerrain` (`@tool`, so the editor shows the ground) | `graybox_terrain` | Heights from `hills` and `pads` (arrays of dictionaries in the scene), the mesh, the heightfield and the outer ground; `height_at()`, `normal_at()`, `slope_at()`, `pad_weight_at()` | — |
+| `GrayboxBuildings` | `graybox_buildings` | Box buildings on a lot grid (some hollow with a door), an optional perimeter wall with gates | Terrain heights; flags, spawn points and vehicle spawns to keep clear of |
+| `GrayboxCover` | — | Cover along every flag-to-flag route ≤ 1.1 km | Terrain heights and pads, markers, `GrayboxBuildings` radii, `MapArea` |
+
+They work in `_ready` (the terrain builds on first use, so order doesn't matter); everything
+they make is added as unowned children, so it is never saved into the scene. The grid is square with
+2^n + 1 vertices (the safest shape for a Jolt heightfield as well; to confirm in the Jolt PR), and the mesh uses the same
+triangle split as the collision (the p10–p01 diagonal), so `height_at()` is what both show.
 
 Vehicles are spawned at runtime as children of their `VehicleSpawn` (with
 `top_level = true`), so `find_child("Tank")` still finds them. The `Humvee` nodes and scene
@@ -320,6 +358,7 @@ code alone.
 | `look_settings_test.gd` | Sensitivity multiplier and invert Y in the soldier, helicopter, tank turret and jet stick; FOV on the camera, clamped, carried into vehicles and following live changes; no look while input is off | 25 | < 1 s |
 | `scoreboard_test.gd` | Score table sorting, local highlight, dead marker, row limit, no mouse or focus; live refresh (also over the deploy screen); round-end victory/defeat, final table, status line, restart with the same options, back to menu | 59 | ≈ 1 s |
 | `deploy_screen_test.gd` | `MapArea` bounds and the fallback box, overview geometry (view rect, markers, fanned spawns, picking, follow mode), team at join, kit/spawn selection (only the chosen button selected), map clicks and list in sync, captured and lost flags, queued deploy, CHANGE mode, minimap follow mode, drawing runs headless | 97 | ≈ 8 s |
+| `graybox_map_test.gd` | Desert Outpost started from the main menu: Maps entry, 2 bases + 5 flags with their owners and distances, a spawn point per flag and base, spawn points and vehicle spawns on the ground and clear of buildings, a fair vehicle mix, vehicles resting after spawning, MapArea, terrain collision vs mesh, driveable routes and steep ridges, flat pads, buildings and cover (World layer, grounded, deterministic), overview footprints, deploy spawns per team, a soldier landing at each base, bleed with five flags | 62 | ≈ 9 s |
 
 Tests run in real time (physics at 60 Hz).
 
@@ -387,7 +426,9 @@ per suite), as annotations for failing checks, and on the run's summary page.
 pattern, without `--headless`) can save screenshots with
 `root.get_texture().get_image().save_png()`. Disable the player's input processing in such
 scripts, or keystrokes that reach the window will move the player. The 4.3 screens have
-three: `tests/visual/menus_shots.gd`, `deploy_shots.gd` and `scores_shots.gd`. Each one
+three: `tests/visual/menus_shots.gd`, `deploy_shots.gd` and `scores_shots.gd`; the 4.4
+graybox map has `graybox_shots.gd` (deploy overview and fixed camera views, saved to
+`user://screenshots/4_4/`). Each one
 saves its shots to `user://screenshots/4_3/<script>_<shot>_<w>x<h>.png` and prints the paths.
 Godot swallows its own `--resolution` before a script can read it, so the size is a user
 argument after `--`, which `tests/visual/shot_window.gd` turns into a plain window of that

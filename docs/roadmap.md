@@ -3,7 +3,7 @@
 > Sprints are prioritised against the pillars in [Design Goals](design_goals.md).
 > *Last updated 2026-12-04 — Sprints 1–3, 4.1, 4.2, Hardening (except deleting the merged
 > branches and the old worktree) and the Godot 4.7.2 upgrade done; 4.3 (menus) built, awaiting
-> a play-test, with the Jolt switch and the two vehicle fixes alongside in their own PR. **Next:** 4.4 (large maps).*
+> a play-test, with the Jolt switch and the two vehicle fixes alongside in their own PR. 4.4 started: the Desert Outpost graybox is in, tuning in play-tests is next.*
 > Known problems are tracked under [Known issues](#known-issues), each with the milestone
 > that fixes it.
 >
@@ -156,7 +156,8 @@ From the 2026-11-27 review; fixes the [Known issues](#known-issues) marked *Hard
 - [ ] Hands-on play-test of the menus: map hover tooltips, `Enter` to deploy, pause → Change team / kit → Suicide, round end → Restart, a controller
 
 ### 4.4 Large maps
-- [ ] Graybox first: lay out the first original map on the flat 8 km ground — two main bases (airfield/helipad + armour) 3–4 km apart, 3–5 neutral flags 600–1,200 m apart — and tune distances, flag count and vehicle mix in play-tests before any sculpting
+- [x] Graybox first: lay out the first original map — two main bases (airfield/helipad + armour), flags 600–1,200 m apart. Done as **Desert Outpost** (`graybox_desert.tscn`, [Gameplay Systems § 14](gameplay_systems.md#14-maps)): bases 2.8 km apart (kept under 3 km while there are no bots, so it plays on foot), 5 flags 658–1,000 m apart — a forward flag per team (Depot, Ridge) and 3 neutral (Quarry, Town, Oasis) — on generated terrain (`GrayboxTerrain`: hills, ridges, wadis and flat pads as data, mesh + heightfield at load) with a town, walled compounds and seeded cover along the routes. Test: `tests/graybox_map_test.gd` (62 checks)
+- [ ] Tune the graybox in play-tests: distances, flag count, vehicle mix, bleed rate (300 tickets last ≈ 17 min at a one-flag lead), how much cover; then decide the Terrain3D move
 - [ ] Terrain3D 1.1.x (MIT GDExtension): sculpted/painted heightmap terrain, `Full / Game` collision so far-off vehicles and bots don't fall through, ≥ 2 m vertex spacing; Git LFS for region data
 - [ ] Sculpt and paint the grayboxed layout: dunes and wadis for cover, a few dense points of interest (town, airfield, bunkers)
 - [ ] Out-of-bounds zone with return-to-battle warning
