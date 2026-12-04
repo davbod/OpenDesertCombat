@@ -13,6 +13,7 @@
 [ext_resource type="Script" uid="uid://1sf02l2rrwdn" path="res://scripts/game/spawn_point.gd" id="13"]
 [ext_resource type="Script" uid="uid://kue7vtxvf0k" path="res://scripts/game/vehicle_spawn.gd" id="14"]
 [ext_resource type="PackedScene" path="res://scenes/ui/game_ui.tscn" id="15"]
+[ext_resource type="Script" path="res://scripts/game/map_area.gd" id="16_map_area"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 sky_top_color = Color(0.35, 0.55, 0.85, 1)
@@ -133,6 +134,11 @@ mesh = SubResource("building_mesh")
 
 [node name="Collision" type="CollisionShape3D" parent="Bunker2" unique_id=1907953771]
 shape = SubResource("building_shape")
+
+[node name="MapArea" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 130, 0, 0)
+script = ExtResource("16_map_area")
+size = Vector2(1000, 1000)
 
 [node name="ConquestManager" type="Node" parent="." unique_id=819597789]
 script = ExtResource("4")
