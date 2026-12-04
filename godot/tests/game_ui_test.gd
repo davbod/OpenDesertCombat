@@ -201,6 +201,10 @@ func _test_change_team_kit() -> void:
 
 func _test_round_end() -> void:
 	print("\n-- Round end: the round-end screen; Esc and Tab ignored")
+	round_end.restart_pressed.emit()
+	await _frames(1)
+	_check(round_end.get_status_text() == "Round still running" and round_end.restart_button.disabled,
+		"a refused restart shows why and disables Restart (\"%s\")" % round_end.get_status_text())
 	ui.round_end_delay = 0.0
 	_send_action(&"scoreboard", true)
 	await _frames(1)
@@ -208,6 +212,8 @@ func _test_round_end() -> void:
 	conquest.on_player_killed(Teams.USMC)
 	await _frames(1)
 	_check(round_end.is_open(), "round-end screen open")
+	_check(round_end.get_status_text().is_empty() and not round_end.restart_button.disabled,
+		"opening the screen clears the status and enables Restart")
 	_check(not deploy.is_open() and not pause_menu.is_open() and not scoreboard.is_open(), "every other screen closed")
 	_check(not paused, "round end doesn't pause")
 	_check(not ui.wants_mouse_captured() and not player.input_enabled, "mouse released, soldier input off")

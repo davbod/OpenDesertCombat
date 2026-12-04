@@ -129,8 +129,8 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("menu"):
 		handle_menu_action()
 		get_viewport().set_input_as_handled()
-	elif event.is_action("scoreboard") and not pause_menu.is_open():
-		# While the pause menu is open, Tab is left to GUI focus navigation
+	elif event.is_action("scoreboard") and not pause_menu.is_open() and not round_end_screen.is_open():
+		# While the pause menu or the round-end screen is open, Tab is left to GUI focus navigation
 		set_scoreboard_held(event.is_pressed())
 		get_viewport().set_input_as_handled()
 
@@ -215,12 +215,14 @@ func _show_round_end() -> void:
 
 
 func _on_restart_pressed() -> void:
-	if not _match or not participant:
-		return
-	var reason := _match.request_restart(participant)
+	# The screen disables Restart on press (no double load), so every refusal says why
+	var reason := "Not in the match"
+	if _match and participant:
+		reason = _match.request_restart(participant)
 	if not reason.is_empty():
 		push_warning("GameUI: restart refused: %s" % reason)
 		round_end_screen.set_restart_enabled(false)
+		round_end_screen.set_status(reason)
 
 
 func _quit_to_menu() -> void:
