@@ -229,6 +229,21 @@ func request_suicide(p: Participant) -> String:
 	return ""
 
 
+## Starts the same match again (same settings, fresh map) once the round is over.
+func request_restart(p: Participant) -> String:
+	if not _is_participant(p):
+		return "Not in the match"
+	if not round_over:
+		return "Round still running"
+	var game := GameFlow.get_instance()
+	if game == null:
+		return "Can't restart without GameFlow"
+	var err := game.start_match(settings)
+	if err != OK:
+		return "Can't restart (%s)" % error_string(err)
+	return ""
+
+
 func is_paused() -> bool:
 	return is_inside_tree() and get_tree().paused
 
