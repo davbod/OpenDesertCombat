@@ -33,7 +33,7 @@ export GODOT=/Applications/Godot.app/Contents/MacOS/Godot   # macOS
 
 ### Tests
 
-Headless test suites, run in real time (about 160 s in total). The runner does the import,
+Headless test suites, run in real time (about 3 min in total). The runner does the import,
 runs every suite, prints a pass/fail table and exits non-zero if anything failed. It works
 from any directory; [CI](.github/workflows/ci.yml) runs the same script on every pull
 request and push to `master`.

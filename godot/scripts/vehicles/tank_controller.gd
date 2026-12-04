@@ -40,6 +40,7 @@ var team: int = Teams.NONE  ## Crew's team while occupied, NONE when empty
 @export var barrel_pitch_min: float = -5.0   ## degrees, below horizontal
 @export var barrel_pitch_max: float = 15.0   ## degrees, above horizontal
 @export var turret_mouse_sensitivity: float = 0.0018
+@export var turret_stabilized: bool = true  ## While crewed, the turret holds its world heading when the hull turns; only the mouse turns it
 
 ## --- Cannon ---
 # Hitscan high-explosive shell: the body it hits takes cannon_damage, and a blast around the
@@ -61,6 +62,7 @@ var on_ground: bool = false  ## The tracks rest on the ground
 var _fire_cooldown: float = 0.0
 var _turret_yaw: float = 0.0
 var _barrel_pitch: float = 0.0
+var _last_hull_yaw: float = NAN  ## Hull heading at the last physics tick (NAN: start again)
 var occupant: Node3D = null  ## Driver/pilot while occupied
 var _chase_mount: Node3D = null
 var _sight_mount: Node3D = null
@@ -156,6 +158,7 @@ func _physics_process(delta: float) -> void:
 		steer = Input.get_axis("move_right", "move_left")
 
 	var b: Basis = global_transform.basis
+	_stabilize_turret(b)
 	on_ground = _tracks_on_ground(b)
 	if on_ground:
 		_apply_tracks(b, throttle, steer)
@@ -168,6 +171,23 @@ func _physics_process(delta: float) -> void:
 	# Keep tank upright (prevent tumbling)
 	var up_error: Vector3 = b.y.cross(Vector3.UP)
 	apply_torque(up_error * mass * 15.0)
+
+
+## Turret stabiliser: while crewed, take the hull's change of heading off the turret's angle,
+## so the gun (and the camera on it) keeps pointing where the mouse put it while the hull turns.
+## An empty tank's turret stays fixed to the hull.
+func _stabilize_turret(b: Basis) -> void:
+	var hull_yaw := atan2(-b.z.x, -b.z.z)
+	if not (turret_stabilized and is_occupied) or is_nan(_last_hull_yaw):
+		_last_hull_yaw = hull_yaw
+		return
+	var turned := wrapf(hull_yaw - _last_hull_yaw, -PI, PI)
+	_last_hull_yaw = hull_yaw
+	if absf(turned) < 0.000001:
+		return
+	_turret_yaw = wrapf(_turret_yaw - turned, -PI, PI)
+	if turret_pivot:
+		turret_pivot.rotation.y = _turret_yaw
 
 
 ## Track forces at the centre of mass, in the hull's frame (the hull lies on the ground).

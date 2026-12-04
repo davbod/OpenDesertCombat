@@ -99,6 +99,7 @@ func _test_sight_follows_gun() -> void:
 func _test_hull_turns_underneath() -> void:
 	print("\n-- The hull pivots; the camera stays on the turret")
 	var hull_heading: float = _heading_deg(tank)
+	var gun_before: Vector3 = _turret_forward()
 	Input.action_press("move_left")
 	await _ticks(90)
 	Input.action_release("move_left")
@@ -107,6 +108,9 @@ func _test_hull_turns_underneath() -> void:
 	print("  INFO  hull turned %.1f°" % hull_turned)
 	_check(hull_turned > 20.0, "A pivots the hull left with the turret turned")
 	_check_aligned(_flat_angle(_cam_forward(), _turret_forward()), "the camera still looks along the turret after the hull pivoted")
+	var gun_drift: float = _flat_angle(gun_before, _turret_forward())
+	print("  INFO  turret heading drifted %.2f° while the hull turned %.1f°" % [gun_drift, hull_turned])
+	_check(gun_drift < 1.0, "the stabilised turret keeps its world heading while the hull pivots (%.2f°)" % gun_drift)
 
 
 func _test_exit_restores_soldier_camera() -> void:

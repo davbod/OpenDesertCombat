@@ -474,8 +474,10 @@ on the turret, and the camera rides on it.
   no lag. Their frames match the hull's with the turret centred and the barrel level, so the
   seat and chase offsets keep their hull coordinates and swing with the turret from there.
   Leaving the tank puts the camera back on the soldier as before.
-- The turret turns relative to the hull (it isn't stabilised), so a hull turn also swings the
-  turret and the view with it.
+- The turret is **stabilised** while the tank is crewed (`turret_stabilized = true`): the
+  hull's change of heading is taken off the turret's angle each tick, so the gun and the camera
+  hold their world heading while the hull turns; only the mouse turns the turret. An empty
+  tank's turret stays fixed to the hull.
 
 ---
 
