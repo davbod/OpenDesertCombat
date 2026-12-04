@@ -1,0 +1,51 @@
+name: Bug report
+description: Something in the game or the tooling doesn't work as it should
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please check the roadmap's [Known issues](https://github.com/davbod/OpenDesertCombat/blob/master/docs/roadmap.md#known-issues) first. The bug may already be tracked there.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What you did, step by step (map, team, kit, vehicle, keys pressed).
+      placeholder: |
+        1. Start a match on the test map as OPFOR
+        2. Enter the main battle tank
+        3. Hold W
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead
+      description: Screenshots or a short clip help a lot.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Game version or commit
+      description: The version shown in the game or console, or the git commit you built from.
+      placeholder: "0.1.0 / a1b2c3d"
+  - type: input
+    id: platform
+    attributes:
+      label: OS and Godot version
+      placeholder: "Ubuntu 24.04, Godot 4.7.2"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Console output
+      description: Any errors printed by Godot. Remove anything personal before posting.
+      render: text

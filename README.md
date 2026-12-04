@@ -186,6 +186,7 @@ OpenDesertCombat/
 | [Architecture](docs/architecture.md) | Engine and platforms, physics layers, scene tree, game-state layer, vehicle contract, testing |
 | [Gameplay Systems](docs/gameplay_systems.md) | Teams, match & spawning, flags & tickets, deploy menu, HUD, damage, infantry, every vehicle |
 | [Roadmap](docs/roadmap.md) | Community track, sprint progress, known issues |
+| [Contributing](CONTRIBUTING.md) | Original-content rule, setup, tests, pull requests |
 
 ## Tech Stack
 
