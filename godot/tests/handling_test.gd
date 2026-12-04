@@ -10,7 +10,8 @@
 extends "res://tests/test_base.gd"
 
 # --- Pass bands ---
-# Measured on Godot 4.4.1 (standard macOS arm64 build, JoltPhysics3D, 60 ticks/s). Each band is
+# Measured on Godot 4.4.1 and re-measured on 4.7.2 with identical results (standard macOS arm64
+# build, Godot Physics — the old "JoltPhysics3D" setting was never a valid name — 60 ticks/s). Each band is
 # Vector2(baseline, tolerance): the baseline is the median of 3 runs, the tolerance is
 # max(3 × the run-to-run spread, 7 % of the value), or an absolute tolerance for values near 0.
 # The 3 runs were identical (fixed steps, input applied on tick boundaries), so the tolerances

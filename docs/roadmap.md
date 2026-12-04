@@ -1,9 +1,9 @@
 # OpenDesertCombat — Development Roadmap
 
 > Sprints are prioritised against the pillars in [Design Goals](design_goals.md).
-> *Last updated 2026-11-27 — Sprints 1–3, 4.1 and 4.2 done; Hardening is done except deleting
-> the merged branches and the old worktree. **Next:** finish Hardening, then the Godot 4.7.2
-> upgrade, then 4.3 (menus).*
+> *Last updated 2026-12-04 — Sprints 1–3, 4.1, 4.2, Hardening (except deleting the merged
+> branches and the old worktree) and the Godot 4.7.2 upgrade done. **Next:** 4.3 (menus), with
+> the Jolt switch and the two vehicle fixes alongside in their own PR.*
 > Known problems are tracked under [Known issues](#known-issues), each with the milestone
 > that fixes it.
 >
@@ -16,10 +16,11 @@
 
 1. **Hardening** (Sprint 4) — combat fixes, ticket bleed, CI, repo hygiene, pre-public clean-up
 2. **Godot 4.7.2 upgrade** — its own PR, with CI green
-3. **4.3 Menus** — then the first devlog, once the visual baseline (C1) is in
-4. **4.4 Large maps** — graybox on flat ground first, then Terrain3D
-5. **Sprint 5** — starts with 5.0 (controls & soldier split), then bots and kit loadouts
-6. **Sprint 6** multiplayer, **Sprint 7** atmosphere & air defence
+3. **Physics: Jolt + vehicle fixes** — its own PR, alongside 4.3; needs a play-test
+4. **4.3 Menus** — then the first devlog, once the visual baseline (C1) is in
+5. **4.4 Large maps** — graybox on flat ground first, then Terrain3D
+6. **Sprint 5** — starts with 5.0 (controls & soldier split), then bots and kit loadouts
+7. **Sprint 6** multiplayer, **Sprint 7** atmosphere & air defence
 
 ## Definition of Done (every milestone)
 
@@ -130,9 +131,18 @@ From the 2026-11-27 review; fixes the [Known issues](#known-issues) marked *Hard
 - [ ] Repo hygiene: delete merged branches and the old worktree
 - [x] Pre-public clean-up from C0: remove the converter tool and Refractor notes; generic in-game vehicle and weapon names
 
-### Engine upgrade: Godot 4.7.2 — before 4.3
+### Engine upgrade: Godot 4.7.2 — ✅ Complete
 - [x] Handling baseline first: `tests/handling_test.gd` (29 checks) pins how the soldier, utility vehicle, tank and helicopter handle on 4.4.1, each number with a pass band, so a physics change shows up as numbers. It found the two vehicle issues under [Known issues](#known-issues)
-- [ ] Godot 4.4.1 → 4.7.2 in its own PR with CI green: re-check the jet envelope and vehicle handling under the newer Jolt; update the README and CI to the new binary (CI: the `GODOT_VERSION` line in `ci.yml`). Needed for Terrain3D 1.1; cheapest while the codebase is small
+- [x] Godot 4.4.1 → 4.7.2 in its own PR: every suite passes unchanged, every handling number stays in its 4.4.1 band and the jet envelope is identical. CI, README, docs and `.gitignore` moved to 4.7.2; CI checks the Godot download against the release's `SHA512-SUMS.txt`
+- [x] `Project > Tools > Upgrade Project Files` run once as its own mechanical commit: real scene UIDs instead of the invalid hand-written ones, 4.6+ scene format. Proven a no-op: all 13,497 stored property values dump identically before and after
+- [x] Found while upgrading: **the game never ran on Jolt.** `3d/physics_engine="JoltPhysics3D"` isn't a registered name, so Godot silently used Godot Physics. The setting now says `GodotPhysics3D` explicitly (no behaviour change); the switch is the next milestone
+- [x] New warnings as errors: `missing_await`, `confusable_temporary_modification`
+
+### Physics: Jolt + vehicle fixes — alongside 4.3, needs a play-test
+- [ ] Switch `3d/physics_engine` to `"Jolt Physics"`; rework the jet's crash check (Jolt spreads an impact's speed loss over several ticks, so the one-tick `crash_speed_loss` never fires); re-measure `handling_test.gd` and re-pin its bands on purpose
+- [ ] Fix the tank so it drives (see [Known issues](#known-issues)) and pin real speed and turn numbers
+- [ ] Fix the utility vehicle's direction so `W` drives it nose first
+- [ ] Play-test checklist: utility vehicle, tank, helicopter, jet take-off and crash, soldier on slopes and stepping onto vehicles
 
 ### 4.3 Menus
 - [ ] Main menu: Play (map select) / Settings / Quit, plus community links (Discord, GitHub, devlog) — game no longer boots straight into the test map
@@ -189,8 +199,9 @@ italic note says which milestone fixes it.*
 - [x] **Rockets and bombs lose their pilot in flight** — they credited the helicopter or jet, whose team and occupant were looked up on impact. If the pilot bailed out (or the vehicle was destroyed) first, the blast hurt teammates with friendly fire off and nobody got the kill. *Fixed in Hardening: the occupant is the attacker, fixed at launch.*
 - [x] **Ticket bleed is flat** — `ceil(bleed_rate × difference / total)` was 1 ticket/s for *any* flag deficit. *Fixed in Hardening: fractional accumulator.*
 - [ ] **Kits are health and speed only** — every kit carries the same rifle + RPG; the listed weapons and gadgets aren't implemented. *5.1 kit loadouts*
-- [ ] **The tank can't move** — its hull and track boxes sit on the ground with the default friction (1.0), which holds 62 t with about 600 kN; `drive_force` is 220 kN and `turn_torque` 180 kNm, so it stays at 0 m/s and 0°/s. `handling_test.gd` pins today's zeros. *Not scheduled yet*
-- [ ] **`W` drives the utility vehicle tail first** — `VehicleBody3D` drives toward its +Z, but the scene, seat and chase camera treat −Z as the front, so from the player's view `W` reverses and `A` / `D` steer like a car in reverse. `handling_test.gd` checks today's direction. *Not scheduled yet*
+- [ ] **The tank can't move** — its hull and track boxes sit on the ground with the default friction (1.0), which holds 62 t with about 600 kN; `drive_force` is 220 kN and `turn_torque` 180 kNm, so it stays at 0 m/s and 0°/s. `handling_test.gd` pins today's zeros. *Physics: Jolt + vehicle fixes*
+- [ ] **`W` drives the utility vehicle tail first** — `VehicleBody3D` drives toward its +Z, but the scene, seat and chase camera treat −Z as the front, so from the player's view `W` reverses and `A` / `D` steer like a car in reverse. `handling_test.gd` checks today's direction. *Physics: Jolt + vehicle fixes*
+- [ ] **The game runs on Godot Physics, not Jolt** — `"JoltPhysics3D"` was never a valid engine name, so every vehicle was tuned on Godot Physics. *Named explicitly in the 4.7.2 upgrade; switched in Physics: Jolt + vehicle fixes*
 
 ### Architecture (blocks bots and multiplayer)
 - [ ] **Vehicles and the player read `Input` directly** (5 scripts), so only the local keyboard can drive anything. Bots and network clients need a controls abstraction that local input, a bot brain or the network can fill. *5.0*

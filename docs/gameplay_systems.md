@@ -273,7 +273,7 @@ Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
 
 - **Movement:** walk 5.0, sprint 8.5 (`Shift`), crouch 2.5 m/s (`Ctrl`), all × the kit's
   speed; jump 4.5 m/s (`Space`); mouse sensitivity 0.002, pitch clamped to ±89°.
-  Measured on Godot 4.4.1: walk 5.00 m/s, sprint 8.50 m/s, jump apex 1.07 m.
+  Measured on Godot 4.4.1 and 4.7.2 (identical): walk 5.00 m/s, sprint 8.50 m/s, jump apex 1.07 m.
 - **Weapons:** slot `1` rifle, slot `2` RPG (fired from 1.4 m in front of the camera,
   inheriting the player's velocity, 1.1 s cooldown). See [Health & damage](#6-health--damage).
 - **Team look:** the capsule's tan uniform is tinted 55 % toward the team colour.
@@ -361,7 +361,7 @@ Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
 - **Seats & camera:** two seat positions are defined but only the pilot seat is used; chase
   camera at (0, 4, 13).
 
-**Measured handling** (`handling_test.gd`, Godot 4.4.1): climbing at 20.7 m/s after 4 s of
+**Measured handling** (`handling_test.gd`, Godot 4.4.1 and 4.7.2): climbing at 20.7 m/s after 4 s of
 full collective from the ground; hands-off from the top of the climb it sinks 10 m in 3 s
 (idle thrust is below its weight); full yaw ≈ 61°/s after 2 s; nose held 10° down with full
 collective, 6.1 m/s forward after 4 s.
@@ -387,7 +387,7 @@ four `VehicleWheel3D`s (radius 0.46 m, suspension stiffness 45). Shown in game a
 chase camera treat −Z as the front. From the player's view `W` reverses and `A` / `D` steer
 like a car in reverse.
 
-**Measured handling** (`handling_test.gd`, Godot 4.4.1, driving tail first as above):
+**Measured handling** (`handling_test.gd`, Godot 4.4.1 and 4.7.2, driving tail first as above):
 0 → 15 m/s in 3.4 s, 32.4 m/s after 10 s at full throttle; the handbrake stops it from
 15 m/s in 11.9 m; full steer at 10 m/s yaws at 92°/s; at most 12.5° of roll and 7.1° of
 pitch.
@@ -404,7 +404,7 @@ Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
 
 ⚠ The tank can't move. Its hull and track boxes sit on the ground with the default friction
 (1.0), which holds 62 t with about 600 kN, against 220 kN of `drive_force` and 180 kNm of
-`turn_torque`. Measured on Godot 4.4.1 (`handling_test.gd`): 0 m/s after 8 s of full throttle,
+`turn_torque`. Measured on Godot 4.4.1 and 4.7.2 (`handling_test.gd`): 0 m/s after 8 s of full throttle,
 0°/s when steering at a standstill.
 
 | Parameter | Value | Notes |

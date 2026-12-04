@@ -1,7 +1,7 @@
 # OpenDesertCombat (ODC)
 
 An open-source, modern-military combined-arms shooter inspired by *Desert Combat*, built
-with **Godot 4.4** and **Jolt Physics**. The *Open* in the name is about open terrain and
+with **Godot 4.7**. The *Open* in the name is about open terrain and
 long-range battles — it also happens to be open source.
 
 > [!NOTE] **Early prototype — Sprint 4 (the Conquest loop) is in progress.** Red vs blue
@@ -16,14 +16,14 @@ Arts, DICE or the original *Desert Combat* team, and contains no assets from the
 
 ## Quick Start
 
-You need **Godot 4.4.1** (standard build, not .NET) from
-[godotengine.org](https://godotengine.org/download/archive/4.4.1-stable/) or
-[GitHub releases](https://github.com/godotengine/godot/releases/tag/4.4.1-stable).
+You need **Godot 4.7.2** (standard build, not .NET) from
+[godotengine.org](https://godotengine.org/download/archive/4.7.2-stable/) or
+[GitHub releases](https://github.com/godotengine/godot/releases/tag/4.7.2-stable).
 The binary is not committed.
 
 ```bash
-# Point GODOT at your Godot 4.4.1 binary, for example:
-export GODOT=./Godot_v4.4.1-stable_linux.x86_64             # Linux (repo root, gitignored)
+# Point GODOT at your Godot 4.7.2 binary, for example:
+export GODOT=./Godot_v4.7.2-stable_linux.x86_64             # Linux (repo root, gitignored)
 export GODOT=/Applications/Godot.app/Contents/MacOS/Godot   # macOS
 
 "$GODOT" --path godot/                   # play
@@ -54,7 +54,7 @@ up automatically: name them `*_test.gd` and extend `res://tests/test_base.gd` (s
 | `match_test.gd` | Participants, kill credit, spawn rules, flag spawns, deploy menu, main bases, vehicle wreck / abandon / respawn |
 | `jet_flight_test.gd` | Jet takeoff, climb, cruise, hard turn, stall, crash |
 | `combat_test.gd` | Rifle and RPG against soldiers, friendly fire, tank HE direct hit and splash, helicopter rocket and bomb credit after the pilot bails out, splash on a multi-shape vehicle, bomb direct hit, ticket bleed rate |
-| `handling_test.gd` | Handling baseline: soldier walk, sprint and jump; utility vehicle, tank and helicopter speeds, braking, turn rates, climb and tilt, each checked against a pass band measured on Godot 4.4.1 |
+| `handling_test.gd` | Handling baseline: soldier walk, sprint and jump; utility vehicle, tank and helicopter speeds, braking, turn rates, climb and tilt, each checked against a pass band measured on Godot 4.4.1 (unchanged on 4.7.2) |
 
 ## Controls
 
@@ -120,7 +120,7 @@ Kits only change health and speed so far; every kit carries the rifle and RPG.
 OpenDesertCombat/
 ├── .github/workflows/ci.yml                # CI: headless import + all suites on Linux
 ├── godot/                                  # Godot project root
-│   ├── project.godot                       # Project config, input map, JoltPhysics3D, physics layers
+│   ├── project.godot                       # Project config, input map, physics engine and layers
 │   ├── assets/materials/
 │   │   └── desert_terrain.gdshader         # Procedural desert dune & tactical grid shader
 │   ├── scenes/
@@ -191,8 +191,8 @@ OpenDesertCombat/
 
 | Component | Choice | Notes |
 |---|---|---|
-| Engine | Godot 4.4.1 (MIT) | Upgrade to 4.7.2 planned before Sprint 4.3 |
-| Physics | Built-in `JoltPhysics3D` | 60 ticks/s |
+| Engine | Godot 4.7.2 (MIT) | |
+| Physics | Godot Physics (`GodotPhysics3D`) | 60 ticks/s; switching to the built-in Jolt is planned ([roadmap](docs/roadmap.md)) |
 | Renderer | Forward+ | Vulkan on Linux/Windows, Metal on macOS; MSAA 2× |
 | Language | GDScript | Typed; untyped declarations are errors |
 | Platforms | Linux `x86_64` first | Developed on macOS and Linux; macOS/Windows builds planned |
@@ -200,4 +200,4 @@ OpenDesertCombat/
 ## License
 
 GPL-3.0 — game code and original assets.
-The Godot Engine and Jolt Physics are MIT-licensed.
+The Godot Engine is MIT-licensed.

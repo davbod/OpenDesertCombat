@@ -1,6 +1,6 @@
 # OpenDesertCombat — Architecture Overview
 
-> Last reviewed 2026-11-27 (end of Sprint 4.2, updated for Hardening). Gameplay numbers
+> Last reviewed 2026-12-04 (Godot 4.7.2 upgrade). Gameplay numbers
 > live in [Gameplay Systems](gameplay_systems.md); open problems in the
 > [roadmap](roadmap.md#known-issues).
 
@@ -8,19 +8,27 @@
 
 | | Today | Planned |
 |---|---|---|
-| Engine | Godot **4.4.1** | Upgrade to 4.7.2 next, before Sprint 4.3 (needed for Terrain3D 1.1) |
-| Physics | Built-in `JoltPhysics3D`, 60 ticks/s | — |
+| Engine | Godot **4.7.2** | — |
+| Physics | Godot Physics (`GodotPhysics3D`), 60 ticks/s | Built-in Jolt (`"Jolt Physics"`) in its own PR, with retuning |
 | Renderer | Forward+ — Vulkan on Linux/Windows, Metal on macOS | — |
 | Language | Typed GDScript (untyped declarations are errors) | — |
 | Development | macOS and Linux | — |
 | CI | GitHub Actions on Linux: headless import + all test suites ([§8](#8-testing)) | Release builds on version tags (Community track) |
 | Release target | Linux `x86_64` first | macOS and Windows builds from CI (Community track) |
 
-### Why Godot + Jolt
+### Why Godot (and Jolt next)
 
-- **Built-in Jolt Physics:** stable rigid-body simulation for helicopters, jets and tanks
-  (`RigidBody3D`), wheeled vehicles (`VehicleBody3D`) and fast projectiles, with no
-  third-party GDExtension.
+- **Physics today is Godot Physics.** Until the 4.7.2 upgrade `project.godot` said
+  `"JoltPhysics3D"`, which isn't a registered engine name (the options are `DEFAULT`,
+  `"Jolt Physics"`, `GodotPhysics3D`, `Dummy`). Godot silently fell back to the default,
+  Godot Physics, so every vehicle was tuned on Godot Physics. The setting now names it
+  explicitly.
+- **Built-in Jolt is the target:** stable rigid-body simulation for helicopters, jets and
+  tanks (`RigidBody3D`), wheeled vehicles (`VehicleBody3D`) and fast projectiles, better
+  suited to large maps with many bodies, with no third-party GDExtension. Switching
+  changes handling (for example the jet's one-tick crash check never fires, because Jolt
+  spreads an impact's speed loss over several ticks), so it is its own PR, measured with
+  `handling_test.gd` and play-tested.
 - **Rapid iteration:** modular `.tscn` prefabs, typed GDScript, the scene editor, and
   headless runs (`--headless`) for imports and automated tests keep the focus on vehicle
   feel, combat and multiplayer rather than engine plumbing.
@@ -62,7 +70,7 @@ Layers are named in `godot/project.godot`:
 
 ```
 TestDesertMap (Node3D — test_desert.gd)
-├── WorldEnvironment          ProceduralSkyMaterial, ACES tonemap, SSAO, distance fog
+├── WorldEnvironment          ProceduralSkyMaterial, Filmic tonemap, SSAO, distance fog
 ├── Sun                       DirectionalLight3D with shadow cascades
 ├── Ground                    StaticBody3D — 8000×8000 m flat box, desert_terrain.gdshader
 ├── Helipad / Runway          StaticBody3D — 18×18 m pad, 900 m runway at x = 300
@@ -201,8 +209,11 @@ signals and damage sources.
   variables over untyped arrays: explicit types or `:=`. `godot/project.godot` raises
   the `untyped_declaration` warning to an error, so an untyped declaration fails to compile
   and the headless import and tests fail in CI. `unused_variable`, `shadowed_variable`,
-  `shadowed_variable_base_class`, `standalone_expression` and `unreachable_code` are errors
-  too; prefix an intentionally unused variable with `_`. The other warnings keep the engine
+  `shadowed_variable_base_class`, `standalone_expression`, `unreachable_code`,
+  `missing_await` (a coroutine called without `await`, which silently breaks a test's timing)
+  and `confusable_temporary_modification` are errors too; prefix an intentionally unused
+  variable with `_`. Since 4.6 warnings in `res://addons` are ignored by default
+  (`directory_rules`), so third-party addons such as Terrain3D don't trip these rules. The other warnings keep the engine
   defaults; the `unsafe_*` family stays off, since the duck-typed vehicle contract would
   trip it.
 - **`class_name` on every game script**, so scenes and scripts refer to classes by name.
@@ -225,7 +236,10 @@ signals and damage sources.
 
 Tests are headless Godot scripts in `godot/tests/`. Each suite loads the real map, drives
 it from code (teleports, input actions, damage, menu calls), prints one `  PASS  ` or
-`  FAIL  ` line per check and a `N failure(s)` summary, and exits with code 0 or 1.
+`  FAIL  ` line per check and a `N failure(s)` summary, and exits with code 0 or 1. Since
+Godot 4.7 a `--script` that fails to *parse* exits with 0, so `run_all.sh` also fails a suite
+that prints `SCRIPT ERROR` / `Parse Error` or never prints its summary; don't rely on the exit
+code alone.
 
 | Test | Covers | Checks | Runtime |
 |---|---|---|---|
@@ -240,7 +254,7 @@ Tests run in real time (physics at 60 Hz).
 **Handling baseline.** `handling_test.gd` drives the soldier, utility vehicle, tank and
 helicopter through the real input actions (`Input.action_press`) on open, flat ground and
 prints one `  INFO  HANDLING <metric> = <value> <unit>` line per number. Each number is
-checked against a band (baseline ± tolerance) at the top of the file, measured on Godot 4.4.1;
+checked against a band (baseline ± tolerance) at the top of the file, measured on Godot 4.4.1 and unchanged on 4.7.2;
 the jet's envelope stays in `jet_flight_test.gd`. If an engine or physics change moves a
 number out of its band, re-measure, decide on purpose whether to accept the new handling or
 retune, then update the band and [Gameplay Systems](gameplay_systems.md). The helicopter's

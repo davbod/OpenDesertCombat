@@ -1,5 +1,5 @@
 ## Utility vehicle controller (wheeled 4×4).
-## Uses Godot's VehicleBody3D with Jolt Physics.
+## Uses Godot's VehicleBody3D.
 
 extends VehicleBody3D
 class_name HumveeController

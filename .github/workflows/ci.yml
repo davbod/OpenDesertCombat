@@ -15,7 +15,7 @@ concurrency:
 
 env:
   # The Godot release CI tests against. Upgrading Godot is a change to this line only.
-  GODOT_VERSION: "4.4.1"
+  GODOT_VERSION: "4.7.2"
 
 jobs:
   tests:
@@ -37,8 +37,11 @@ jobs:
         run: |
           zip="Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
           mkdir -p ~/godot
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$zip" \
-            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/$zip"
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$zip" "$base/$zip"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/SHA512-SUMS.txt" "$base/SHA512-SUMS.txt"
+          # Refuse a download that doesn't match the checksum published with the release
+          (cd "$RUNNER_TEMP" && grep " $zip\$" SHA512-SUMS.txt | sha512sum -c -)
           unzip -o -q "$RUNNER_TEMP/$zip" -d ~/godot
 
       - name: Set up Godot

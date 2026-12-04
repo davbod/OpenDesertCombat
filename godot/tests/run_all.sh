@@ -16,7 +16,7 @@ Runs the headless import, then every godot/tests/*_test.gd suite (or only the na
 suites, e.g. "match_test") and prints a summary. Exits non-zero if anything failed.
 
 Environment:
-  GODOT          Godot 4.4.1 binary (required)
+  GODOT          Godot 4.7.2 binary (required)
   SUITE_TIMEOUT  seconds before a hung import or suite is killed (default 180)
 EOF
 }
