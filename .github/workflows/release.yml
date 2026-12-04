@@ -1,0 +1,139 @@
+name: Release builds
+
+# Exports Linux, Windows and macOS builds with the presets in godot/export_presets.cfg.
+# - A version tag (v0.2.0, v0.2.0-alpha.1, …) publishes them as a GitHub pre-release.
+# - A pull request that touches the export setup builds them as a dry run (artifacts only).
+# - Run it by hand from the Actions tab for test builds of any branch.
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - godot/export_presets.cfg
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Keep in step with ci.yml
+  GODOT_VERSION: "4.7.2"
+
+jobs:
+  export:
+    name: Export Linux, Windows and macOS
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot and export templates
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates/${{ env.GODOT_VERSION }}.stable
+          key: godot-export-${{ env.GODOT_VERSION }}-stable
+
+      - name: Download Godot and export templates
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          bin_zip="Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          tpz="Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          cd "$RUNNER_TEMP" || exit 1
+          curl -fsSL --retry 3 -o SHA512-SUMS.txt "$base/SHA512-SUMS.txt"
+          curl -fsSL --retry 3 -o "$bin_zip" "$base/$bin_zip"
+          curl -fsSL --retry 3 -o "$tpz" "$base/$tpz"
+          # Refuse downloads that don't match the checksums published with the release
+          grep -E " (${bin_zip}|${tpz})\$" SHA512-SUMS.txt | sha512sum -c -
+          mkdir -p ~/godot ~/.local/share/godot/export_templates
+          unzip -o -q "$bin_zip" -d ~/godot
+          unzip -o -q "$tpz" -d "$RUNNER_TEMP/tpl"
+          rm -rf ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mv "$RUNNER_TEMP/tpl/templates" ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+
+      - name: Set up Godot
+        run: |
+          bin="$HOME/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          chmod +x "$bin"
+          "$bin" --headless --version
+          echo "GODOT=$bin" >> "$GITHUB_ENV"
+
+      - name: Import
+        run: |
+          "$GODOT" --headless --path godot/ --import --quit 2>&1 | tee import.log
+          if grep -E "SCRIPT ERROR|Parse Error" import.log; then exit 1; fi
+
+      - name: Export
+        run: |
+          set -o pipefail
+          for preset in Linux Windows macOS; do
+            echo "::group::Export $preset"
+            # The output path comes from the preset (build/<platform>/…)
+            out=$(awk -v p="$preset" '
+              /^\[preset\.[0-9]+\]$/ { in_p = 0 }
+              $0 == "name=\"" p "\"" { in_p = 1 }
+              in_p && /^export_path=/ { sub(/^export_path="/, ""); sub(/"$/, ""); print; exit }
+            ' godot/export_presets.cfg)
+            mkdir -p "godot/$(dirname "$out")"
+            "$GODOT" --headless --path godot/ --export-release "$preset" "$out" 2>&1 | tee "export-$preset.log"
+            if grep -E "ERROR:|SCRIPT ERROR" "export-$preset.log"; then exit 1; fi
+            test -s "godot/$out"
+            echo "::endgroup::"
+          done
+          ls -la build/*
+
+      - name: Package
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          # Tag name for releases, short commit otherwise; keep it filename-safe
+          version="${REF_NAME}"
+          if [ "${GITHUB_REF_TYPE}" != "tag" ]; then version="${GITHUB_SHA::7}"; fi
+          version="${version//[^A-Za-z0-9._-]/-}"
+          mkdir -p dist
+          (cd build/linux && zip -q "../../dist/OpenDesertCombat-${version}-linux-x86_64.zip" OpenDesertCombat.x86_64)
+          (cd build/windows && zip -q "../../dist/OpenDesertCombat-${version}-windows-x86_64.zip" OpenDesertCombat.exe)
+          cp build/macos/OpenDesertCombat.zip "dist/OpenDesertCombat-${version}-macos-universal.zip"
+          (cd dist && sha256sum *.zip > SHA256SUMS.txt)
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: builds
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish pre-release
+    if: github.ref_type == 'tag'
+    needs: export
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: builds
+          path: dist
+
+      - name: Create GitHub pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "OpenDesertCombat $TAG" \
+            --prerelease \
+            --generate-notes \
+            --notes "Early prototype build. Unsigned: on macOS, right-click the app and choose Open the first time; on Windows, choose More info → Run anyway. Checksums are in SHA256SUMS.txt."

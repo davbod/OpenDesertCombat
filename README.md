@@ -16,7 +16,12 @@ Arts, DICE or the original *Desert Combat* team, and contains no assets from the
 
 ## Quick Start
 
-You need **Godot 4.7.2** (standard build, not .NET) from
+**Just want to play?** Download a build for Linux, Windows or macOS from
+[Releases](https://github.com/davbod/OpenDesertCombat/releases) (once the first one is
+tagged). Builds are unsigned: on macOS right-click the app and choose *Open* the first time;
+on Windows choose *More info → Run anyway*.
+
+**To build from source** you need **Godot 4.7.2** (standard build, not .NET) from
 [godotengine.org](https://godotengine.org/download/archive/4.7.2-stable/) or
 [GitHub releases](https://github.com/godotengine/godot/releases/tag/4.7.2-stable).
 The binary is not committed.
@@ -30,6 +35,22 @@ export GODOT=/Applications/Godot.app/Contents/MacOS/Godot   # macOS
 "$GODOT" --editor --path godot/          # open in the editor
 "$GODOT" --headless --path godot/ --import --quit   # import once after pulling
 ```
+
+### Release builds
+
+`godot/export_presets.cfg` has Linux (x86_64), Windows (x86_64) and macOS (universal,
+ad-hoc signed) presets, with the test suites left out. Pushing a version tag exports all
+three on CI and publishes them, with `SHA256SUMS.txt`, as a GitHub pre-release
+([release workflow](.github/workflows/release.yml)):
+
+```bash
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+Pull requests that change the export setup get a dry-run build (downloadable artifacts, no
+release), and the workflow can be run by hand from the Actions tab for test builds. To export
+locally, install the Godot 4.7.2 export templates (Editor → Manage Export Templates), then for
+example `"$GODOT" --headless --path godot/ --export-release Linux ../build/linux/OpenDesertCombat.x86_64`.
 
 ### Tests
 
@@ -119,7 +140,9 @@ Kits only change health and speed so far; every kit carries the rifle and RPG.
 ```
 OpenDesertCombat/
 ├── .github/workflows/ci.yml                # CI: headless import + all suites on Linux
+├── .github/workflows/release.yml           # Linux/Windows/macOS exports → GitHub pre-release on v* tags
 ├── godot/                                  # Godot project root
+│   ├── export_presets.cfg                  # Linux, Windows and macOS export presets
 │   ├── project.godot                       # Project config, input map, physics engine and layers
 │   ├── assets/materials/
 │   │   └── desert_terrain.gdshader         # Procedural desert dune & tactical grid shader

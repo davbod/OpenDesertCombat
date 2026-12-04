@@ -13,8 +13,8 @@
 | Renderer | Forward+ — Vulkan on Linux/Windows, Metal on macOS | — |
 | Language | Typed GDScript (untyped declarations are errors) | — |
 | Development | macOS and Linux | — |
-| CI | GitHub Actions on Linux: headless import + all test suites ([§8](#8-testing)) | Release builds on version tags (Community track) |
-| Release target | Linux `x86_64` first | macOS and Windows builds from CI (Community track) |
+| CI | GitHub Actions on Linux: headless import + all test suites ([§8](#8-testing)); release exports on `v*` tags (`release.yml`) | itch.io upload |
+| Release target | Linux `x86_64`, Windows `x86_64` and macOS universal (ad-hoc signed) exports, from `godot/export_presets.cfg` | Signed and notarised macOS builds once there's a developer account |
 
 ### Why Godot (and Jolt next)
 
