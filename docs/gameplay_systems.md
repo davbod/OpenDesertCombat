@@ -13,13 +13,14 @@ defaults unless noted; the test map can override them per node.
 3. [Conquest: flags & tickets](#3-conquest-flags--tickets)
 4. [Deploy menu & kits](#4-deploy-menu--kits)
 5. [HUD](#5-hud)
-6. [Health & damage](#6-health--damage)
-7. [Infantry](#7-infantry)
-8. [Vehicle spawns](#8-vehicle-spawns)
-9. [Helicopter](#9-helicopter)
-10. [Utility vehicle](#10-utility-vehicle)
-11. [Tank](#11-tank)
-12. [Jet](#12-jet)
+6. [Menus & settings](#6-menus--settings)
+7. [Health & damage](#7-health--damage)
+8. [Infantry](#8-infantry)
+9. [Vehicle spawns](#9-vehicle-spawns)
+10. [Helicopter](#10-helicopter)
+11. [Utility vehicle](#11-utility-vehicle)
+12. [Tank](#12-tank)
+13. [Jet](#13-jet)
 
 ---
 
@@ -236,7 +237,73 @@ Scene: [`game_hud.tscn`](../godot/scenes/ui/game_hud.tscn) (`CanvasLayer`)
 
 ---
 
-## 6. Health & damage
+## 6. Menus & settings
+
+Scripts: [`main_menu.gd`](../godot/scripts/ui/main_menu.gd),
+[`settings_menu.gd`](../godot/scripts/ui/settings_menu.gd),
+[`pause_menu.gd`](../godot/scripts/ui/pause_menu.gd),
+[`scoreboard.gd`](../godot/scripts/ui/scoreboard.gd),
+[`round_end_screen.gd`](../godot/scripts/ui/round_end_screen.gd),
+[`community_links.gd`](../godot/scripts/ui/community_links.gd),
+[`user_settings.gd`](../godot/scripts/core/user_settings.gd) ·
+Tests: [`menus_test.gd`](../godot/tests/menus_test.gd),
+[`settings_test.gd`](../godot/tests/settings_test.gd),
+[`look_settings_test.gd`](../godot/tests/look_settings_test.gd),
+[`scoreboard_test.gd`](../godot/tests/scoreboard_test.gd)
+
+**Main menu** (the project's main scene): *PLAY*, *SETTINGS*, *QUIT*. The footer shows the
+version, the key hints and the link bar. Links come only from `CommunityLinks.ALL` (GitHub
+for now), which are code constants: the game never opens a URL read from a file. Loading a
+map scene directly skips the menus and uses the map's own match options.
+
+**New match** (*PLAY*): pick a map from `Maps.ALL` (only the test desert so far) and set the
+match options. *START* builds a `MatchSettings` with `deploy_on_join = true` and
+`GameFlow.start_match()` swaps to the map; you join on the deploy screen.
+
+| Option | Range | Default | Control |
+|---|---|---|---|
+| Tickets per team | 10–5000 | 300 | Slider; ← / → step 10 up to 100, 50 up to 1000, then 250 |
+| Respawn time | 0–60 s | 10 s | Slider, 1 s steps |
+| Friendly fire | on / off | off | Switch |
+
+**Pause menu** (`Esc`): *Resume*, *Change team / kit*, *Suicide*, *Settings*, *Quit to menu*.
+The title reads *PAUSED* while the game is paused, or *MATCH MENU* when the match has pausing
+off and the world keeps running. *Suicide* is disabled while you aren't deployed, and refused
+requests explain themselves on the status line. `Esc` closes the settings panel first, then
+the menu.
+
+**Scoreboard** (hold `Tab`): both teams side by side with their tickets. Each row shows
+rank, name, kit, score, kills and deaths. Sorted by score, then kills, then fewer deaths.
+Your row is highlighted, and dead soldiers (including anyone still on the deploy screen) read
+*DEAD*. It refreshes every 0.25 s, shows up to 20 rows per team (yours always included, the
+rest as "+N more"), and never takes the mouse. It also works over the deploy screen.
+
+**Round-end screen:** *VICTORY* or *DEFEAT* in your team's colour, the winner, the round
+time and the final score table, with *Restart* (same options, fresh map) and *Back to menu*.
+A refused restart says why on its status line.
+
+**Settings** (one panel, in the main menu and the pause menu). Changes apply at once; leaving
+the panel saves `user://settings.cfg`. *Reset to defaults* restores every row.
+
+| Setting | Range | Default | Effect |
+|---|---|---|---|
+| Mouse sensitivity | 0.10–3.00×, steps of 0.05 | 1.00× | Multiplies each controller's tuned base: on foot 0.002, helicopter cyclic 0.015, tank turret 0.0018, jet stick 0.012 |
+| Invert mouse Y | on / off | off | Flips mouse Y everywhere: looking, cyclic pitch, barrel elevation, jet pitch |
+| Field of view | 60–100° (vertical) | 80° | The player camera; it goes with you into vehicles |
+| Fullscreen | on / off | off | Off returns to a maximised window |
+| Master volume | 0–100 %, steps of 5 | 100 % | The Master bus; muted at 0 |
+
+A missing or corrupt file gives the defaults; a value of the wrong type gives that field's
+default, and an out-of-range one is clamped. The test suites write a per-process file, never
+the player's.
+
+**Controller:** a gamepad can drive every menu. The d-pad or stick moves focus, *A* presses,
+*B* goes back, *Start* opens the pause menu and *Back* holds the scoreboard. Playing itself is
+keyboard and mouse only until the 5.0 controls abstraction.
+
+---
+
+## 7. Health & damage
 
 Script: [`health_component.gd`](../godot/scripts/game/health_component.gd)
 
@@ -289,7 +356,7 @@ Signals: `damaged(amount, attacker)`, `healed(amount)`, `died(attacker)`,
 
 ---
 
-## 7. Infantry
+## 8. Infantry
 
 Script: [`player_controller.gd`](../godot/scripts/player/player_controller.gd) ·
 Scene: [`player.tscn`](../godot/scenes/infantry/player.tscn) ·
@@ -297,10 +364,11 @@ Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
 (`CharacterBody3D`, layer Players, mask World + Vehicles)
 
 - **Movement:** walk 5.0, sprint 8.5 (`Shift`), crouch 2.5 m/s (`Ctrl`), all × the kit's
-  speed; jump 4.5 m/s (`Space`); mouse sensitivity 0.002, pitch clamped to ±89°.
+  speed; jump 4.5 m/s (`Space`); mouse sensitivity 0.002 × the player's multiplier (invert Y
+  applies, see [Menus & settings](#6-menus--settings)), pitch clamped to ±89°.
   Measured on Godot 4.4.1 and 4.7.2 (identical): walk 5.00 m/s, sprint 8.50 m/s, jump apex 1.07 m.
 - **Weapons:** slot `1` rifle, slot `2` RPG (fired from 1.4 m in front of the camera,
-  inheriting the player's velocity, 1.1 s cooldown). See [Health & damage](#6-health--damage).
+  inheriting the player's velocity, 1.1 s cooldown). See [Health & damage](#7-health--damage).
 - **Team look:** the capsule's tan uniform is tinted 55 % toward the team colour.
 - **Vehicles:** the 6 m `InteractionRay` finds anything with `enter_vehicle()`. Entering
   hides the player, disables its collision and moves `CameraPivot` into the vehicle (chase
@@ -316,7 +384,7 @@ Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
 
 ---
 
-## 8. Vehicle spawns
+## 9. Vehicle spawns
 
 Script: [`vehicle_spawn.gd`](../godot/scripts/game/vehicle_spawn.gd) ·
 Test: [`match_test.gd`](../godot/tests/match_test.gd)
@@ -362,7 +430,7 @@ the utility vehicle):
 
 ---
 
-## 9. Helicopter
+## 10. Helicopter
 
 Script: [`helicopter_controller.gd`](../godot/scripts/vehicles/helicopter_controller.gd) ·
 Scene: [`helicopter.tscn`](../godot/scenes/vehicles/helicopter.tscn) ·
@@ -376,15 +444,16 @@ Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
   Thrust acts along the body's +Y.
 - **Ground effect:** a 500 m downward ray (World layer) gives `altitude_agl`; below 15 m,
   thrust scales up to 1.25×.
-- **Cyclic (pitch & roll):** mouse motion (`cyclic_sensitivity = 0.015`, clamped ±1, decays
-  to 0 when the mouse stops) → torques of 65 kNm (pitch) and 55 kNm (roll).
+- **Cyclic (pitch & roll):** mouse motion (`cyclic_sensitivity = 0.015` × the player's
+  multiplier, invert Y flips pitch; clamped ±1, decays to 0 when the mouse stops) → torques
+  of 65 kNm (pitch) and 55 kNm (roll).
 - **Tail rotor:** `A` / `D` → 35 kNm yaw torque.
 - **Stability & drag:** quadratic drag (0.35); angular damping
   `−angular_velocity × 1.4 × mass`; gentle auto-level (4,500) when the cyclic is centred and
   tilt exceeds 0.08 rad.
 - **Weapons:** `LMB` fires unguided rockets (`RocketProjectile`) alternately from the wing
   pods at (±2.1, −0.25, −1.2) every 0.22 s, inheriting the helicopter's velocity. The pilot
-  is credited for each rocket (see [Explosions](#6-health--damage)).
+  is credited for each rocket (see [Explosions](#7-health--damage)).
 - **Seats & camera:** two seat positions are defined but only the pilot seat is used; chase
   camera at (0, 4, 13).
 
@@ -395,7 +464,7 @@ collective, 6.1 m/s forward after 4 s.
 
 ---
 
-## 10. Utility vehicle
+## 11. Utility vehicle
 
 Script: [`humvee_controller.gd`](../godot/scripts/vehicles/humvee_controller.gd) ·
 Scene: [`humvee.tscn`](../godot/scenes/vehicles/humvee.tscn) ·
@@ -421,7 +490,7 @@ pitch.
 
 ---
 
-## 11. Tank
+## 12. Tank
 
 Script: [`tank_controller.gd`](../godot/scripts/vehicles/tank_controller.gd) ·
 Scene: [`tank.tscn`](../godot/scenes/vehicles/tank.tscn) ·
@@ -444,12 +513,13 @@ Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
 | `angular_damping_factor` | 4.5 | Resists tumbling from impulses |
 | Upright torque | 15 × mass | Keeps the hull upright |
 
-**Turret & barrel:** mouse X turns `TurretPivot` (`turret_mouse_sensitivity = 0.0018`);
-mouse Y elevates `BarrelPivot` within −5°…+15°. Both are plain `Node3D`s, not simulated.
+**Turret & barrel:** mouse X turns `TurretPivot` (`turret_mouse_sensitivity = 0.0018` × the
+player's multiplier); mouse Y elevates `BarrelPivot` within −5°…+15° (invert Y flips it).
+Both are plain `Node3D`s, not simulated.
 
 **Cannon:** a high-explosive shell, hitscan from `Muzzle` (1,800 m, every 3.5 s, ray mask
 World + Players + Vehicles). At the impact it detonates an
-[`Explosion`](#6-health--damage) credited to the occupant:
+[`Explosion`](#7-health--damage) credited to the occupant:
 
 | Export | Default | Notes |
 |---|---|---|
@@ -465,7 +535,7 @@ A visual `CannonShell` tracer flies at 580 m/s and disappears at the impact poin
 
 ---
 
-## 12. Jet
+## 13. Jet
 
 Script: [`jet_controller.gd`](../godot/scripts/vehicles/jet_controller.gd) ·
 Scene: [`jet.tscn`](../godot/scenes/vehicles/jet.tscn) ·
@@ -485,7 +555,8 @@ braking are applied in code). Damping modes are set to **replace**, so the proje
 | Drag | `2.6 × v²` + `0.12 × lift × CL` (induced) | Top speed ≈ 240 m/s; hard turns bleed energy |
 | Sideslip | Lateral velocity decays at 2.5/s × (v / 110) | |
 
-**Fly-by-wire (rate command):** the mouse moves a self-centring virtual stick. The stick
+**Fly-by-wire (rate command):** the mouse moves a self-centring virtual stick
+(`mouse_sensitivity = 0.012` × the player's multiplier; invert Y flips pitch). The stick
 commands a body rotation *rate* (pitch 1.2, roll 3.0, yaw 0.45 rad/s at 110 m/s, scaled by
 `(v/110)²`). Torque = `inertia × (target − current) × 6`. On top of that:
 
@@ -501,7 +572,7 @@ after 20 s; hands-off cruise ≈ 139 m/s at 40 % throttle; hard turn ≈ 137° i
 bleeding ≈ 40 m/s.
 
 **Weapons:** 20 mm hitscan cannon (`LMB`, alternating barrels, tracers) and free-fall bombs
-(`RMB`, 4 carried, one rearms every 10 s) — damage in [Health & damage](#6-health--damage).
+(`RMB`, 4 carried, one rearms every 10 s) — damage in [Health & damage](#7-health--damage).
 
 **Ground:** `Space` applies the wheel brakes (60 kN).
 

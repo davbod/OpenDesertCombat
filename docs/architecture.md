@@ -246,7 +246,7 @@ killed.
 ## 6. Health & Death
 
 `HealthComponent` is a plain `Node` added as a direct child of every actor that can take
-damage — see [Gameplay Systems §6](gameplay_systems.md#6-health--damage) for members,
+damage — see [Gameplay Systems §7](gameplay_systems.md#7-health--damage) for members,
 signals and damage sources.
 
 | Actor | `max_health` | On death |
@@ -315,7 +315,10 @@ code alone.
 | `handling_test.gd` | Handling baseline with pass bands: soldier walk, sprint and jump; utility vehicle acceleration, speed, handbrake distance, turn rate and tilt; tank speed, pivot turn and tilt; helicopter climb, hands-off drift, yaw and forward flight | 29 | ≈ 56 s |
 | `settings_test.gd` | User settings: defaults, missing/corrupt file, save/load round trip, clamping, change signals, look delta, isolation from the real file | 42 | < 1 s |
 | `session_test.gd` | Direct vs injected match settings, no leaks between matches, deploy on join, pause, suicide, round end, restart, quit to menu, bad map path, `to_dict`/`from_dict` | 69 | ≈ 4 s |
-| `game_ui_test.gd` | `Esc`/`Tab` via real input events, screen stacking, pause rules, mouse capture and input gating, the whole menu loop, the unpaused overlay when pausing is off | 64 | ≈ 2 s |
+| `game_ui_test.gd` | `Esc`/`Tab` via real input events, controller bindings, screen stacking, pause rules, mouse capture and input gating, a refused restart, the whole menu loop, the unpaused overlay when pausing is off | 74 | ≈ 2 s |
+| `menus_test.gd` | Main menu pages and keyboard focus, map list and match options into a real match, ticket steps, community links (unknown URLs refused), settings panel live apply / save / reset, pause menu buttons, Back and status, no-pause mode | 96 | ≈ 6 s |
+| `look_settings_test.gd` | Sensitivity multiplier and invert Y in the soldier, helicopter, tank turret and jet stick; FOV on the camera, clamped, carried into vehicles and following live changes; no look while input is off | 25 | ≈ 3 s |
+| `scoreboard_test.gd` | Score table sorting, local highlight, dead marker, row limit, no mouse or focus; live refresh (also over the deploy screen); round-end victory/defeat, final table, status line, restart with the same options, back to menu | 59 | ≈ 2 s |
 
 Tests run in real time (physics at 60 Hz).
 
