@@ -293,11 +293,11 @@ func _draw() -> void:
 	else:
 		draw_rect(area_px, SAND)
 		_draw_grid(bounds.intersection(r), r)
-	for feature in _features:
-		var pts := PackedVector2Array()
-		for p: Vector2 in feature["points"]:
-			pts.append(_to_px(p, r))
-		draw_colored_polygon(pts, feature["color"] as Color)
+		for feature in _features:
+			var pts := PackedVector2Array()
+			for p: Vector2 in feature["points"]:
+				pts.append(_to_px(p, r))
+			draw_colored_polygon(pts, feature["color"] as Color)
 	draw_rect(area_px, BORDER_COLOR, false, LINE_WIDTH)
 
 	for flag in _flags():
@@ -505,7 +505,7 @@ func _map_root() -> Node:
 
 
 ## Footprints of the runway, helipad and buildings (children of the map root named like
-## FEATURES), from their meshes: world XZ corners.
+## FEATURES), from their meshes: world XZ corners. Drawn only without an overview_texture.
 func _collect_features() -> void:
 	_features.clear()
 	var map_root := _map_root()
@@ -527,7 +527,9 @@ func _collect_features() -> void:
 						Vector3(box.end.x, y, box.end.z), Vector3(box.position.x, y, box.end.z)]:
 					var w := mi.global_transform * corner
 					corners.append(Vector2(w.x, w.z))
-				_features.append({"points": corners, "color": FEATURES[pattern]})
+				# A mesh standing on edge has no footprint (and would not triangulate)
+				if absf((corners[1] - corners[0]).cross(corners[3] - corners[0])) > 0.01:
+					_features.append({"points": corners, "color": FEATURES[pattern]})
 
 
 func _redraw() -> void:

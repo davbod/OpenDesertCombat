@@ -321,7 +321,7 @@ func _refresh_spawn_buttons() -> void:
 			_spawn_buttons[spawn] = btn
 	overview.refresh()
 
-	if selected_spawn and not is_instance_valid(selected_spawn):
+	if not is_instance_valid(selected_spawn):
 		selected_spawn = null
 	if selected_spawn and not spawns.has(selected_spawn):
 		var lost := selected_spawn.get_display_name()
