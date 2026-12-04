@@ -36,7 +36,7 @@ func _run() -> void:
 		_fail("test_desert.tscn is missing a required node")
 		_finish()
 		return
-	match_mgr.respawn_time = 1.0
+	match_mgr.settings.respawn_time = 1.0
 	alpha.capture_time = 2.0
 	match_mgr.participant_died.connect(func(v: Participant, k: Participant) -> void: deaths_seen.append([v, k]))
 	await _ticks(10)

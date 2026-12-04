@@ -36,7 +36,7 @@ func _run() -> void:
 	# Speed things up: 2 s per capture swing, near-instant deploy
 	alpha.capture_time = 2.0
 	bravo.capture_time = 2.0
-	match_mgr.respawn_time = 0.1
+	match_mgr.settings.respawn_time = 0.1
 	conquest.point_captured.connect(func(n: String, t: int) -> void: events.append([n, t]))
 	await _ticks(30)
 
@@ -73,9 +73,9 @@ func _test_friendly_fire() -> void:
 	_check(is_equal_approx(hc.current_health, hp - 35.0), "self-damage applies")
 	hc.take_damage(5.0, null)
 	_check(is_equal_approx(hc.current_health, hp - 40.0), "damage with no attacker (crash/fall) applies")
-	Teams.friendly_fire = true
+	match_mgr.settings.friendly_fire = true
 	hc.take_damage(5.0, friend)
-	Teams.friendly_fire = false
+	match_mgr.settings.friendly_fire = false
 	_check(is_equal_approx(hc.current_health, hp - 45.0), "teammate damage applies when friendly fire is on")
 	hc.reset()
 	friend.queue_free()
