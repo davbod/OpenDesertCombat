@@ -1,5 +1,5 @@
 ## MapOverview — a top-down map of the match, north (−Z) up: the play area with a 100 m grid,
-## the runway and helipad, flags in team colours with their capture progress, main bases as
+## the runway, helipads and buildings, flags in team colours with their capture progress, main bases as
 ## "HQ" squares, and the spawn points `team` may pick (click one to choose it). The deploy
 ## screen shows it; with follow_radius > 0 it is the Sprint 4.4 minimap centred on follow_target.
 ##
@@ -46,6 +46,7 @@ const FEATURES: Dictionary = {
 	"Runway*": Color(0.27, 0.26, 0.25),
 	"Helipad*": Color(0.56, 0.54, 0.49),
 	"Bunker*": Color(0.42, 0.40, 0.36),
+	"Building*": Color(0.48, 0.44, 0.38),  ## GrayboxBuildings nodes ("BuildingsTown", ...): every mesh inside
 }
 
 @export var interactive: bool = true:  ## Hover and click to pick a spawn; false lets the mouse through
@@ -534,7 +535,7 @@ func _map_root() -> Node:
 	return tree.current_scene if tree else null
 
 
-## Footprints of the runway, helipad and buildings (children of the map root named like
+## Footprints of the runway, helipads, bunkers and buildings (children of the map root named like
 ## FEATURES), from their meshes: world XZ corners. Drawn only without an overview_texture.
 func _collect_features() -> void:
 	_features.clear()
