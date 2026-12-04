@@ -3,7 +3,7 @@
 How each system works today, with the numbers that matter for tuning. Values are code
 defaults unless noted; the test map can override them per node.
 
-> Last reviewed 2026-11-27 (end of Sprint 4.2, updated for Hardening). Known gaps are
+> Last reviewed 2026-12-04 (Sprint 4.3 menus). Known gaps are
 > listed in the [roadmap](roadmap.md#known-issues) and flagged ⚠ below.
 
 ## Contents
@@ -46,9 +46,10 @@ Team ids are plain `int`s so they serialise cleanly for bots and network peers l
 **Who has a team:** `PlayerController.team` (exported, default USMC, chosen on the deploy
 menu). Every vehicle's `team` is its crew's team while occupied and `NONE` when empty.
 
-**Friendly fire:** `HealthComponent.take_damage()` ignores hits where
-`Teams.is_friendly_fire(attacker, get_parent())` is true. `Teams.friendly_fire` (static,
-default `false`) turns it on. Self-damage (including your own rockets, bombs or shells
+**Friendly fire** is a match option (`MatchSettings.friendly_fire`, default off).
+`HealthComponent.take_damage()` asks `MatchManager.allows_damage(attacker, victim)`, which
+lets a teammate's hit through only when the option is on; with no match in the tree,
+teammate hits are ignored. Nothing global carries over between matches. Self-damage (including your own rockets, bombs or shells
 hitting the vehicle you're in) and damage with no attacker (crashes) always apply. Empty
 vehicles are neutral, so anyone can damage them.
 
@@ -74,19 +75,40 @@ score. Clients *request*; it validates and acts. Today the only client is the lo
 
 | Event | Effect |
 |---|---|
-| Death (any cause, including crashes and the `K` dev key) | victim `deaths += 1`, `alive = false`, −1 team ticket via `ConquestManager.on_player_killed()` |
+| Death (any cause, including crashes and *Suicide* from the pause menu) | victim `deaths += 1`, `alive = false`, −1 team ticket via `ConquestManager.on_player_killed()` |
 | Enemy kill | killer `kills += 1`, `score += SCORE_KILL` (10) |
 | Teamkill (only possible with friendly fire on) | killer `score += SCORE_TEAMKILL` (−20) |
 | Flag captured | each living soldier of the new owner on the flag `score += SCORE_CAPTURE` (20) |
 | Flag neutralised | each attacker on the flag `score += SCORE_NEUTRALISE` (10) |
 
 Signals: `participant_joined`, `participant_spawned`, `participant_died(victim, killer)`,
-`score_changed`. Nothing displays the score yet (the scoreboard is Sprint 4.3).
+`score_changed`, `round_ended(winning_team)`, `pause_changed(paused)`. The scoreboard
+(hold `Tab`) and the round-end screen show the score.
+
+**Match options** (`MatchSettings`, a `Resource`; set on the main menu's Play panel):
+
+| Option | Default | Range / notes |
+|---|---|---|
+| `tickets` | 300 | 10–5000 per team |
+| `respawn_time` | 10 s | 0–60 s |
+| `friendly_fire` | off | |
+| `allow_pause` | on | Single-player menus pause the game; multiplayer will turn it off |
+| `deploy_on_join` | off (on from the main menu) | Soldiers join on the deploy screen instead of at the map's `Player` position |
+
+A map run directly (editor or tests) gets the defaults.
 
 **Spawning:** `request_spawn(participant, team, kit_id, spawn_point)` returns `""` on
-success or a reason: not in the match, already deployed, invalid team/kit/spawn, spawn
-point not held by that team, or respawn timer still running (`respawn_time`, 10 s). On
+success or a reason: not in the match, round over, already deployed, invalid team/kit/spawn,
+spawn point not held by that team, or respawn timer still running (`respawn_time`). On
 success it calls the actor's `spawn_at(transform, team, kit_id)`.
+
+**Other requests** (each returns `""` or a reason the UI shows):
+
+| Request | Does | Refused when |
+|---|---|---|
+| `request_pause(p, paused)` | Pauses or resumes the game | Pausing is off in this match; not in the match |
+| `request_suicide(p)` | Kills the soldier: +1 death, −1 ticket, no kill credit | Not in the match; round over; not deployed |
+| `request_restart(p)` | Restarts the map with the same options | Round still running; not in the match |
 
 **`SpawnPoint`** (`Marker3D`, group `spawn_points`): owned by its `capture_point` (or a
 parent flag), else a fixed `team`. `get_spawn_transform()` picks a random spot within
@@ -147,8 +169,11 @@ players and empty vehicles don't count.
   match the [design goals](design_goals.md) ask for.
 - **Deaths:** `MatchManager` calls `on_player_killed(team)` for every death
   (`kill_ticket_cost = 1`).
-- **End:** the first team to reach `0` loses; `game_over(winning_team)` fires once and the
-  HUD shows `<TEAM> WINS`. There is no end-of-round screen or restart yet (Sprint 4.3).
+- **End:** the first team to reach `0` loses; `game_over(winning_team)` fires once, the HUD
+  shows `<TEAM> WINS`, and `MatchManager.round_ended` follows. Tickets stop; spawning and
+  suicide are refused; the soldier's input is gated. After `GameUI.round_end_delay` (3 s)
+  the round-end screen shows the result and final scores, with *Restart* (same options) and
+  *Back to menu*.
 
 ---
 
@@ -242,7 +267,7 @@ Signals: `damaged(amount, attacker)`, `healed(amount)`, `died(attacker)`,
 | Jet bomb | Direct hit: 450 to a vehicle / 200 to a soldier. Splash: the same × falloff over 16 m | `RocketProjectile` with `speed = 0` and full gravity | Everything |
 | Jet crash | 12 per m/s lost beyond 22 m/s in one tick, + 40 | `JetController` | The jet |
 | Vehicle destroyed | Kills the occupant (credited to the vehicle's attacker) | `PlayerController._on_vehicle_destroyed` | Occupant |
-| `K` dev key | All remaining health, attacker = self | `PlayerController` | Self (counts as a death) |
+| *Suicide* (pause menu) | All remaining health, attacker = self | `MatchManager.request_suicide()` | Self (counts as a death) |
 
 **Explosions** ([`explosion.gd`](../godot/scripts/weapons/explosion.gd)):
 `Explosion.detonate()` is shared by rockets, bombs and the tank cannon.
@@ -283,7 +308,9 @@ Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
   1.5 m up.
 - **Match:** registers itself with `MatchManager` as participant `"Player"`;
   `spawn_at(transform, team, kit)` is how the match puts it back in the world.
-- **Dev key:** `K` kills the player to open the deploy menu (until the 4.3 pause menu).
+- **Suicide:** the pause menu's *Suicide* replaces the old `K` dev key. It counts as a death
+  (−1 ticket) with no kill credit, and opens the deploy screen — the quick way to switch team
+  or kit.
 - **Fallback:** in a scene without `MatchManager` / deploy menu, it respawns after 5 s at a
   spawn point its team holds.
 
