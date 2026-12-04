@@ -10,12 +10,15 @@
 extends "res://tests/test_base.gd"
 
 # --- Pass bands ---
-# Measured on Godot 4.4.1 and re-measured on 4.7.2 with identical results (standard macOS arm64
-# build, Godot Physics — the old "JoltPhysics3D" setting was never a valid name — 60 ticks/s). Each band is
-# Vector2(baseline, tolerance): the baseline is the median of 3 runs, the tolerance is
-# max(3 × the run-to-run spread, 7 % of the value), or an absolute tolerance for values near 0.
-# The 3 runs were identical (fixed steps, input applied on tick boundaries), so the tolerances
-# are 7 %; that also leaves room for floating-point differences on CI's Linux x86_64.
+# Measured on Godot 4.7.2 with Jolt ("Jolt Physics", standard macOS arm64 build, 60 ticks/s).
+# Each band is Vector2(baseline, tolerance): the baseline is the median of 3 runs, the tolerance
+# is max(3 × the run-to-run spread, 7 % of the value), or an absolute tolerance for values near
+# 0. The 3 runs were identical (fixed steps, input applied on tick boundaries), so the
+# tolerances are 7 %; that also leaves room for floating-point differences on CI's Linux x86_64.
+# History: first pinned on Godot 4.4.1 and unchanged on 4.7.2, both on Godot Physics (the old
+# "JoltPhysics3D" setting was never a valid name). Switching to Jolt left the soldier and the
+# helicopter identical and moved the utility vehicle by at most 2.1 % (pitch); its bands
+# then moved on purpose with its direction fix, and the tank's are new (it never moved before).
 # If an engine or physics upgrade moves a value out of its band, don't just widen the band:
 # re-measure on the new engine, decide on purpose whether the new handling is acceptable (or
 # retune the vehicle's exports to get the old feel back), then update the baseline and tolerance

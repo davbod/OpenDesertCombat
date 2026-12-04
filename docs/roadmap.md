@@ -2,8 +2,8 @@
 
 > Sprints are prioritised against the pillars in [Design Goals](design_goals.md).
 > *Last updated 2026-12-04 — Sprints 1–3, 4.1, 4.2, Hardening (except deleting the merged
-> branches and the old worktree) and the Godot 4.7.2 upgrade done. **Next:** 4.3 (menus), with
-> the Jolt switch and the two vehicle fixes alongside in their own PR.*
+> branches and the old worktree), the Godot 4.7.2 upgrade and the Jolt switch with the two
+> vehicle fixes done (its play-test is still open). **Next:** 4.3 (menus).*
 > Known problems are tracked under [Known issues](#known-issues), each with the milestone
 > that fixes it.
 >
@@ -63,7 +63,7 @@ Every milestone should end with something people can watch, play or talk about.
 - [ ] Press kit (screenshots, logo, fact sheet) before the first big announcement
 
 ## Sprint 1: Core Flight & Sandbox — ✅ Complete
-- [x] Godot 4.4.1 project with `JoltPhysics3D` and Vulkan Forward+
+- [x] Godot 4.4.1 project with `JoltPhysics3D` (not a valid engine name: it really ran on Godot Physics until the Jolt PR) and Vulkan Forward+
 - [x] `HelicopterController` 6-DOF flight model + prototype gunship mesh & spinning rotors
 - [x] `PlayerController` FPS movement, vehicle enter/exit (`E`), camera toggle (`V`)
 - [x] `ConquestManager`, `CapturePoint` (Alpha/Bravo), and `GameHUD`
@@ -139,9 +139,9 @@ From the 2026-11-27 review; fixes the [Known issues](#known-issues) marked *Hard
 - [x] New warnings as errors: `missing_await`, `confusable_temporary_modification`
 
 ### Physics: Jolt + vehicle fixes — alongside 4.3, needs a play-test
-- [ ] Switch `3d/physics_engine` to `"Jolt Physics"`; rework the jet's crash check (Jolt spreads an impact's speed loss over several ticks, so the one-tick `crash_speed_loss` never fires); re-measure `handling_test.gd` and re-pin its bands on purpose
-- [ ] Fix the tank so it drives (see [Known issues](#known-issues)) and pin real speed and turn numbers
-- [ ] Fix the utility vehicle's direction so `W` drives it nose first
+- [x] Switch `3d/physics_engine` to `"Jolt Physics"` (checked: a body launched at 1,000 m/s is clamped to Jolt's 500 m/s); rework the jet's crash check (Jolt spreads an impact's speed loss over several ticks, so the one-tick `crash_speed_loss` never fired): now the velocity change within 0.15 s while touching something, with no-damage checks for the hard turn, the stall and a gentle landing; re-measure `handling_test.gd` and re-pin its bands on purpose (soldier, helicopter and jet unchanged; see [Gameplay Systems](gameplay_systems.md) for the vehicles)
+- [x] Fix the tank so it drives: frictionless hull, and the controller applies the tracks as forces (power-limited drive, brakes that hold on slopes, sideways grip, commanded turn rate). 17 m/s top speed, 30°/s pivot, 15°/s at full speed; speed, turn, braking, tilt and a 20° slope hold are pinned
+- [x] Fix the utility vehicle's direction so `W` drives it nose first (negative engine force; `A` / `D` steer the natural way), pinned in `handling_test.gd`
 - [ ] Play-test checklist: utility vehicle, tank, helicopter, jet take-off and crash, soldier on slopes and stepping onto vehicles
 
 ### 4.3 Menus
@@ -199,9 +199,9 @@ italic note says which milestone fixes it.*
 - [x] **Rockets and bombs lose their pilot in flight** — they credited the helicopter or jet, whose team and occupant were looked up on impact. If the pilot bailed out (or the vehicle was destroyed) first, the blast hurt teammates with friendly fire off and nobody got the kill. *Fixed in Hardening: the occupant is the attacker, fixed at launch.*
 - [x] **Ticket bleed is flat** — `ceil(bleed_rate × difference / total)` was 1 ticket/s for *any* flag deficit. *Fixed in Hardening: fractional accumulator.*
 - [ ] **Kits are health and speed only** — every kit carries the same rifle + RPG; the listed weapons and gadgets aren't implemented. *5.1 kit loadouts*
-- [ ] **The tank can't move** — its hull and track boxes sit on the ground with the default friction (1.0), which holds 62 t with about 600 kN; `drive_force` is 220 kN and `turn_torque` 180 kNm, so it stays at 0 m/s and 0°/s. `handling_test.gd` pins today's zeros. *Physics: Jolt + vehicle fixes*
-- [ ] **`W` drives the utility vehicle tail first** — `VehicleBody3D` drives toward its +Z, but the scene, seat and chase camera treat −Z as the front, so from the player's view `W` reverses and `A` / `D` steer like a car in reverse. `handling_test.gd` checks today's direction. *Physics: Jolt + vehicle fixes*
-- [ ] **The game runs on Godot Physics, not Jolt** — `"JoltPhysics3D"` was never a valid engine name, so every vehicle was tuned on Godot Physics. *Named explicitly in the 4.7.2 upgrade; switched in Physics: Jolt + vehicle fixes*
+- [x] **The tank can't move** — its hull and track boxes sat on the ground with the default friction (1.0), which holds 62 t with about 600 kN; `drive_force` was 220 kN and `turn_torque` 180 kNm, so it stayed at 0 m/s and 0°/s. *Fixed in Physics: Jolt + vehicle fixes: frictionless hull, track forces in the controller.*
+- [x] **`W` drives the utility vehicle tail first** — `VehicleBody3D` drives toward its +Z, but the scene, seat and chase camera treat −Z as the front, so from the player's view `W` reversed and `A` / `D` steered like a car in reverse. *Fixed in Physics: Jolt + vehicle fixes: the engine force is negated.*
+- [x] **The game runs on Godot Physics, not Jolt** — `"JoltPhysics3D"` was never a valid engine name, so every vehicle was tuned on Godot Physics. *Named explicitly in the 4.7.2 upgrade; switched to `"Jolt Physics"` in Physics: Jolt + vehicle fixes.*
 
 ### Architecture (blocks bots and multiplayer)
 - [ ] **Vehicles and the player read `Input` directly** (5 scripts), so only the local keyboard can drive anything. Bots and network clients need a controls abstraction that local input, a bot brain or the network can fill. *5.0*

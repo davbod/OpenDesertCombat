@@ -3,7 +3,7 @@
 How each system works today, with the numbers that matter for tuning. Values are code
 defaults unless noted; the test map can override them per node.
 
-> Last reviewed 2026-11-27 (end of Sprint 4.2, updated for Hardening). Known gaps are
+> Last reviewed 2026-12-04 (updated for the switch to Jolt and the vehicle fixes). Known gaps are
 > listed in the [roadmap](roadmap.md#known-issues) and flagged ⚠ below.
 
 ## Contents
@@ -240,7 +240,7 @@ Signals: `damaged(amount, attacker)`, `healed(amount)`, `died(attacker)`,
 | Tank cannon (HE) | Direct hit: 250. Splash: 150 to soldiers / 40 to vehicles × falloff over 6 m | Hitscan 1,800 m, ray mask World + Players + Vehicles, every 3.5 s | Everything; kills a soldier on a direct hit or within ≈ 2 m |
 | Jet 20 mm | 18 per round, every 0.07 s | Hitscan 1.5 km, ray mask World + Players + Vehicles | Everything |
 | Jet bomb | Direct hit: 450 to a vehicle / 200 to a soldier. Splash: the same × falloff over 16 m | `RocketProjectile` with `speed = 0` and full gravity | Everything |
-| Jet crash | 12 per m/s lost beyond 22 m/s in one tick, + 40 | `JetController` | The jet |
+| Jet crash | 40 + 12 per m/s of velocity change beyond 15 m/s within 0.15 s while touching something, once per impact | `JetController` | The jet |
 | Vehicle destroyed | Kills the occupant (credited to the vehicle's attacker) | `PlayerController._on_vehicle_destroyed` | Occupant |
 | `K` dev key | All remaining health, attacker = self | `PlayerController` | Self (counts as a death) |
 
@@ -273,7 +273,7 @@ Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
 
 - **Movement:** walk 5.0, sprint 8.5 (`Shift`), crouch 2.5 m/s (`Ctrl`), all × the kit's
   speed; jump 4.5 m/s (`Space`); mouse sensitivity 0.002, pitch clamped to ±89°.
-  Measured on Godot 4.4.1 and 4.7.2 (identical): walk 5.00 m/s, sprint 8.50 m/s, jump apex 1.07 m.
+  Measured (identical on Godot Physics and Jolt): walk 5.00 m/s, sprint 8.50 m/s, jump apex 1.07 m.
 - **Weapons:** slot `1` rifle, slot `2` RPG (fired from 1.4 m in front of the camera,
   inheriting the player's velocity, 1.1 s cooldown). See [Health & damage](#6-health--damage).
 - **Team look:** the capsule's tan uniform is tinted 55 % toward the team colour.
@@ -361,10 +361,10 @@ Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
 - **Seats & camera:** two seat positions are defined but only the pilot seat is used; chase
   camera at (0, 4, 13).
 
-**Measured handling** (`handling_test.gd`, Godot 4.4.1 and 4.7.2): climbing at 20.7 m/s after 4 s of
-full collective from the ground; hands-off from the top of the climb it sinks 10 m in 3 s
-(idle thrust is below its weight); full yaw ≈ 61°/s after 2 s; nose held 10° down with full
-collective, 6.1 m/s forward after 4 s.
+**Measured handling** (`handling_test.gd`, identical on Godot Physics and Jolt): climbing at
+20.7 m/s after 4 s of full collective from the ground; hands-off from the top of the climb it
+sinks 10 m in 3 s (idle thrust is below its weight); full yaw ≈ 61°/s after 2 s; nose held 10°
+down with full collective, 6.1 m/s forward after 4 s.
 
 ---
 
@@ -378,19 +378,17 @@ Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
 four `VehicleWheel3D`s (radius 0.46 m, suspension stiffness 45). Shown in game as
 "Utility Vehicle" (the script and scene still use the internal name `Humvee`).
 
-- `W` / `S`: engine force 3,200 forward, 0.65× in reverse.
-- `A` / `D`: front-wheel steering up to 0.45 rad, eased at 3.5 rad/s.
+- `W` / `S`: engine force 3,200 forward, 0.65× in reverse. The front is −Z like every other
+  vehicle, but `VehicleBody3D`'s engine pushes toward +Z, so forward throttle is a negative
+  `engine_force`. (Until the Jolt PR it wasn't, and `W` drove it tail first.)
+- `A` / `D`: front-wheel steering up to 0.45 rad, eased at 3.5 rad/s; `A` turns left.
 - `Space`: handbrake (80). Empty utility vehicles hold a resting brake of 15.
 - No weapons; one seat (driver); chase camera at (0, 2.8, 7.5).
 
-⚠ `W` drives it tail first: `VehicleBody3D` drives toward its +Z, but the scene, seat and
-chase camera treat −Z as the front. From the player's view `W` reverses and `A` / `D` steer
-like a car in reverse.
-
-**Measured handling** (`handling_test.gd`, Godot 4.4.1 and 4.7.2, driving tail first as above):
-0 → 15 m/s in 3.4 s, 32.4 m/s after 10 s at full throttle; the handbrake stops it from
-15 m/s in 11.9 m; full steer at 10 m/s yaws at 92°/s; at most 12.5° of roll and 7.1° of
-pitch.
+**Measured handling** (`handling_test.gd`, Jolt, nose first): 0 → 15 m/s in 3.4 s, 32.4 m/s
+after 10 s at full throttle; the handbrake stops it from 15 m/s in 11.9 m; full steer at
+10 m/s yaws at 89°/s; at most 13.5° of roll and 6.9° of pitch. Driving tail first (before the
+fix) the turn was 92°/s with 12.5° of roll; Jolt itself moved none of these by more than about 2 %.
 
 ---
 
@@ -402,20 +400,30 @@ Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
 
 `RigidBody3D`, 62,000 kg, health 500. Shown in game as "Main Battle Tank".
 
-⚠ The tank can't move. Its hull and track boxes sit on the ground with the default friction
-(1.0), which holds 62 t with about 600 kN, against 220 kN of `drive_force` and 180 kNm of
-`turn_torque`. Measured on Godot 4.4.1 and 4.7.2 (`handling_test.gd`): 0 m/s after 8 s of full throttle,
-0°/s when steering at a standstill.
+**Tracks as forces.** The hull and track boxes have a frictionless `PhysicsMaterial`, and the
+body's damping is replaced with 0, so neither ground friction nor damping decides how the tank
+moves. (Until the Jolt PR the default friction of 1.0 held 62 t with about 600 kN against 220 kN
+of drive: the tank never moved.) While a downward ray (World layer, 1 m below the hull origin)
+finds the ground, the controller applies the tracks as forces at the centre of mass, so turning
+and braking don't tip the hull. An empty tank keeps its brakes on.
 
 | Parameter | Value | Notes |
 |---|---|---|
-| `drive_force` | 220,000 N | Along the hull's forward axis |
-| `turn_torque` | 180,000 Nm | Yaw torque for steering |
-| `brake_force` | 95,000 × speed | Opposes longitudinal velocity when no throttle |
-| `max_speed` | 18 m/s (≈65 km/h) | No drive force above it |
-| Anti-slip | 8 × mass × lateral speed | Cancels sideways sliding each tick |
-| `angular_damping_factor` | 4.5 | Resists tumbling from impulses |
+| `drive_force` | 330,000 N (≈ 0.54 g) | Pull at low speed; enough to climb ≈ 30° |
+| `engine_power` | 1.1 MW (≈ 1,500 hp) | Above ≈ 3.3 m/s the pull is `engine_power / speed` |
+| `max_speed` / `max_reverse_speed` | 17 / 7 m/s (≈ 61 / 25 km/h) | Governed: the pull fades over the last 1 m/s; downhill the brakes hold the limit |
+| `brake_force` | 400,000 N (≈ 0.65 g) | Off the throttle, or with the throttle against the direction of travel (`S` while rolling forward brakes, then reverses). Brings the tank to a stop and holds it against gravity on a slope |
+| `track_grip` | 0.9 × weight | Most sideways force: cancels sideways slip at `lateral_grip_rate` (8/s) and gravity across a slope |
+| `pivot_turn_rate` / `max_speed_turn_rate` | 30 / 15 °/s | Turn rate commanded at full steer, falling linearly with speed. `A` turns the nose left |
+| `turn_torque` | 400,000 Nm | Most yaw torque the tracks give; `turn_response` (6/s) sets how hard they chase the commanded rate |
+| `angular_damping_factor` | 4.5 | Pitch and roll damping |
 | Upright torque | 15 × mass | Keeps the hull upright |
+
+**Measured handling** (`handling_test.gd`, Jolt): 16.4 m/s after 8 s of full throttle
+(0 → 10 m/s in 3.1 s, top speed 17 m/s); full steer at that speed turns at 15.2°/s; off the
+throttle it stops from 16.8 m/s in 21.8 m; pivot turn 30°/s; no measurable roll or pitch on
+flat ground; an empty tank on a 20° slope, nose 45° off the fall line, doesn't move. A probe
+also found it holds on 25° facing up, down or across, and climbs 25° from a standstill.
 
 **Turret & barrel:** mouse X turns `TurretPivot` (`turret_mouse_sensitivity = 0.0018`);
 mouse Y elevates `BarrelPivot` within −5°…+15°. Both are plain `Node3D`s, not simulated.
@@ -469,14 +477,22 @@ commands a body rotation *rate* (pitch 1.2, roll 3.0, yaw 0.45 rad/s at 110 m/s,
   and it recovers speed on its own.
 - **Weathervane** yaw stability and **nose-drop** when stalled.
 
-**Measured envelope** (`jet_flight_test.gd`): liftoff ≈ 363 m / 9.5 s; 300 m AGL at 160 m/s
-after 20 s; hands-off cruise ≈ 139 m/s at 40 % throttle; hard turn ≈ 137° in 6 s while
-bleeding ≈ 40 m/s.
+**Measured envelope** (`jet_flight_test.gd`, identical on Godot Physics and Jolt): liftoff
+≈ 363 m / 9.5 s; 300 m AGL at 160 m/s after 20 s; hands-off cruise ≈ 139 m/s at 40 %
+throttle; hard turn ≈ 137° in 6 s while bleeding ≈ 40 m/s (140 → 101 m/s).
 
 **Weapons:** 20 mm hitscan cannon (`LMB`, alternating barrels, tracers) and free-fall bombs
 (`RMB`, 4 carried, one rearms every 10 s) — damage in [Health & damage](#6-health--damage).
 
 **Ground:** `Space` applies the wheel brakes (60 kN).
 
-**Damage:** losing more than 22 m/s in one tick counts as a crash. On death the jet loses
-thrust and controls; any occupant is killed and ejected.
+**Damage:** a crash is a velocity change (as a vector, so it also catches shallow and flat
+impacts that keep most of the speed) of more than `crash_delta_v` (15 m/s) within
+`crash_window` (0.15 s) while the airframe touches something (`contact_monitor`). Jolt spreads
+an impact over several ticks, so a one-tick check misses it; the contact condition keeps hard
+turns, stalls and explosion pushes out. Each impact costs 40 + 12 per m/s beyond the
+threshold, charged once as the change grows. Measured on Jolt: a 45° dive into the ground at
+120 m/s is an 89 m/s change and a 20° dive at 150 m/s 53 m/s (both destroy the jet, 250 hp); a
+flat 30 m/s sink is ≈ 30 m/s (≈ 225 damage); landings at 2 / 8 / 12 m/s sink are 0.7 / 6.8 /
+11.5 m/s (no damage). On death the jet loses thrust and controls; any occupant is killed and
+ejected.
