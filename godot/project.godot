@@ -14,11 +14,17 @@ config/name="OpenDesertCombat"
 config/description="Open-source modern military combined-arms FPS inspired by Desert Combat"
 config/version="0.1.0"
 run/main_scene="res://scenes/maps/test_desert.tscn"
-config/features=PackedStringArray("4.4")
+config/features=PackedStringArray("4.7")
 config/icon="res://icon.svg"
+
+[animation]
+
+compatibility/default_parent_skeleton_in_mesh_instance_3d=false
 
 [debug]
 
+gdscript/warnings/confusable_temporary_modification=2
+gdscript/warnings/missing_await=2
 gdscript/warnings/shadowed_variable=2
 gdscript/warnings/shadowed_variable_base_class=2
 gdscript/warnings/standalone_expression=2
@@ -115,7 +121,7 @@ heli_yaw_right={
 
 [physics]
 
-3d/physics_engine="JoltPhysics3D"
+3d/physics_engine="GodotPhysics3D"
 common/physics_ticks_per_second=60
 
 [rendering]
