@@ -152,7 +152,8 @@ From the 2026-11-27 review; fixes the [Known issues](#known-issues) marked *Hard
 - [x] Settings persisted to `user://settings.cfg`: mouse sensitivity, invert Y, FOV, volume, fullscreen
 - [x] `Tab` scoreboard; end-of-round screen with restart / back to menu
 - [x] Gamepad buttons for the menus (A, B, Start, Back)
-- [ ] Play-test the screens in a window (screenshots at 1920×1080 and 1280×720; hover tooltips on the map; small text at 720p)
+- [x] Screens checked in a window at 1920×1080 and 1280×720 (screenshot scripts in `tests/visual/`); layout fixes from that run are in
+- [ ] Hands-on play-test of the menus: map hover tooltips, `Enter` to deploy, pause → Change team / kit → Suicide, round end → Restart, a controller
 
 ### 4.4 Large maps
 - [ ] Graybox first: lay out the first original map on the flat 8 km ground — two main bases (airfield/helipad + armour) 3–4 km apart, 3–5 neutral flags 600–1,200 m apart — and tune distances, flag count and vehicle mix in play-tests before any sculpting
