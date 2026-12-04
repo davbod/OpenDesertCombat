@@ -19,6 +19,7 @@ extends "res://tests/test_base.gd"
 # "JoltPhysics3D" setting was never a valid name). Switching to Jolt left the soldier and the
 # helicopter identical and moved the utility vehicle by at most 2.1 % (pitch); its bands
 # then moved on purpose with its direction fix, and the tank's are new (it never moved before).
+# The utility vehicle's moved on purpose again with its suspension fix (see below).
 # If an engine or physics upgrade moves a value out of its band, don't just widen the band:
 # re-measure on the new engine, decide on purpose whether the new handling is acceptable (or
 # retune the vehicle's exports to get the old feel back), then update the baseline and tolerance
@@ -26,13 +27,20 @@ extends "res://tests/test_base.gd"
 const SOLDIER_WALK_SPEED := Vector2(5.00, 0.35)  ## m/s
 const SOLDIER_SPRINT_SPEED := Vector2(8.50, 0.60)  ## m/s
 const SOLDIER_JUMP_APEX := Vector2(1.07, 0.08)  ## m above standing height
-# Utility vehicle: measured on Jolt driving nose first, after the direction fix.
-const HUMVEE_TIME_TO_15 := Vector2(3.43, 0.24)  ## s, 0 → 15 m/s at full throttle
-const HUMVEE_SPEED_10S := Vector2(32.39, 2.27)  ## m/s after 10 s at full throttle
-const HUMVEE_STOP_DIST_15 := Vector2(11.91, 0.83)  ## m, handbrake from 15 m/s to a stop
-const HUMVEE_YAW_RATE_10 := Vector2(89.26, 6.25)  ## deg/s, full steer at ~10 m/s
-const HUMVEE_MAX_ROLL := Vector2(13.52, 0.95)  ## deg, largest roll in all of the above
-const HUMVEE_MAX_PITCH := Vector2(6.90, 0.48)  ## deg, largest pitch in all of the above
+# Utility vehicle: measured on Jolt after the suspension fix. Before it the springs hit their
+# 6,000 N force limit at rest, so the body had no roll or pitch stiffness, leaned 13.5° INTO the
+# turn (tyre forces 0.28 m above the lowered centre of mass), stayed tilted afterwards, and the
+# tyres (friction slip 10.5) held 1.6 g: 3.43 s, 32.39 m/s, 11.91 m, 89.26°/s, 13.52°, 6.90°.
+const HUMVEE_TIME_TO_15 := Vector2(3.32, 0.23)  ## s, 0 → 15 m/s at full throttle
+const HUMVEE_SPEED_10S := Vector2(33.64, 2.35)  ## m/s after 10 s at full throttle
+const HUMVEE_STOP_DIST_15 := Vector2(12.40, 0.87)  ## m, handbrake from 15 m/s to a stop
+const HUMVEE_YAW_RATE_10 := Vector2(80.11, 5.61)  ## deg/s, full steer at ~10 m/s
+const HUMVEE_MAX_ROLL := Vector2(2.61, 0.18)  ## deg, largest roll in all of the above
+const HUMVEE_MAX_PITCH := Vector2(0.91, 0.06)  ## deg, largest pitch in all of the above
+const HUMVEE_TURN_ROLL := Vector2(2.61, 0.18)  ## deg, largest roll in the full-lock turn at ~10 m/s
+const HUMVEE_TURN_ROLL_LIMIT := 5.0  ## deg: "a few degrees" for a light 4×4, whatever the band says
+const HUMVEE_ROLL_SETTLE := Vector2(1.00, 0.07)  ## s, steering released until the roll stays within ROLL_SETTLED_DEG
+const ROLL_SETTLED_DEG := 0.5
 # Tank: measured on Jolt after the tank fix (frictionless hull, track forces in the controller).
 # Before it, ground friction held the tank at 0 m/s and 0°/s on both engines.
 const TANK_SPEED_8S := Vector2(16.41, 1.15)  ## m/s after 8 s at full throttle
@@ -119,7 +127,7 @@ func _test_soldier() -> void:
 # --- Utility vehicle ---
 
 func _test_humvee(car: HumveeController) -> void:
-	print("\n-- Utility vehicle: full throttle, handbrake, full steer")
+	print("\n-- Utility vehicle: full throttle, handbrake, full steer, roll")
 	_release_all()
 	await _place(car, HUMVEE_LANE + Vector3(0, 1.0, 0), "utility vehicle")
 	player._enter_vehicle(car)
@@ -177,20 +185,44 @@ func _test_humvee(car: HumveeController) -> void:
 	var turned: float = 0.0
 	var turn_speed: float = 0.0
 	var heading: float = _heading_deg(car)
+	var turn_roll: float = 0.0  # largest roll in the turn, either way
+	var turn_roll_sum: float = 0.0
+	var wheels_down: bool = true
 	for i in range(150):
-		if _hspeed(car) < 10.0:
-			Input.action_press("move_forward")
-		else:
-			Input.action_release("move_forward")
+		_hold_speed(10.0)
 		await _ticks(1)
 		_track_tilt(car)
 		var h: float = _heading_deg(car)
+		var roll_out: float = -_signed_roll_deg(car)  # positive leans out of this left turn
+		turn_roll = maxf(turn_roll, absf(roll_out))
+		wheels_down = wheels_down and _wheels_in_contact(car)
 		if i >= 60:  # steering is fully in and the turn has settled
 			turned += wrapf(h - heading, -180.0, 180.0)
 			turn_speed += _hspeed(car)
+			turn_roll_sum += roll_out
 		heading = h
 	_check(turned > 0.0, "A turns the utility vehicle's nose left")
 	print("  INFO  average speed in the turn: %.2f m/s" % (turn_speed / 90.0))
+	# The body leans out of the turn (before the fix it leaned into it, like a boat), and all
+	# four wheels stay on the ground
+	_check(turn_roll_sum / 90.0 > 0.5, "the utility vehicle leans out of the turn (%.2f° on average)" % (turn_roll_sum / 90.0))
+	_check(wheels_down, "all four wheels stay on the ground through the full-lock turn")
+
+	# Steering released at ~10 m/s: the roll comes back to level without see-sawing
+	Input.action_release("move_left")
+	var settle_ticks: int = 0
+	var overshoots: int = 0  # swings past level, by more than ROLL_SETTLED_DEG
+	var side: float = signf(-_signed_roll_deg(car))
+	for i in range(120):
+		_hold_speed(10.0)
+		await _ticks(1)
+		var roll: float = -_signed_roll_deg(car)
+		if absf(roll) > ROLL_SETTLED_DEG:
+			settle_ticks = i + 1
+			if signf(roll) != side:
+				overshoots += 1
+				side = signf(roll)
+	_check(overshoots <= 1, "the roll levels out after the turn with at most one overshoot (%d)" % overshoots)
 	_release_all()
 	player._exit_vehicle()
 
@@ -199,6 +231,9 @@ func _test_humvee(car: HumveeController) -> void:
 	_metric("humvee_stop_dist_from_15", stop_dist, "m", HUMVEE_STOP_DIST_15)
 	_metric("humvee_yaw_rate_full_steer_10", absf(turned) / (90.0 / TICK_RATE), "deg/s", HUMVEE_YAW_RATE_10)
 	_metric("humvee_max_roll", _max_roll, "deg", HUMVEE_MAX_ROLL)
+	_metric("humvee_turn_roll", turn_roll, "deg", HUMVEE_TURN_ROLL)
+	_check(turn_roll <= HUMVEE_TURN_ROLL_LIMIT, "humvee_turn_roll %.2f° is at most %.1f°" % [turn_roll, HUMVEE_TURN_ROLL_LIMIT])
+	_metric("humvee_roll_settle_time", settle_ticks / TICK_RATE, "s", HUMVEE_ROLL_SETTLE)
 	_metric("humvee_max_pitch", _max_pitch, "deg", HUMVEE_MAX_PITCH)
 
 
@@ -438,6 +473,27 @@ func _pitch_deg(body: Node3D) -> float:
 func _track_tilt(body: Node3D) -> void:
 	_max_roll = maxf(_max_roll, _roll_deg(body))
 	_max_pitch = maxf(_max_pitch, _pitch_deg(body))
+
+
+## Roll in degrees, positive with the right side up (the body leaning left).
+func _signed_roll_deg(body: Node3D) -> float:
+	return rad_to_deg(asin(clampf(body.global_transform.basis.x.y, -1.0, 1.0)))
+
+
+func _wheels_in_contact(car: VehicleBody3D) -> bool:
+	for child in car.get_children():
+		var wheel := child as VehicleWheel3D
+		if wheel and not wheel.is_in_contact():
+			return false
+	return true
+
+
+## Throttle on below `speed`, off above it.
+func _hold_speed(speed: float) -> void:
+	if _hspeed(player.current_vehicle as RigidBody3D) < speed:
+		Input.action_press("move_forward")
+	else:
+		Input.action_release("move_forward")
 
 
 func _release_all() -> void:
