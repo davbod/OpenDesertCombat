@@ -1,15 +1,15 @@
-[gd_scene load_steps=3 format=3 uid="uid://cannon_shell_tscn"]
+[gd_scene format=3 uid="uid://bhrc6v1na5qd0"]
 
-[ext_resource type="Script" path="res://scripts/weapons/cannon_shell.gd" id="1_script"]
+[ext_resource type="Script" uid="uid://dmhn4jb41g25w" path="res://scripts/weapons/cannon_shell.gd" id="1_script"]
 
 [sub_resource type="CylinderMesh" id="1_mesh"]
 top_radius = 0.05
 bottom_radius = 0.05
 height = 0.8
 
-[node name="CannonShell" type="Node3D"]
+[node name="CannonShell" type="Node3D" unique_id=1544584260]
 script = ExtResource("1_script")
 
-[node name="TracerMesh" type="MeshInstance3D" parent="."]
-rotation = Vector3(1.5708, 0, 0)
+[node name="TracerMesh" type="MeshInstance3D" parent="." unique_id=1707466243]
+transform = Transform3D(1, 0, 0, 0, -3.6199901e-06, -1, 0, 1, -3.6199901e-06, 0, 0, 0)
 mesh = SubResource("1_mesh")

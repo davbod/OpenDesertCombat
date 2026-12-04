@@ -1,26 +1,25 @@
-[gd_scene load_steps=25 format=3 uid="uid://desert_test_map"]
+[gd_scene format=3 uid="uid://0he1oef4083h"]
 
-[ext_resource type="Script" path="res://scripts/maps/test_desert.gd" id="1"]
-[ext_resource type="PackedScene" uid="uid://odc_player" path="res://scenes/infantry/player.tscn" id="2"]
-[ext_resource type="PackedScene" uid="uid://odc_helicopter" path="res://scenes/vehicles/helicopter.tscn" id="3"]
-[ext_resource type="Script" path="res://scripts/game/conquest_manager.gd" id="4"]
-[ext_resource type="PackedScene" uid="uid://odc_capture_point" path="res://scenes/game/capture_point.tscn" id="5"]
-[ext_resource type="PackedScene" uid="uid://odc_game_hud" path="res://scenes/ui/game_hud.tscn" id="6"]
-[ext_resource type="Shader" path="res://assets/materials/desert_terrain.gdshader" id="7"]
-[ext_resource type="PackedScene" uid="uid://odc_humvee" path="res://scenes/vehicles/humvee.tscn" id="8"]
-[ext_resource type="PackedScene" uid="uid://tank_tscn" path="res://scenes/vehicles/tank.tscn" id="9"]
-[ext_resource type="PackedScene" uid="uid://kit_select_tscn" path="res://scenes/ui/kit_select.tscn" id="10"]
-[ext_resource type="PackedScene" uid="uid://odc_jet" path="res://scenes/vehicles/jet.tscn" id="11"]
-[ext_resource type="Script" path="res://scripts/game/match_manager.gd" id="12"]
-[ext_resource type="Script" path="res://scripts/game/spawn_point.gd" id="13"]
-[ext_resource type="Script" path="res://scripts/game/vehicle_spawn.gd" id="14"]
+[ext_resource type="Script" uid="uid://bcevlcu2b14wk" path="res://scripts/maps/test_desert.gd" id="1"]
+[ext_resource type="PackedScene" uid="uid://dtnx5kbw5nwju" path="res://scenes/infantry/player.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://scenes/vehicles/helicopter.tscn" id="3"]
+[ext_resource type="Script" uid="uid://d1624xdq573bb" path="res://scripts/game/conquest_manager.gd" id="4"]
+[ext_resource type="PackedScene" uid="uid://c2fayxqt63xjb" path="res://scenes/game/capture_point.tscn" id="5"]
+[ext_resource type="PackedScene" path="res://scenes/ui/game_hud.tscn" id="6"]
+[ext_resource type="Shader" uid="uid://cte7ory8nu71q" path="res://assets/materials/desert_terrain.gdshader" id="7"]
+[ext_resource type="PackedScene" path="res://scenes/vehicles/humvee.tscn" id="8"]
+[ext_resource type="PackedScene" path="res://scenes/vehicles/tank.tscn" id="9"]
+[ext_resource type="PackedScene" path="res://scenes/ui/kit_select.tscn" id="10"]
+[ext_resource type="PackedScene" path="res://scenes/vehicles/jet.tscn" id="11"]
+[ext_resource type="Script" uid="uid://be3ug5bvj6i7a" path="res://scripts/game/match_manager.gd" id="12"]
+[ext_resource type="Script" uid="uid://1sf02l2rrwdn" path="res://scripts/game/spawn_point.gd" id="13"]
+[ext_resource type="Script" uid="uid://kue7vtxvf0k" path="res://scripts/game/vehicle_spawn.gd" id="14"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 sky_top_color = Color(0.35, 0.55, 0.85, 1)
 sky_horizon_color = Color(0.78, 0.73, 0.64, 1)
 ground_bottom_color = Color(0.55, 0.45, 0.35, 1)
 ground_horizon_color = Color(0.78, 0.73, 0.64, 1)
-sun_angle_max = 30.0
 
 [sub_resource type="Sky" id="sky"]
 sky_material = SubResource("sky_mat")
@@ -32,15 +31,19 @@ tonemap_mode = 2
 tonemap_white = 6.0
 ssao_enabled = true
 fog_enabled = true
-fog_light_color = Color(0.85, 0.80, 0.70, 1)
+fog_light_color = Color(0.85, 0.8, 0.7, 1)
 fog_density = 0.0003
 
 [sub_resource type="ShaderMaterial" id="desert_shader_mat"]
+render_priority = 0
 shader = ExtResource("7")
+shader_parameter/sand_color_a = null
+shader_parameter/sand_color_b = null
+shader_parameter/grid_color = null
 
 [sub_resource type="BoxMesh" id="ground_mesh"]
-size = Vector3(8000, 1, 8000)
 material = SubResource("desert_shader_mat")
+size = Vector3(8000, 1, 8000)
 
 [sub_resource type="BoxShape3D" id="ground_shape"]
 size = Vector3(8000, 1, 8000)
@@ -50,8 +53,8 @@ albedo_color = Color(0.52, 0.49, 0.43, 1)
 roughness = 0.9
 
 [sub_resource type="BoxMesh" id="helipad_mesh"]
-size = Vector3(18, 0.2, 18)
 material = SubResource("concrete_mat")
+size = Vector3(18, 0.2, 18)
 
 [sub_resource type="BoxShape3D" id="helipad_shape"]
 size = Vector3(18, 0.2, 18)
@@ -61,134 +64,128 @@ albedo_color = Color(0.24, 0.23, 0.22, 1)
 roughness = 0.95
 
 [sub_resource type="BoxMesh" id="runway_mesh"]
-size = Vector3(30, 0.1, 900)
 material = SubResource("asphalt_mat")
+size = Vector3(30, 0.1, 900)
 
 [sub_resource type="BoxShape3D" id="runway_shape"]
 size = Vector3(30, 0.1, 900)
 
 [sub_resource type="BoxMesh" id="building_mesh"]
-size = Vector3(12, 8, 12)
 material = SubResource("concrete_mat")
+size = Vector3(12, 8, 12)
 
 [sub_resource type="BoxShape3D" id="building_shape"]
 size = Vector3(12, 8, 12)
 
-[node name="TestDesertMap" type="Node3D"]
+[node name="TestDesertMap" type="Node3D" unique_id=412766825]
 script = ExtResource("1")
 
-[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1583639937]
 environment = SubResource("env")
 
-[node name="Sun" type="DirectionalLight3D" parent="."]
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=1041381966]
 transform = Transform3D(1, 0, 0, 0, 0.707107, 0.707107, 0, -0.707107, 0.707107, 0, 50, 0)
 light_color = Color(1, 0.95, 0.85, 1)
 light_energy = 1.3
 shadow_enabled = true
 directional_shadow_max_distance = 500.0
 
-[node name="Ground" type="StaticBody3D" parent="."]
+[node name="Ground" type="StaticBody3D" parent="." unique_id=2053495182]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
-collision_layer = 1
 
-[node name="GroundMesh" type="MeshInstance3D" parent="Ground"]
+[node name="GroundMesh" type="MeshInstance3D" parent="Ground" unique_id=565597555]
 mesh = SubResource("ground_mesh")
 
-[node name="GroundCollision" type="CollisionShape3D" parent="Ground"]
+[node name="GroundCollision" type="CollisionShape3D" parent="Ground" unique_id=196943326]
 shape = SubResource("ground_shape")
 
-[node name="Helipad" type="StaticBody3D" parent="."]
+[node name="Helipad" type="StaticBody3D" parent="." unique_id=825099845]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15, 0.1, 0)
-collision_layer = 1
 
-[node name="HelipadMesh" type="MeshInstance3D" parent="Helipad"]
+[node name="HelipadMesh" type="MeshInstance3D" parent="Helipad" unique_id=447094644]
 mesh = SubResource("helipad_mesh")
 
-[node name="HelipadCollision" type="CollisionShape3D" parent="Helipad"]
+[node name="HelipadCollision" type="CollisionShape3D" parent="Helipad" unique_id=631760185]
 shape = SubResource("helipad_shape")
 
-[node name="Runway" type="StaticBody3D" parent="."]
+[node name="Runway" type="StaticBody3D" parent="." unique_id=1986605667]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 300, 0.05, 0)
-collision_layer = 1
 
-[node name="RunwayMesh" type="MeshInstance3D" parent="Runway"]
+[node name="RunwayMesh" type="MeshInstance3D" parent="Runway" unique_id=1116375253]
 mesh = SubResource("runway_mesh")
 
-[node name="RunwayCollision" type="CollisionShape3D" parent="Runway"]
+[node name="RunwayCollision" type="CollisionShape3D" parent="Runway" unique_id=1573165194]
 shape = SubResource("runway_shape")
 
-[node name="Bunker1" type="StaticBody3D" parent="."]
+[node name="Bunker1" type="StaticBody3D" parent="." unique_id=916333553]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -30, 4, -20)
-collision_layer = 1
 
-[node name="Mesh" type="MeshInstance3D" parent="Bunker1"]
+[node name="Mesh" type="MeshInstance3D" parent="Bunker1" unique_id=703913569]
 mesh = SubResource("building_mesh")
 
-[node name="Collision" type="CollisionShape3D" parent="Bunker1"]
+[node name="Collision" type="CollisionShape3D" parent="Bunker1" unique_id=2737230]
 shape = SubResource("building_shape")
 
-[node name="Bunker2" type="StaticBody3D" parent="."]
+[node name="Bunker2" type="StaticBody3D" parent="." unique_id=1795495460]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 45, 4, 30)
-collision_layer = 1
 
-[node name="Mesh" type="MeshInstance3D" parent="Bunker2"]
+[node name="Mesh" type="MeshInstance3D" parent="Bunker2" unique_id=1142275358]
 mesh = SubResource("building_mesh")
 
-[node name="Collision" type="CollisionShape3D" parent="Bunker2"]
+[node name="Collision" type="CollisionShape3D" parent="Bunker2" unique_id=1907953771]
 shape = SubResource("building_shape")
 
-[node name="ConquestManager" type="Node" parent="."]
+[node name="ConquestManager" type="Node" parent="." unique_id=819597789]
 script = ExtResource("4")
 
-[node name="MatchManager" type="Node" parent="."]
+[node name="MatchManager" type="Node" parent="." unique_id=1923940612]
 script = ExtResource("12")
 
-[node name="BaseUSMC" parent="." instance=ExtResource("5")]
+[node name="BaseUSMC" parent="." unique_id=490418450 instance=ExtResource("5")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 0, 24)
 point_name = "USMC Base"
 initial_team = 1
 capturable = false
 
-[node name="BaseOPFOR" parent="." instance=ExtResource("5")]
+[node name="BaseOPFOR" parent="." unique_id=1032147384 instance=ExtResource("5")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 0, -404)
 point_name = "OPFOR Base"
 initial_team = 2
 capturable = false
 
-[node name="CapturePointAlpha" parent="." instance=ExtResource("5")]
+[node name="CapturePointAlpha" parent="." unique_id=913354416 instance=ExtResource("5")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -50, 0, -50)
-point_name = "Alpha"
 
-[node name="CapturePointBravo" parent="." instance=ExtResource("5")]
+[node name="CapturePointBravo" parent="." unique_id=141698627 instance=ExtResource("5")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50, 0, 50)
 point_name = "Bravo"
 
-[node name="SpawnUSMC" type="Marker3D" parent="." node_paths=PackedStringArray("capture_point")]
+[node name="SpawnUSMC" type="Marker3D" parent="." unique_id=1581533244 node_paths=PackedStringArray("capture_point")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 20)
 script = ExtResource("13")
 spawn_name = "USMC Base"
 capture_point = NodePath("../BaseUSMC")
 
-[node name="SpawnOPFOR" type="Marker3D" parent="." node_paths=PackedStringArray("capture_point")]
+[node name="SpawnOPFOR" type="Marker3D" parent="." unique_id=1814289695 node_paths=PackedStringArray("capture_point")]
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 1.5, -400)
 script = ExtResource("13")
 spawn_name = "OPFOR Base"
 capture_point = NodePath("../BaseOPFOR")
 
-[node name="SpawnAlpha" type="Marker3D" parent="." node_paths=PackedStringArray("capture_point")]
+[node name="SpawnAlpha" type="Marker3D" parent="." unique_id=967454040 node_paths=PackedStringArray("capture_point")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -50, 1.5, -36)
 script = ExtResource("13")
 capture_point = NodePath("../CapturePointAlpha")
 
-[node name="SpawnBravo" type="Marker3D" parent="." node_paths=PackedStringArray("capture_point")]
+[node name="SpawnBravo" type="Marker3D" parent="." unique_id=591196057 node_paths=PackedStringArray("capture_point")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 62, 1.5, 50)
 script = ExtResource("13")
 capture_point = NodePath("../CapturePointBravo")
 
-[node name="Player" parent="." instance=ExtResource("2")]
+[node name="Player" parent="." unique_id=216617986 instance=ExtResource("2")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 14)
 
-[node name="HelicopterSpawn" type="Marker3D" parent="." node_paths=PackedStringArray("capture_point")]
+[node name="HelicopterSpawn" type="Marker3D" parent="." unique_id=1682957134 node_paths=PackedStringArray("capture_point")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15, 1.4, 0)
 script = ExtResource("14")
 usmc_vehicle_scene = ExtResource("3")
@@ -196,14 +193,14 @@ vehicle_name = "Helicopter"
 capture_point = NodePath("../BaseUSMC")
 respawn_delay = 45.0
 
-[node name="HumveeSpawn" type="Marker3D" parent="." node_paths=PackedStringArray("capture_point")]
+[node name="HumveeSpawn" type="Marker3D" parent="." unique_id=411874288 node_paths=PackedStringArray("capture_point")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 1, 2)
 script = ExtResource("14")
 usmc_vehicle_scene = ExtResource("8")
 vehicle_name = "Humvee"
 capture_point = NodePath("../BaseUSMC")
 
-[node name="TankSpawn" type="Marker3D" parent="." node_paths=PackedStringArray("capture_point")]
+[node name="TankSpawn" type="Marker3D" parent="." unique_id=65848591 node_paths=PackedStringArray("capture_point")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -25, 1, 10)
 script = ExtResource("14")
 usmc_vehicle_scene = ExtResource("9")
@@ -211,7 +208,7 @@ vehicle_name = "Tank"
 capture_point = NodePath("../BaseUSMC")
 respawn_delay = 60.0
 
-[node name="JetSpawn" type="Marker3D" parent="." node_paths=PackedStringArray("capture_point")]
+[node name="JetSpawn" type="Marker3D" parent="." unique_id=1169284892 node_paths=PackedStringArray("capture_point")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 300, 2.05, 420)
 script = ExtResource("14")
 usmc_vehicle_scene = ExtResource("11")
@@ -219,7 +216,7 @@ vehicle_name = "Jet"
 capture_point = NodePath("../BaseUSMC")
 respawn_delay = 45.0
 
-[node name="OPFORTankSpawn" type="Marker3D" parent="." node_paths=PackedStringArray("capture_point")]
+[node name="OPFORTankSpawn" type="Marker3D" parent="." unique_id=1785311221 node_paths=PackedStringArray("capture_point")]
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -20, 1, -392)
 script = ExtResource("14")
 usmc_vehicle_scene = ExtResource("9")
@@ -227,20 +224,20 @@ vehicle_name = "OPFORTank"
 capture_point = NodePath("../BaseOPFOR")
 respawn_delay = 60.0
 
-[node name="OPFORHumveeSpawn" type="Marker3D" parent="." node_paths=PackedStringArray("capture_point")]
+[node name="OPFORHumveeSpawn" type="Marker3D" parent="." unique_id=1542914078 node_paths=PackedStringArray("capture_point")]
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 22, 1, -388)
 script = ExtResource("14")
 usmc_vehicle_scene = ExtResource("8")
 vehicle_name = "OPFORHumvee"
 capture_point = NodePath("../BaseOPFOR")
 
-[node name="AlphaHumveeSpawn" type="Marker3D" parent="." node_paths=PackedStringArray("capture_point")]
+[node name="AlphaHumveeSpawn" type="Marker3D" parent="." unique_id=580885049 node_paths=PackedStringArray("capture_point")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -30, 1, -50)
 script = ExtResource("14")
 usmc_vehicle_scene = ExtResource("8")
 vehicle_name = "AlphaHumvee"
 capture_point = NodePath("../CapturePointAlpha")
 
-[node name="GameHUD" parent="." instance=ExtResource("6")]
+[node name="GameHUD" parent="." unique_id=1272912527 instance=ExtResource("6")]
 
-[node name="KitSelectMenu" parent="GameHUD" instance=ExtResource("10")]
+[node name="KitSelectMenu" parent="GameHUD" unique_id=1764765009 instance=ExtResource("10")]
