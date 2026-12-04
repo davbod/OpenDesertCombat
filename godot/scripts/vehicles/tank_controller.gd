@@ -1,4 +1,8 @@
 ## TankController — Tracks-based tank using RigidBody3D.
+## The hull is frictionless (tank.tscn); the tracks are modelled here as forces at the centre of
+## mass while the hull rests on the ground: drive (force- then power-limited, governed at
+## max_speed), brakes that also hold the tank on a slope, sideways grip, and steering that
+## commands a turn rate. Ground friction no longer decides whether the tank can move or turn.
 ## Turret yaw is driven by mouse X; barrel pitch by mouse Y (clamped).
 ## Left-click fires the main cannon (hitscan HE shell: direct hit + splash via Explosion);
 ## passengers supported via enter/exit contract.
@@ -14,11 +18,21 @@ var is_occupied: bool = false
 var team: int = Teams.NONE  ## Crew's team while occupied, NONE when empty
 
 ## --- Drive ---
-@export var drive_force: float = 220000.0
-@export var turn_torque: float = 180000.0
-@export var brake_force: float = 95000.0
-@export var max_speed: float = 18.0        ## m/s (~65 km/h)
-@export var angular_damping_factor: float = 4.5
+@export var drive_force: float = 330000.0  ## N, tractive force at low speed (≈ 0.54 g: climbs ≈ 30° slopes)
+@export var engine_power: float = 1100000.0  ## W (≈ 1,500 hp): above ~3.3 m/s the pull is power / speed
+@export var max_speed: float = 17.0  ## m/s forward (≈ 61 km/h), governed
+@export var max_reverse_speed: float = 7.0  ## m/s
+@export var brake_force: float = 400000.0  ## N, off the throttle or against the direction of travel (≈ 0.65 g)
+@export var track_grip: float = 0.9  ## Most sideways or slope-holding force the tracks give, × weight
+@export var lateral_grip_rate: float = 8.0  ## 1/s, how fast sideways slip is cancelled
+@export var ground_check_distance: float = 1.0  ## m below the hull origin (track bottoms are at 0.55)
+
+## --- Steering ---
+@export var pivot_turn_rate: float = 30.0  ## deg/s, full steer at a standstill
+@export var max_speed_turn_rate: float = 15.0  ## deg/s, full steer at max_speed
+@export var turn_torque: float = 400000.0  ## Nm, the most the tracks put into turning
+@export var turn_response: float = 6.0  ## 1/s, how hard the tracks chase the commanded turn rate
+@export var angular_damping_factor: float = 4.5  ## Pitch and roll damping (suspension)
 
 ## --- Turret ---
 @export var barrel_pitch_min: float = -5.0   ## degrees, below horizontal
@@ -39,6 +53,9 @@ const CANNON_HIT_MASK: int = 7  ## World (1) + Players (2) + Vehicles (4)
 @export var splash_vehicle_damage: float = 40.0  ## At the impact; falls off to 0 at splash_radius
 @export var splash_impulse: float = 15000.0
 
+const BRAKE_TIME: float = 0.1  ## s, time constant of the brakes below their force limit
+
+var on_ground: bool = false  ## The tracks rest on the ground
 var _fire_cooldown: float = 0.0
 var _turret_yaw: float = 0.0
 var _barrel_pitch: float = 0.0
@@ -90,43 +107,85 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## ---- Physics Process -------------------------------------------------
 
+func _ready() -> void:
+	# The tracks below are the tank's only drag and grip. Replace (not combine with) the
+	# project's default damping, which would cap the top speed and fight the steering.
+	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	linear_damp = 0.0
+	angular_damp = 0.0
+
+
 func _physics_process(delta: float) -> void:
 	_fire_cooldown = maxf(0.0, _fire_cooldown - delta)
 
-	if not is_occupied:
-		# Apply extra angular damping when unoccupied to prevent drift
-		angular_velocity = angular_velocity.lerp(Vector3.ZERO, angular_damping_factor * delta)
-		return
+	# An empty tank keeps its brakes on, so it stays put (also on a slope)
+	var throttle: float = 0.0
+	var steer: float = 0.0
+	if is_occupied:
+		throttle = Input.get_axis("move_backward", "move_forward")
+		steer = Input.get_axis("move_right", "move_left")
 
-	var throttle: float = Input.get_axis("move_backward", "move_forward")
-	var steer: float = Input.get_axis("move_right", "move_left")
+	var b: Basis = global_transform.basis
+	on_ground = _tracks_on_ground(b)
+	if on_ground:
+		_apply_tracks(b, throttle, steer)
 
-	var speed_along_z: float = (global_transform.basis.z.dot(linear_velocity))
-	var can_accelerate: bool = absf(speed_along_z) < max_speed
-
-	# Drive force along body -Z (forward)
-	if absf(throttle) > 0.01 and can_accelerate:
-		apply_central_force(-global_transform.basis.z * throttle * drive_force)
-
-	# Steering torque around world Y
-	if absf(steer) > 0.01:
-		apply_torque(Vector3.UP * steer * turn_torque)
-
-	# Braking — counter longitudinal velocity
-	if throttle == 0.0:
-		var braking_force: Vector3 = -linear_velocity.project(global_transform.basis.z) * brake_force
-		apply_central_force(braking_force)
-
-	# Damp lateral slip (simulate track grip)
-	var lateral: Vector3 = linear_velocity.project(global_transform.basis.x)
-	apply_central_force(-lateral * mass * 8.0)
-
-	# Angular damping
-	angular_velocity = angular_velocity.lerp(Vector3.ZERO, angular_damping_factor * delta)
+	# Damp pitch and roll (suspension); yaw is the steering's job
+	var yaw_rate: float = angular_velocity.dot(b.y)
+	var tilt_rate: Vector3 = angular_velocity - b.y * yaw_rate
+	angular_velocity = b.y * yaw_rate + tilt_rate.lerp(Vector3.ZERO, angular_damping_factor * delta)
 
 	# Keep tank upright (prevent tumbling)
-	var up_error: Vector3 = global_transform.basis.y.cross(Vector3.UP)
+	var up_error: Vector3 = b.y.cross(Vector3.UP)
 	apply_torque(up_error * mass * 15.0)
+
+
+## Track forces at the centre of mass, in the hull's frame (the hull lies on the ground).
+func _apply_tracks(b: Basis, throttle: float, steer: float) -> void:
+	var forward: Vector3 = -b.z
+	var right: Vector3 = b.x
+	var gravity: Vector3 = get_gravity()
+	var v_forward: float = linear_velocity.dot(forward)
+	var v_right: float = linear_velocity.dot(right)
+
+	# Along the hull: drive, or brake to a stop and hold against gravity (off the throttle, or
+	# when the throttle is against the direction of travel)
+	if absf(throttle) > 0.01 and v_forward * throttle > -0.5:
+		var direction: float = signf(throttle)
+		var speed: float = v_forward * direction
+		var limit: float = max_speed if direction > 0.0 else max_reverse_speed
+		var pull: float = drive_force * absf(throttle)
+		if speed > 0.0:
+			pull = minf(pull, engine_power / speed)
+		if speed < limit:
+			pull *= clampf(limit - speed, 0.0, 1.0)  # governor: fades out over the last 1 m/s
+		else:
+			pull = -minf(mass * (speed - limit) / BRAKE_TIME, brake_force)  # downhill: hold the limit
+		apply_central_force(forward * direction * pull)
+	else:
+		var hold: float = -mass * (v_forward / BRAKE_TIME + gravity.dot(forward))
+		apply_central_force(forward * clampf(hold, -brake_force, brake_force))
+
+	# Sideways: grip cancels slip, and gravity across a slope
+	var grip: float = -mass * (v_right * lateral_grip_rate + gravity.dot(right))
+	var max_grip: float = track_grip * mass * gravity.length()
+	apply_central_force(right * clampf(grip, -max_grip, max_grip))
+
+	# Steering commands a turn rate, slower at speed; the yaw inertia turns it into a torque
+	var up: Vector3 = b.y
+	var speed_fraction: float = clampf(absf(v_forward) / max_speed, 0.0, 1.0)
+	var target_rate: float = steer * deg_to_rad(lerpf(pivot_turn_rate, max_speed_turn_rate, speed_fraction))
+	var yaw_inertia: float = 1.0 / maxf(up.dot(get_inverse_inertia_tensor() * up), 1e-9)
+	var torque: float = yaw_inertia * (target_rate - angular_velocity.dot(up)) * turn_response
+	apply_torque(up * clampf(torque, -turn_torque, turn_torque))
+
+
+## True while the tracks rest on the ground (World layer) below the hull.
+func _tracks_on_ground(b: Basis) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(global_position, global_position - b.y * ground_check_distance, 1)
+	query.exclude = [get_rid()]
+	return not get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
 ## ---- Cannon Fire -----------------------------------------------------

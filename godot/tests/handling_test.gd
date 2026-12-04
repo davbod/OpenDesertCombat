@@ -29,11 +29,14 @@ const HUMVEE_STOP_DIST_15 := Vector2(11.92, 0.84)  ## m, handbrake from 15 m/s t
 const HUMVEE_YAW_RATE_10 := Vector2(92.12, 6.45)  ## deg/s, full steer at ~10 m/s
 const HUMVEE_MAX_ROLL := Vector2(12.47, 0.88)  ## deg, largest roll in all of the above
 const HUMVEE_MAX_PITCH := Vector2(7.05, 0.50)  ## deg, largest pitch in all of the above
-# On 4.4.1 the tank doesn't move: ground friction holds it (see the roadmap's known issues).
-const TANK_SPEED_8S := Vector2(0.0, 0.5)  ## m/s after 8 s at full throttle
-const TANK_PIVOT_YAW_RATE := Vector2(0.0, 2.0)  ## deg/s, full steer at a standstill
-const TANK_MAX_ROLL := Vector2(0.0, 1.0)  ## deg
-const TANK_MAX_PITCH := Vector2(0.0, 1.0)  ## deg
+# Tank: measured on Jolt after the tank fix (frictionless hull, track forces in the controller).
+# Before it, ground friction held the tank at 0 m/s and 0°/s on both engines.
+const TANK_SPEED_8S := Vector2(16.41, 1.15)  ## m/s after 8 s at full throttle
+const TANK_YAW_RATE_AT_SPEED := Vector2(15.20, 1.06)  ## deg/s, full steer with full throttle after those 8 s
+const TANK_STOP_DIST := Vector2(21.77, 1.52)  ## m, off the throttle from the turn to a stop
+const TANK_PIVOT_YAW_RATE := Vector2(29.99, 2.10)  ## deg/s, full steer at a standstill
+const TANK_MAX_ROLL := Vector2(0.0, 1.0)  ## deg, largest roll in all of the above
+const TANK_MAX_PITCH := Vector2(0.0, 1.0)  ## deg, largest pitch in all of the above
 const HELI_CLIMB_RATE_4S := Vector2(20.70, 1.45)  ## m/s after 4 s of full collective from the ground
 const HELI_DRIFT_3S := Vector2(-9.97, 0.70)  ## m, height change in 3 s hands-off from the top of the climb
 const HELI_YAW_RATE := Vector2(61.31, 4.30)  ## deg/s, full yaw (with full collective)
@@ -44,6 +47,8 @@ const SOLDIER_LANE := Vector3(-1200, 0, -1200)
 const HELI_LANE := Vector3(-1200, 0, -600)
 const HUMVEE_LANE := Vector3(-1200, 0, 600)
 const TANK_LANE := Vector3(-1200, 0, 1200)
+const SLOPE_LANE := Vector3(-1500, 8, 1200)  ## Centre of a temporary ramp for the tank
+const SLOPE_DEG := 20.0
 const SETTLE_TICKS := 45
 const TICK_RATE := 60.0
 
@@ -197,7 +202,7 @@ func _test_humvee(car: HumveeController) -> void:
 # --- Tank ---
 
 func _test_tank(tank: TankController) -> void:
-	print("\n-- Tank: full throttle, pivot turn")
+	print("\n-- Tank: full throttle, turn at speed, brakes, pivot turn, slope hold")
 	_release_all()
 	await _place(tank, TANK_LANE + Vector3(0, 1.0, 0), "tank")
 	player._enter_vehicle(tank)
@@ -211,10 +216,27 @@ func _test_tank(tank: TankController) -> void:
 		await _ticks(1)
 		_track_tilt(tank)
 	var speed_8s: float = _hspeed(tank)
-	print("  INFO  distance in 8 s at full throttle: %.2f m" % _flat(tank.global_position - start))
-	Input.action_release("move_forward")
+	var travel: Vector3 = tank.global_position - start
+	print("  INFO  distance in 8 s at full throttle: %.2f m" % _flat(travel))
+	_check(travel.z < -50.0 and absf(travel.x) < 2.0, "W drives the tank nose first, toward -Z (moved %.0f m along Z)" % travel.z)
+
+	# Full left steer with the throttle held, for 2 s; the rate over the second
+	Input.action_press("move_left")
+	var turned: float = 0.0
+	var heading: float = _heading_deg(tank)
+	for i in range(120):
+		await _ticks(1)
+		_track_tilt(tank)
+		var h: float = _heading_deg(tank)
+		if i >= 60:
+			turned += wrapf(h - heading, -180.0, 180.0)
+		heading = h
+	var turn_rate: float = turned / (60.0 / TICK_RATE)
+	print("  INFO  speed in the turn: %.2f m/s" % _hspeed(tank))
+	_release_all()
 
 	# Off the throttle the tank brakes itself
+	var brake_from: Vector3 = tank.global_position
 	var stopped: bool = false
 	for i in range(300):
 		if _hspeed(tank) < 0.1:
@@ -222,12 +244,13 @@ func _test_tank(tank: TankController) -> void:
 			break
 		await _ticks(1)
 		_track_tilt(tank)
+	var stop_dist: float = _flat(tank.global_position - brake_from)
 	_check(stopped, "the tank stops within 5 s off the throttle")
 
 	# Pivot turn at a standstill
 	Input.action_press("move_left")
-	var turned: float = 0.0
-	var heading: float = _heading_deg(tank)
+	turned = 0.0
+	heading = _heading_deg(tank)
 	for i in range(150):
 		await _ticks(1)
 		_track_tilt(tank)
@@ -235,13 +258,32 @@ func _test_tank(tank: TankController) -> void:
 		if i >= 60:
 			turned += wrapf(h - heading, -180.0, 180.0)
 		heading = h
+	_check(turned > 0.0, "A pivots the tank's nose left")
 	_release_all()
 	player._exit_vehicle()
 
 	_metric("tank_speed_after_8s", speed_8s, "m/s", TANK_SPEED_8S)
+	_metric("tank_yaw_rate_full_steer_at_speed", turn_rate, "deg/s", TANK_YAW_RATE_AT_SPEED)
+	_metric("tank_stop_dist", stop_dist, "m", TANK_STOP_DIST)
 	_metric("tank_pivot_yaw_rate", absf(turned) / (90.0 / TICK_RATE), "deg/s", TANK_PIVOT_YAW_RATE)
 	_metric("tank_max_roll", _max_roll, "deg", TANK_MAX_ROLL)
 	_metric("tank_max_pitch", _max_pitch, "deg", TANK_MAX_PITCH)
+
+	# The hull is frictionless, so the brakes and track grip alone must hold it on a slope:
+	# an empty tank on a 20° ramp, nose 45° off the fall line (both along and across the hull)
+	var ramp := _make_ramp(SLOPE_LANE, SLOPE_DEG)
+	var ramp_basis: Basis = ramp.global_transform.basis
+	tank.global_transform = Transform3D(ramp_basis * Basis(Vector3.UP, deg_to_rad(45.0)),
+			ramp.global_position + ramp_basis.y * 1.6)
+	tank.linear_velocity = Vector3.ZERO
+	tank.angular_velocity = Vector3.ZERO
+	await _ticks(SETTLE_TICKS)
+	var rest: Vector3 = tank.global_position
+	await _ticks(180)
+	var slid: float = tank.global_position.distance_to(rest)
+	_check(tank.on_ground and slid < 0.05,
+			"an empty tank holds on a %.0f° slope (moved %.3f m in 3 s)" % [SLOPE_DEG, slid])
+	ramp.queue_free()
 
 
 # --- Attack helicopter ---
@@ -330,6 +372,19 @@ func _mouse_y(dy: float) -> void:
 
 
 # --- Helpers ---
+
+## A 60 × 60 m static ramp centred at `pos`, rising toward -Z at `deg` degrees.
+func _make_ramp(pos: Vector3, deg: float) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(60.0, 1.0, 60.0)
+	shape.shape = box
+	body.add_child(shape)
+	map.add_child(body)
+	body.global_transform = Transform3D(Basis(Vector3.RIGHT, deg_to_rad(deg)), pos)
+	return body
+
 
 ## Puts a vehicle upright at `pos`, facing -Z, at rest, and lets it settle on the ground.
 func _place(body: RigidBody3D, pos: Vector3, label: String) -> void:
