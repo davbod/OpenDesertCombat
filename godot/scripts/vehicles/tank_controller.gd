@@ -3,7 +3,9 @@
 ## mass while the hull rests on the ground: drive (force- then power-limited, governed at
 ## max_speed), brakes that also hold the tank on a slope, sideways grip, and steering that
 ## commands a turn rate. Ground friction no longer decides whether the tank can move or turn.
-## Turret yaw is driven by mouse X; barrel pitch by mouse Y (clamped).
+## Turret yaw is driven by mouse X; barrel pitch by mouse Y (clamped). The occupant's camera
+## rides on the turret (get_camera_mount): the chase view turns with the turret, the sight (V)
+## with the gun.
 ## Left-click fires the main cannon (hitscan HE shell: direct hit + splash via Explosion);
 ## passengers supported via enter/exit contract.
 
@@ -60,6 +62,8 @@ var _fire_cooldown: float = 0.0
 var _turret_yaw: float = 0.0
 var _barrel_pitch: float = 0.0
 var occupant: Node3D = null  ## Driver/pilot while occupied
+var _chase_mount: Node3D = null
+var _sight_mount: Node3D = null
 var _cannon_scene: PackedScene = preload("res://scenes/weapons/cannon_shell.tscn")
 
 @onready var turret_pivot: Node3D = $TurretPivot
@@ -68,6 +72,16 @@ var _cannon_scene: PackedScene = preload("res://scenes/weapons/cannon_shell.tscn
 
 
 ## ---- Vehicle Contract ------------------------------------------------
+
+## Where the occupant's camera rides (PlayerController asks on entering and on V). The chase
+## camera turns with the turret but not with the barrel, so you look where the gun points and
+## the horizon stays put as it elevates; the sight turns and elevates with the gun. Both are
+## children of the turret, so the turret stays the authority: no follow lag. With the turret
+## centred and the barrel level their frames are the hull's, so chase_camera_offset and
+## seat_positions keep their hull coordinates and swing with the turret from there.
+func get_camera_mount(chase: bool) -> Node3D:
+	return _chase_mount if chase else _sight_mount
+
 
 func enter_vehicle(player: Node3D) -> int:
 	is_occupied = true
@@ -114,6 +128,21 @@ func _ready() -> void:
 	angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
 	linear_damp = 0.0
 	angular_damp = 0.0
+
+	# Camera mounts: placed so their frame is the hull's at rest (see get_camera_mount)
+	_chase_mount = _add_camera_mount(turret_pivot, "ChaseCameraMount", turret_pivot.position)
+	_sight_mount = _add_camera_mount(barrel_pivot, "SightCameraMount",
+			turret_pivot.position + barrel_pivot.position)
+
+
+## A Node3D under `pivot` whose origin, at rest, is the hull's origin (`pivot_offset` is the
+## pivot's rest position in the hull).
+func _add_camera_mount(pivot: Node3D, mount_name: String, pivot_offset: Vector3) -> Node3D:
+	var mount := Node3D.new()
+	mount.name = mount_name
+	mount.position = -pivot_offset
+	pivot.add_child(mount)
+	return mount
 
 
 func _physics_process(delta: float) -> void:
