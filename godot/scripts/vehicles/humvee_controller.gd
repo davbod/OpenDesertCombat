@@ -5,7 +5,8 @@
 ## wheel's share of the weight (at the 6,000 N default the springs saturate at rest and the body
 ## floats on them like a boat), wheel_roll_influence 1.0 so the tyre forces act at the contact
 ## patch below the lowered centre of mass (the body leans out of a turn, not into it), and
-## wheel_friction_slip 1.2 (about 1 g of grip, so a hard throw slides).
+## wheel_friction_slip 1.2 (about 1 g of grip, so a hard throw slides), and dampers soft on
+## compression and firm on rebound (1.5 / 5.5) so ground creases don't jolt the body into roll.
 
 extends VehicleBody3D
 class_name HumveeController

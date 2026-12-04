@@ -54,7 +54,7 @@ up automatically: name them `*_test.gd` and extend `res://tests/test_base.gd` (s
 | `match_test.gd` | Participants, kill credit, spawn rules, flag spawns, deploy menu, main bases, vehicle wreck / abandon / respawn |
 | `jet_flight_test.gd` | Jet takeoff, climb, cruise, hard turn, stall, gentle landing, crash |
 | `combat_test.gd` | Rifle and RPG against soldiers, friendly fire, tank HE direct hit and splash, helicopter rocket and bomb credit after the pilot bails out, splash on a multi-shape vehicle, bomb direct hit, ticket bleed rate |
-| `handling_test.gd` | Handling baseline: soldier walk, sprint and jump; utility vehicle, tank and helicopter speeds, braking, turn rates, climb and tilt, each checked against a pass band measured on Jolt; driving direction of the utility vehicle and tank; the tank holding on a slope |
+| `handling_test.gd` | Handling baseline: soldier walk, sprint and jump; utility vehicle, tank and helicopter speeds, braking, turn rates, climb and tilt, each checked against a pass band measured on Jolt; driving direction of the utility vehicle and tank; the tank holding on a slope; the utility vehicle crossing a ground crease without a hard roll jolt |
 
 ## Controls
 

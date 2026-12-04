@@ -41,6 +41,10 @@ const HUMVEE_TURN_ROLL := Vector2(2.61, 0.18)  ## deg, largest roll in the full-
 const HUMVEE_TURN_ROLL_LIMIT := 5.0  ## deg: "a few degrees" for a light 4×4, whatever the band says
 const HUMVEE_ROLL_SETTLE := Vector2(1.00, 0.07)  ## s, steering released until the roll stays within ROLL_SETTLED_DEG
 const ROLL_SETTLED_DEG := 0.5
+# Crossing a ground crease at 15 m/s (flat into an 8° slope, at 45° to the path, so one side's
+# wheels hit it first). With compression damping close to rebound (4.0 / 4.5) every crease of a
+# faceted heightfield kicked the body into roll: a hard edge felt in hilly corners.
+const HUMVEE_CREASE_ROLL_ACCEL_LIMIT := 300.0  ## deg/s²; measured 218 with 1.5 / 5.5, 419 with 4.0 / 4.5
 # Tank: measured on Jolt after the tank fix (frictionless hull, track forces in the controller).
 # Before it, ground friction held the tank at 0 m/s and 0°/s on both engines.
 const TANK_SPEED_8S := Vector2(16.41, 1.15)  ## m/s after 8 s at full throttle
@@ -85,6 +89,7 @@ func _run() -> void:
 
 	await _test_soldier()
 	await _test_humvee(humvee)
+	await _test_humvee_crease(humvee)
 	await _test_tank(tank)
 	await _test_helicopter(heli)
 	_finish()
@@ -235,6 +240,52 @@ func _test_humvee(car: HumveeController) -> void:
 	_check(turn_roll <= HUMVEE_TURN_ROLL_LIMIT, "humvee_turn_roll %.2f° is at most %.1f°" % [turn_roll, HUMVEE_TURN_ROLL_LIMIT])
 	_metric("humvee_roll_settle_time", settle_ticks / TICK_RATE, "s", HUMVEE_ROLL_SETTLE)
 	_metric("humvee_max_pitch", _max_pitch, "deg", HUMVEE_MAX_PITCH)
+
+
+## Drives straight across a diagonal crease (flat ground into an 8° slope) and measures the
+## sharpest change in roll rate: the jolt a faceted hill gives through the suspension.
+func _test_humvee_crease(car: HumveeController) -> void:
+	print("\n-- Utility vehicle: a diagonal ground crease at 15 m/s")
+	_release_all()
+	var crease := HUMVEE_LANE + Vector3(80.0, 0.0, -40.0)
+	var ramp := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(60.0, 1.0, 60.0)
+	shape.shape = box
+	ramp.add_child(shape)
+	map.add_child(ramp)
+	var tilt := deg_to_rad(8.0)
+	# Top face passes through ground level along the box's centre line; that line is the crease.
+	ramp.global_transform = Transform3D(Basis(Vector3.UP, deg_to_rad(45.0)) * Basis(Vector3.RIGHT, tilt),
+			crease + Vector3(0.0, -0.5 * cos(tilt), 0.0))
+	await _place(car, crease + Vector3(0.0, 1.0, 70.0), "utility vehicle")
+	player._enter_vehicle(car)
+	var prev_rate: float = 0.0
+	var worst: float = 0.0
+	var crossed: bool = false
+	for i in range(600):
+		_hold_speed(15.0)
+		await _ticks(1)
+		var fwd: Vector3 = -car.global_transform.basis.z
+		var rate: float = rad_to_deg(car.angular_velocity.dot(fwd))
+		var along: float = crease.z - car.global_position.z  # metres past the crease's centre
+		if along > -12.0:
+			worst = maxf(worst, absf(rate - prev_rate) * TICK_RATE)
+		prev_rate = rate
+		if along > 14.0:
+			crossed = true
+			break
+	_release_all()
+	Input.action_press("move_backward")
+	await _ticks(60)
+	_release_all()
+	player._exit_vehicle()
+	ramp.queue_free()
+	_check(crossed, "the utility vehicle crosses the crease")
+	print("  INFO  HANDLING humvee_crease_roll_accel = %.0f deg/s²" % worst)
+	_check(worst <= HUMVEE_CREASE_ROLL_ACCEL_LIMIT,
+			"crossing the crease jolts the roll by at most %.0f°/s² (%.0f)" % [HUMVEE_CREASE_ROLL_ACCEL_LIMIT, worst])
 
 
 # --- Tank ---

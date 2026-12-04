@@ -383,7 +383,7 @@ above the ground), health 200, four `VehicleWheel3D`s (radius 0.46 m). Shown in 
 | Wheel property | Value | Notes |
 |---|---|---|
 | `suspension_stiffness` | 30 | × the body's mass per metre: ≈ 8 cm of sag at rest, ≈ 1.7 Hz bounce |
-| `damping_compression` / `damping_relaxation` | 4.0 / 4.5 | Bounce and roll come back without overshooting |
+| `damping_compression` / `damping_relaxation` | 1.5 / 5.5 | Soft on compression, firm on rebound, as real dampers are. Bumps and the creases of a faceted hill are soaked up instead of kicking the body into roll (crossing a diagonal crease at 15 m/s: 218 °/s² of roll acceleration, against 419 at the earlier 4.0 / 4.5, which felt like a hard edge in hilly corners), and the roll still settles after a turn without overshooting |
 | `suspension_max_force` | 30,000 N | ≈ 5 × a wheel's share of the weight. At the 6,000 N default the springs were already at the limit at rest (5,890 N each), so the body had no roll or pitch stiffness: it rocked like a boat and could stay tilted after a turn |
 | `wheel_roll_influence` | 1.0 | Tyre side forces act at the contact patch, below the centre of mass, so the body leans out of a turn. At the 0.1 default they acted 0.28 m above the lowered centre of mass and it leaned 13.5° into the turn |
 | `wheel_friction_slip` | 1.2 | About 1.2 g of grip: full lock above ≈ 8 m/s slides wide, and a hard throw at speed skids instead of gripping at 1.6 g (the 10.5 default) |
