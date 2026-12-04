@@ -61,6 +61,22 @@ func _ready() -> void:
 		hud.set_local_player(self)
 	_apply_team_visuals()
 
+	var user_settings := UserSettings.get_instance()
+	if user_settings and not user_settings.changed.is_connected(_apply_view_settings):
+		user_settings.changed.connect(_apply_view_settings)
+	_apply_view_settings()
+
+
+## --- View settings ---
+
+## Applies the player's field of view to the camera. The same Camera3D is reparented into
+## vehicles, so the FOV carries over with no vehicle code. Aim-down-sights zoom (later)
+## should scale this value rather than replace it.
+func _apply_view_settings() -> void:
+	var user_settings := UserSettings.get_instance()
+	if user_settings and camera:
+		camera.fov = user_settings.fov
+
 
 ## --- Team ---
 
@@ -103,10 +119,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _is_dead or not input_enabled:
 		return
 
-	# Mouse look (only when on foot)
+	# Mouse look (only when on foot): the user's sensitivity multiplier and invert-Y on top of
+	# the tuned mouse_sensitivity
 	if event is InputEventMouseMotion and not is_in_vehicle:
-		rotate_y(-event.relative.x * mouse_sensitivity)
-		camera_pivot.rotate_x(-event.relative.y * mouse_sensitivity)
+		var relative := (event as InputEventMouseMotion).relative
+		var user_settings := UserSettings.get_instance()
+		var d: Vector2 = user_settings.look_delta(relative) if user_settings else relative
+		rotate_y(-d.x * mouse_sensitivity)
+		camera_pivot.rotate_x(-d.y * mouse_sensitivity)
 		camera_pivot.rotation.x = clampf(
 			camera_pivot.rotation.x,
 			deg_to_rad(camera_pitch_min),
