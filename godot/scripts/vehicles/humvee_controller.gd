@@ -1,5 +1,6 @@
 ## Utility vehicle controller (wheeled 4×4).
-## Uses Godot's VehicleBody3D.
+## Uses Godot's VehicleBody3D. The front is -Z (front-wheel steering at -Z); positive steering
+## turns those wheels toward -X, i.e. left when driving forward.
 
 extends VehicleBody3D
 class_name HumveeController
@@ -45,7 +46,9 @@ func _physics_process(delta: float) -> void:
 		brake = max_brake_force
 	else:
 		brake = 0.0
-		engine_force = throttle * max_engine_force
+		# VehicleBody3D's engine pushes toward the body's +Z, but this vehicle's front (steering
+		# wheels, seat, chase camera) is -Z like every other vehicle: forward is a negative force.
+		engine_force = -throttle * max_engine_force
 
 
 func enter_vehicle(player: Node3D) -> int:

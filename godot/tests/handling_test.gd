@@ -23,12 +23,13 @@ extends "res://tests/test_base.gd"
 const SOLDIER_WALK_SPEED := Vector2(5.00, 0.35)  ## m/s
 const SOLDIER_SPRINT_SPEED := Vector2(8.50, 0.60)  ## m/s
 const SOLDIER_JUMP_APEX := Vector2(1.07, 0.08)  ## m above standing height
-const HUMVEE_TIME_TO_15 := Vector2(3.44, 0.25)  ## s, 0 → 15 m/s at full throttle
-const HUMVEE_SPEED_10S := Vector2(32.42, 2.27)  ## m/s after 10 s at full throttle
-const HUMVEE_STOP_DIST_15 := Vector2(11.92, 0.84)  ## m, handbrake from 15 m/s to a stop
-const HUMVEE_YAW_RATE_10 := Vector2(92.12, 6.45)  ## deg/s, full steer at ~10 m/s
-const HUMVEE_MAX_ROLL := Vector2(12.47, 0.88)  ## deg, largest roll in all of the above
-const HUMVEE_MAX_PITCH := Vector2(7.05, 0.50)  ## deg, largest pitch in all of the above
+# Utility vehicle: measured on Jolt driving nose first, after the direction fix.
+const HUMVEE_TIME_TO_15 := Vector2(3.43, 0.24)  ## s, 0 → 15 m/s at full throttle
+const HUMVEE_SPEED_10S := Vector2(32.39, 2.27)  ## m/s after 10 s at full throttle
+const HUMVEE_STOP_DIST_15 := Vector2(11.91, 0.83)  ## m, handbrake from 15 m/s to a stop
+const HUMVEE_YAW_RATE_10 := Vector2(89.26, 6.25)  ## deg/s, full steer at ~10 m/s
+const HUMVEE_MAX_ROLL := Vector2(13.52, 0.95)  ## deg, largest roll in all of the above
+const HUMVEE_MAX_PITCH := Vector2(6.90, 0.48)  ## deg, largest pitch in all of the above
 # Tank: measured on Jolt after the tank fix (frictionless hull, track forces in the controller).
 # Before it, ground friction held the tank at 0 m/s and 0°/s on both engines.
 const TANK_SPEED_8S := Vector2(16.41, 1.15)  ## m/s after 8 s at full throttle
@@ -135,11 +136,10 @@ func _test_humvee(car: HumveeController) -> void:
 			time_to_15 = (i + (15.0 - prev_v) / (v - prev_v)) / TICK_RATE
 		prev_v = v
 	var speed_10s: float = _hspeed(car)
-	# VehicleBody3D drives toward its +Z, but the scene, seat and chase camera treat -Z as the
-	# front, so W moves the utility vehicle tail first (a known issue, pinned here).
+	# Placed facing -Z: W must drive it nose first (until the Jolt PR it drove tail first)
 	var travel: Vector3 = car.global_position - start
-	_check(travel.z > 100.0 and absf(travel.x) < 5.0,
-			"W drives the utility vehicle toward +Z, tail first, as on 4.4.1 (moved %.0f m along Z)" % travel.z)
+	_check(travel.z < -100.0 and absf(travel.x) < 5.0,
+			"W drives the utility vehicle nose first, toward -Z (moved %.0f m along Z)" % travel.z)
 	Input.action_release("move_forward")
 
 	# Handbrake to a stop; the distance counts from where the speed fell through 15 m/s
@@ -186,7 +186,7 @@ func _test_humvee(car: HumveeController) -> void:
 			turned += wrapf(h - heading, -180.0, 180.0)
 			turn_speed += _hspeed(car)
 		heading = h
-	_check(turned < 0.0, "A turns the utility vehicle's nose right (driving tail first), as on 4.4.1")
+	_check(turned > 0.0, "A turns the utility vehicle's nose left")
 	print("  INFO  average speed in the turn: %.2f m/s" % (turn_speed / 90.0))
 	_release_all()
 	player._exit_vehicle()
