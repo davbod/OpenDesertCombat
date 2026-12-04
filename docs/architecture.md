@@ -251,7 +251,8 @@ code alone.
 | `match_test.gd` | Participants, kill credit, spawn rules, flag spawns, deploy menu, lost flags, main bases, vehicle wreck/abandon/respawn | 59 | ≈ 17 s |
 | `jet_flight_test.gd` | Takeoff, climb, cruise, hard turn, stall (neither may cause crash damage), gentle landing, crash | 18 | ≈ 48 s |
 | `combat_test.gd` | Rifle and RPG against soldiers, friendly fire, tank HE direct hit and splash with kill credit, helicopter rocket and bomb credit after the pilot bails out, splash on a multi-shape vehicle, bomb direct hit, ticket bleed rate | 33 | ≈ 25 s |
-| `handling_test.gd` | Handling baseline with pass bands: soldier walk, sprint and jump; utility vehicle acceleration, speed, handbrake distance, turn rate and tilt; tank speed, turn at speed, braking distance, pivot turn and tilt; helicopter climb, hands-off drift, yaw and forward flight. Also: `W` drives the utility vehicle and tank nose first, `A` turns them left, and an empty tank holds on a 20° ramp | 34 | ≈ 63 s |
+| `handling_test.gd` | Handling baseline with pass bands: soldier walk, sprint and jump; utility vehicle acceleration, speed, handbrake distance, turn rate, tilt, roll in the full-lock turn (leans out, at most 5°, all four wheels down) and how the roll settles after it (at most one overshoot); tank speed, turn at speed, braking distance, pivot turn and tilt; helicopter climb, hands-off drift, yaw and forward flight. Also: `W` drives the utility vehicle and tank nose first, `A` turns them left, and an empty tank holds on a 20° ramp | 40 | ≈ 66 s |
+| `vehicle_camera_test.gd` | The tank's chase camera follows the turret (turned by mouse motion) while the hull keeps its heading or pivots underneath, keeps its pitch as the barrel elevates; the sight camera (`V`) looks along the gun; leaving and re-entering restore the soldier's camera and the turret camera | 27 | ≈ 7 s |
 
 Tests run in real time (physics at 60 Hz).
 

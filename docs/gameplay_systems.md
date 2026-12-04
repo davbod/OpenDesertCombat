@@ -374,9 +374,20 @@ Script: [`humvee_controller.gd`](../godot/scripts/vehicles/humvee_controller.gd)
 Scene: [`humvee.tscn`](../godot/scenes/vehicles/humvee.tscn) ·
 Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
 
-`VehicleBody3D`, 2,400 kg with the centre of mass lowered to (0, −0.35, 0), health 200,
-four `VehicleWheel3D`s (radius 0.46 m, suspension stiffness 45). Shown in game as
+`VehicleBody3D`, 2,400 kg with the centre of mass lowered to (0, −0.35, 0) (about 0.43 m
+above the ground), health 200, four `VehicleWheel3D`s (radius 0.46 m). Shown in game as
 "Utility Vehicle" (the script and scene still use the internal name `Humvee`).
+
+**Suspension and tyres** (the same on all four wheels, set in `humvee.tscn`):
+
+| Wheel property | Value | Notes |
+|---|---|---|
+| `suspension_stiffness` | 30 | × the body's mass per metre: ≈ 8 cm of sag at rest, ≈ 1.7 Hz bounce |
+| `damping_compression` / `damping_relaxation` | 4.0 / 4.5 | Bounce and roll come back without overshooting |
+| `suspension_max_force` | 30,000 N | ≈ 5 × a wheel's share of the weight. At the 6,000 N default the springs were already at the limit at rest (5,890 N each), so the body had no roll or pitch stiffness: it rocked like a boat and could stay tilted after a turn |
+| `wheel_roll_influence` | 1.0 | Tyre side forces act at the contact patch, below the centre of mass, so the body leans out of a turn. At the 0.1 default they acted 0.28 m above the lowered centre of mass and it leaned 13.5° into the turn |
+| `wheel_friction_slip` | 1.2 | About 1.2 g of grip: full lock above ≈ 8 m/s slides wide, and a hard throw at speed skids instead of gripping at 1.6 g (the 10.5 default) |
+| `wheel_rest_length` / `suspension_travel` | 0.22 / 0.2 m | |
 
 - `W` / `S`: engine force 3,200 forward, 0.65× in reverse. The front is −Z like every other
   vehicle, but `VehicleBody3D`'s engine pushes toward +Z, so forward throttle is a negative
@@ -385,10 +396,17 @@ four `VehicleWheel3D`s (radius 0.46 m, suspension stiffness 45). Shown in game a
 - `Space`: handbrake (80). Empty utility vehicles hold a resting brake of 15.
 - No weapons; one seat (driver); chase camera at (0, 2.8, 7.5).
 
-**Measured handling** (`handling_test.gd`, Jolt, nose first): 0 → 15 m/s in 3.4 s, 32.4 m/s
-after 10 s at full throttle; the handbrake stops it from 15 m/s in 11.9 m; full steer at
-10 m/s yaws at 89°/s; at most 13.5° of roll and 6.9° of pitch. Driving tail first (before the
-fix) the turn was 92°/s with 12.5° of roll; Jolt itself moved none of these by more than about 2 %.
+**Measured handling** (`handling_test.gd`, Jolt): 0 → 15 m/s in 3.3 s, 33.6 m/s after 10 s
+at full throttle; the handbrake stops it from 15 m/s in 12.4 m; full steer from 10 m/s yaws at
+80°/s and scrubs the speed to ≈ 8.4 m/s; in that turn it leans 2.6° out of the turn with all
+four wheels down, and once the steering is released the roll is back within 0.5° of level in
+1.0 s without swinging past level (the time is the slide recovering, not a bounce). At most
+0.9° of pitch under throttle or the handbrake. A probe found the same ≈ 2.5° in a slalom and
+in a full-lock throw at 20 m/s (which slides down to ≈ 10 m/s), with all four wheels down.
+
+Before the suspension fix: 3.4 s, 32.4 m/s, 11.9 m, 89°/s at a steady 10 m/s (1.6 g),
+13.5° of roll *into* the turn that stayed at ≈ 12° the other way after the turn, 6.9° of
+pitch that stayed after accelerating, and two wheels off the ground in the 20 m/s throw.
 
 ---
 
@@ -442,7 +460,22 @@ World + Players + Vehicles). At the impact it detonates an
 
 A visual `CannonShell` tracer flies at 580 m/s and disappears at the impact point.
 
-**Seat & camera:** driver seat at (0, 1.35, −0.4); chase camera at (0, 3.5, 9).
+**Seat & camera:** driver seat at (0, 1.35, −0.4); chase camera at (0, 3.5, 9). The camera
+follows the turret, not the hull: `get_camera_mount(chase)` hands `PlayerController` a mount
+on the turret, and the camera rides on it.
+
+- **Chase camera** (default): on `ChaseCameraMount` under `TurretPivot`. It turns with the
+  turret, so you look where the gun points while the hull turns (or drives) underneath. It
+  does not follow the barrel's elevation, so the horizon stays put as you elevate (the barrel
+  is in view).
+- **Sight camera** (`V`): on `SightCameraMount` under `BarrelPivot`, at the seat position. It
+  turns and elevates with the gun, so the screen centre is the line of fire.
+- Both mounts are children of the turret, so the turret stays the authority: no smoothing and
+  no lag. Their frames match the hull's with the turret centred and the barrel level, so the
+  seat and chase offsets keep their hull coordinates and swing with the turret from there.
+  Leaving the tank puts the camera back on the soldier as before.
+- The turret turns relative to the hull (it isn't stabilised), so a hull turn also swings the
+  turret and the view with it.
 
 ---
 
