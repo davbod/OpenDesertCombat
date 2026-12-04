@@ -1,0 +1,266 @@
+## GameUI — the local player's UI in a match: the HUD and every in-match screen (deploy,
+## scoreboard, pause, round end), one instance per map (game_ui.tscn).
+##
+## It is the only thing in a match that changes mouse capture, pause and screen visibility,
+## and it only reacts to events for its own participant (the first is_local one). Screens
+## never change the game: they emit signals, and GameUI turns those into MatchManager
+## request_*() calls. After every change _refresh() asks the match to pause or resume, sets
+## the mouse mode, and gates the soldier's input (actor.input_enabled).
+##
+## Layers: HUD 1, deploy 10, scoreboard 20, pause 30, round end 40 (higher draws on top).
+## Esc (`menu`) and Tab (`scoreboard`) are read in _input(), so they work while paused.
+
+extends Node
+class_name GameUI
+
+const GROUP: StringName = &"game_ui"
+
+@export var round_end_delay: float = 3.0  ## Winner banner first, then the round-end screen
+
+var participant: Participant = null  ## The first is_local participant
+
+var _match: MatchManager = null
+
+@onready var hud: GameHUD = %GameHUD
+@onready var deploy_screen: DeployScreen = %DeployScreen
+@onready var scoreboard: Scoreboard = %Scoreboard
+@onready var pause_menu: PauseMenu = %PauseMenu
+@onready var round_end_screen: RoundEndScreen = %RoundEndScreen
+@onready var _round_end_timer: Timer = $RoundEndTimer
+
+
+func _enter_tree() -> void:
+	add_to_group(GROUP)
+
+
+func _ready() -> void:
+	deploy_screen.deploy_requested.connect(_on_deploy_requested)
+	deploy_screen.closed.connect(_refresh)
+	pause_menu.resume_pressed.connect(close_pause_menu)
+	pause_menu.change_team_kit_pressed.connect(open_change_team_kit)
+	pause_menu.suicide_pressed.connect(_on_suicide_pressed)
+	pause_menu.quit_to_menu_pressed.connect(_quit_to_menu)
+	round_end_screen.restart_pressed.connect(_on_restart_pressed)
+	round_end_screen.menu_pressed.connect(_quit_to_menu)
+	_round_end_timer.timeout.connect(_show_round_end)
+
+	_match = _find_match()
+	if _match:
+		_match.participant_joined.connect(_on_participant_joined)
+		_match.participant_spawned.connect(_on_participant_spawned)
+		_match.participant_died.connect(_on_participant_died)
+		_match.round_ended.connect(_on_round_ended)
+		for p in _match.get_participants():
+			if p.is_local:
+				_bind(p)
+				break
+	_refresh()
+
+
+## --- Public API ---
+
+## What Esc does: round end ignores it; the pause menu goes back or closes; CHANGE mode
+## closes; otherwise the pause menu opens (also on top of the deploy screen).
+func handle_menu_action() -> void:
+	if round_end_screen.is_open() or _is_round_over():
+		return
+	if pause_menu.is_open():
+		if not pause_menu.back():
+			close_pause_menu()
+		return
+	if deploy_screen.is_open() and deploy_screen.mode == DeployScreen.Mode.CHANGE:
+		deploy_screen.close()
+		_refresh()
+		return
+	open_pause_menu()
+
+
+## Tab held / released. Ignored while the pause menu or the round-end screen is open.
+func set_scoreboard_held(held: bool) -> void:
+	if held and not pause_menu.is_open() and not round_end_screen.is_open() and _match:
+		if not scoreboard.is_open():
+			scoreboard.open(_match, participant)
+	else:
+		scoreboard.close()
+
+
+func open_pause_menu() -> void:
+	if round_end_screen.is_open() or _is_round_over():
+		return
+	scoreboard.close()
+	pause_menu.open(participant != null and participant.alive and not _is_round_over())
+	_refresh()
+
+
+func close_pause_menu() -> void:
+	pause_menu.close()
+	_refresh()
+
+
+## Pause menu → Change team / kit: alive, the deploy screen opens in CHANGE mode (applies at
+## the next deploy); dead, the deploy screen is already up.
+func open_change_team_kit() -> void:
+	pause_menu.close()
+	if _match and participant and not _is_round_over():
+		if participant.alive:
+			deploy_screen.open(_match, participant, DeployScreen.Mode.CHANGE)
+		elif not deploy_screen.is_open():
+			deploy_screen.open(_match, participant, DeployScreen.Mode.DEPLOY)
+	_refresh()
+
+
+## The soldier is deployed and no deploy, pause or round-end screen is open.
+func wants_mouse_captured() -> bool:
+	if participant == null or not participant.alive or _is_round_over():
+		return false
+	return not (deploy_screen.is_open() or pause_menu.is_open() or round_end_screen.is_open())
+
+
+## The pause menu is open, or the deploy screen in CHANGE mode.
+func wants_pause() -> bool:
+	if pause_menu.is_open():
+		return true
+	return deploy_screen.is_open() and deploy_screen.mode == DeployScreen.Mode.CHANGE
+
+
+## --- Input ---
+
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed("menu"):
+		handle_menu_action()
+		get_viewport().set_input_as_handled()
+	elif event.is_action("scoreboard") and not pause_menu.is_open():
+		# While the pause menu is open, Tab is left to GUI focus navigation
+		set_scoreboard_held(event.is_pressed())
+		get_viewport().set_input_as_handled()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	# A click back into the game window recaptures the mouse
+	if event is InputEventMouseButton and event.is_pressed() and wants_mouse_captured():
+		_apply_mouse()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_IN and is_node_ready():
+		_apply_mouse()
+
+
+## --- Match events ---
+
+func _bind(p: Participant) -> void:
+	participant = p
+	if not p.alive and not _is_round_over():
+		deploy_screen.open(_match, p, DeployScreen.Mode.DEPLOY)
+
+
+func _on_participant_joined(p: Participant) -> void:
+	if participant == null and p.is_local:
+		_bind(p)
+		_refresh()
+
+
+func _on_participant_spawned(p: Participant) -> void:
+	if p != participant:
+		return
+	deploy_screen.close()
+	_refresh()
+
+
+func _on_participant_died(victim: Participant, _killer: Participant) -> void:
+	if victim != participant or _is_round_over():
+		return
+	# From CHANGE mode this switches to DEPLOY and keeps the choices
+	deploy_screen.open(_match, participant, DeployScreen.Mode.DEPLOY)
+	_refresh()
+
+
+func _on_deploy_requested(team: int, kit_id: int, spawn: SpawnPoint) -> void:
+	if not _match or not participant:
+		return
+	var reason := _match.request_spawn(participant, team, kit_id, spawn)
+	if reason.is_empty():
+		deploy_screen.close()
+	else:
+		deploy_screen.report_spawn_failed(reason)
+	_refresh()
+
+
+func _on_suicide_pressed() -> void:
+	if not _match or not participant:
+		return
+	var reason := _match.request_suicide(participant)
+	if reason.is_empty():
+		close_pause_menu()  # the death has already opened the deploy screen
+	else:
+		pause_menu.set_status(reason)
+
+
+func _on_round_ended(_winning_team: int) -> void:
+	deploy_screen.close()
+	pause_menu.close()
+	scoreboard.close()
+	if round_end_delay <= 0.0:
+		_show_round_end()
+	else:
+		_round_end_timer.start(round_end_delay)
+		_refresh()
+
+
+func _show_round_end() -> void:
+	if not _match:
+		return
+	round_end_screen.open(_match, _match.winning_team, participant)
+	_refresh()
+
+
+func _on_restart_pressed() -> void:
+	if not _match or not participant:
+		return
+	var reason := _match.request_restart(participant)
+	if not reason.is_empty():
+		push_warning("GameUI: restart refused: %s" % reason)
+		round_end_screen.set_restart_enabled(false)
+
+
+func _quit_to_menu() -> void:
+	var game := GameFlow.get_instance()
+	if game:
+		game.quit_to_menu()
+
+
+## --- State ---
+
+## Applies the screens' wishes: pause (through the match), mouse mode and the soldier's input.
+func _refresh() -> void:
+	if _match and participant:
+		var reason := _match.request_pause(participant, wants_pause())
+		if pause_menu.is_open() and not reason.is_empty():
+			pause_menu.set_status(reason)
+	_apply_mouse()
+	if participant and is_instance_valid(participant.actor) and "input_enabled" in participant.actor:
+		participant.actor.set("input_enabled", wants_mouse_captured())
+
+
+func _apply_mouse() -> void:
+	var want := Input.MOUSE_MODE_CAPTURED if wants_mouse_captured() else Input.MOUSE_MODE_VISIBLE
+	if Input.mouse_mode != want:
+		Input.mouse_mode = want
+
+
+func _is_round_over() -> bool:
+	return _match != null and _match.round_over
+
+
+## The MatchManager of this map (the one sharing our owner), else the first in the group.
+func _find_match() -> MatchManager:
+	var first: MatchManager = null
+	for node in get_tree().get_nodes_in_group(MatchManager.GROUP):
+		var mm := node as MatchManager
+		if mm == null:
+			continue
+		if owner and mm.owner == owner:
+			return mm
+		if first == null:
+			first = mm
+	return first

@@ -5,15 +5,14 @@
 [ext_resource type="PackedScene" path="res://scenes/vehicles/helicopter.tscn" id="3"]
 [ext_resource type="Script" uid="uid://d1624xdq573bb" path="res://scripts/game/conquest_manager.gd" id="4"]
 [ext_resource type="PackedScene" uid="uid://c2fayxqt63xjb" path="res://scenes/game/capture_point.tscn" id="5"]
-[ext_resource type="PackedScene" path="res://scenes/ui/game_hud.tscn" id="6"]
 [ext_resource type="Shader" uid="uid://cte7ory8nu71q" path="res://assets/materials/desert_terrain.gdshader" id="7"]
 [ext_resource type="PackedScene" path="res://scenes/vehicles/humvee.tscn" id="8"]
 [ext_resource type="PackedScene" path="res://scenes/vehicles/tank.tscn" id="9"]
-[ext_resource type="PackedScene" path="res://scenes/ui/kit_select.tscn" id="10"]
 [ext_resource type="PackedScene" path="res://scenes/vehicles/jet.tscn" id="11"]
 [ext_resource type="Script" uid="uid://be3ug5bvj6i7a" path="res://scripts/game/match_manager.gd" id="12"]
 [ext_resource type="Script" uid="uid://1sf02l2rrwdn" path="res://scripts/game/spawn_point.gd" id="13"]
 [ext_resource type="Script" uid="uid://kue7vtxvf0k" path="res://scripts/game/vehicle_spawn.gd" id="14"]
+[ext_resource type="PackedScene" path="res://scenes/ui/game_ui.tscn" id="15"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 sky_top_color = Color(0.35, 0.55, 0.85, 1)
@@ -238,6 +237,4 @@ usmc_vehicle_scene = ExtResource("8")
 vehicle_name = "AlphaHumvee"
 capture_point = NodePath("../CapturePointAlpha")
 
-[node name="GameHUD" parent="." unique_id=1272912527 instance=ExtResource("6")]
-
-[node name="KitSelectMenu" parent="GameHUD" unique_id=1764765009 instance=ExtResource("10")]
+[node name="GameUI" parent="." instance=ExtResource("15")]

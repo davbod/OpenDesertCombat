@@ -1,24 +1,35 @@
-## KitSelectMenu — full-screen deploy menu shown on death: team → kit → spawn point.
-## It only *asks*: deploy_requested(team, kit_id, spawn_point) goes to the PlayerController, which
-## forwards it to MatchManager. The owner calls close() on success or report_spawn_failed(reason).
+## DeployScreen — full-screen deploy screen: team → kit → spawn point.
+## It only *asks*: deploy_requested(team, kit_id, spawn_point) goes to GameUI, which forwards
+## it to MatchManager and then calls close() on success or report_spawn_failed(reason).
 ## Pressing DEPLOY during the respawn timer queues the deploy for when the timer runs out.
-## Interim screen until the Sprint 4.3 deploy screen with a map overview.
+##
+## Two modes. DEPLOY: shown while dead or joining. CHANGE: opened from the pause menu while
+## alive; its button stores the choices for the next deploy, closes the screen and emits
+## `closed`. Choices are remembered between openings; reopening while open (dying in CHANGE
+## mode) only switches the mode.
+## Sprint 4.3 foundation: the KitSelectMenu layout with the new API. Workstream B adds the map
+## overview and the redesign.
 
 extends Control
-class_name KitSelectMenu
+class_name DeployScreen
 
 signal deploy_requested(team: int, kit_id: int, spawn_point: SpawnPoint)
+signal closed  ## Closed itself (CHANGE mode's button)
+
+enum Mode { DEPLOY, CHANGE }
 
 const SPAWN_REFRESH_INTERVAL: float = 0.5
 const MESSAGE_TIME: float = 2.5
-const ACCENT: Color = Color(1.0, 0.8, 0.3)
+const CHANGE_HINT := "Applies at your next deploy. Suicide (pause menu) changes it now."
 
+var mode: Mode = Mode.DEPLOY
 var selected_team: int = Teams.USMC
 var selected_kit: int = 0
 var selected_spawn: SpawnPoint = null
 
 var _match: MatchManager = null
 var _participant: Participant = null
+var _has_choices: bool = false  ## The team and kit have been picked once (remembered from then on)
 var _deploy_queued: bool = false
 var _refresh_in: float = 0.0
 var _message: String = ""
@@ -43,23 +54,41 @@ func _ready() -> void:
 	_populate_kit_buttons()
 
 
-func show_menu(match_manager: MatchManager, participant: Participant) -> void:
+## Shows the screen for `participant`. The first opening picks their team and kit; later
+## openings keep the choices. Opening while already open only switches the mode.
+func open(match_manager: MatchManager, participant: Participant, screen_mode: Mode = Mode.DEPLOY) -> void:
+	var was_open := is_open()
+	if participant != _participant:
+		_has_choices = false
 	_match = match_manager
 	_participant = participant
-	show()
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	_deploy_queued = false
-	_message = ""
+	mode = screen_mode
+	if not was_open:
+		_deploy_queued = false
+		_message = ""
+		_message_left = 0.0
 	confirm_button.disabled = false
-	countdown_label.text = ""
-	var team := participant.team if participant and participant.team in Teams.PLAYABLE else Teams.USMC
-	select_team(team)
-	select_kit(participant.kit_id if participant else 0)
+	confirm_button.text = "DEPLOY" if mode == Mode.DEPLOY else "APPLY AT NEXT DEPLOY"
+	if not _has_choices:
+		_has_choices = true
+		var team := participant.team if participant and participant.team in Teams.PLAYABLE else Teams.USMC
+		select_team(team)
+		select_kit(participant.kit_id if participant else 0)
+	else:
+		select_team(selected_team)
+		select_kit(selected_kit)
+	show()
+	_refresh_in = 0.0
+	_update_status()
 
 
 func close() -> void:
 	_deploy_queued = false
 	hide()
+
+
+func is_open() -> bool:
+	return visible
 
 
 func report_spawn_failed(reason: String) -> void:
@@ -69,6 +98,11 @@ func report_spawn_failed(reason: String) -> void:
 	_refresh_in = 0.0
 
 
+## The line under the choices: countdown, queued deploy, message or CHANGE-mode hint.
+func get_status_text() -> String:
+	return countdown_label.text
+
+
 ## --- Selection ---
 
 func select_team(team: int) -> void:
@@ -76,7 +110,8 @@ func select_team(team: int) -> void:
 		selected_spawn = null
 	selected_team = team
 	_show_pressed(_team_buttons.values(), _team_buttons.get(team))
-	title_label.text = "DEPLOY — %s" % Teams.name_of(team)
+	var prefix := "DEPLOY" if mode == Mode.DEPLOY else "CHANGE TEAM / KIT"
+	title_label.text = "%s — %s" % [prefix, Teams.name_of(team)]
 	title_label.add_theme_color_override("font_color", Teams.ui_color_of(team))
 	_refresh_spawn_buttons()
 
@@ -102,7 +137,13 @@ func get_available_spawns() -> Array[SpawnPoint]:
 
 ## --- Deploy ---
 
-func _on_confirm_pressed() -> void:
+## The DEPLOY button. DEPLOY mode: deploys now, or queues it until the respawn timer runs
+## out. CHANGE mode: keeps the choices for the next deploy, closes and emits `closed`.
+func confirm() -> void:
+	if mode == Mode.CHANGE:
+		close()
+		closed.emit()
+		return
 	if not selected_spawn:
 		_show_message("Pick a spawn point")
 		return
@@ -131,13 +172,19 @@ func _process(delta: float) -> void:
 		_message_left -= delta
 
 	var wait := _match.time_until_spawn(_participant) if _match else 0.0
-	if _deploy_queued and wait <= 0.0:
+	if mode == Mode.DEPLOY and _deploy_queued and wait <= 0.0:
 		_try_deploy()
 		if not visible:
 			return
+	_update_status()
 
+
+func _update_status() -> void:
+	var wait := _match.time_until_spawn(_participant) if _match else 0.0
 	if _message_left > 0.0:
 		countdown_label.text = _message
+	elif mode == Mode.CHANGE:
+		countdown_label.text = CHANGE_HINT
 	elif _deploy_queued:
 		var where := selected_spawn.get_display_name() if selected_spawn else "?"
 		countdown_label.text = "Deploying at %s in %d…" % [where, ceili(wait)]
@@ -167,7 +214,7 @@ func _populate_team_buttons() -> void:
 		btn.custom_minimum_size = Vector2(180, 48)
 		btn.add_theme_color_override("font_color", Teams.ui_color_of(team))
 		btn.add_theme_color_override("font_pressed_color", Color.WHITE)
-		_style_toggle(btn, Teams.ui_color_of(team))
+		UiStyle.style_toggle(btn, Teams.ui_color_of(team))
 		btn.pressed.connect(select_team.bind(team))
 		team_buttons.add_child(btn)
 		_team_buttons[team] = btn
@@ -184,7 +231,7 @@ func _populate_kit_buttons() -> void:
 		btn.toggle_mode = true
 		btn.button_group = group
 		btn.custom_minimum_size = Vector2(140, 60)
-		_style_toggle(btn, ACCENT)
+		UiStyle.style_toggle(btn, UiStyle.ACCENT)
 		btn.pressed.connect(select_kit.bind(kit["id"] as int))
 		kit_buttons.add_child(btn)
 		_kit_buttons.append(btn)
@@ -208,7 +255,7 @@ func _refresh_spawn_buttons() -> void:
 			btn.toggle_mode = true
 			btn.button_group = group
 			btn.custom_minimum_size = Vector2(120, 40)
-			_style_toggle(btn, ACCENT)
+			UiStyle.style_toggle(btn, UiStyle.ACCENT)
 			btn.pressed.connect(select_spawn.bind(spawn))
 			spawn_buttons.add_child(btn)
 			_spawn_buttons[spawn] = btn
@@ -226,19 +273,6 @@ func _refresh_spawn_buttons() -> void:
 func _show_pressed(buttons: Array, selected: Variant) -> void:
 	for b: Button in buttons:
 		b.set_pressed_no_signal(b == selected)
-
-
-## Selected toggle buttons get a tinted fill and a bright border, so the choice is obvious.
-func _style_toggle(btn: Button, accent: Color) -> void:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(accent.r, accent.g, accent.b, 0.35)
-	sb.border_color = accent
-	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(4)
-	sb.set_content_margin_all(8)
-	btn.add_theme_stylebox_override("pressed", sb)
-	btn.add_theme_stylebox_override("hover_pressed", sb)
-	btn.add_theme_color_override("font_hover_pressed_color", Color.WHITE)
 
 
 ## Prefer the team's main base (an uncapturable flag), else the first spawn point.
