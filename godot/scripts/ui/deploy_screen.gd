@@ -7,8 +7,8 @@
 ## alive; its button stores the choices for the next deploy, closes the screen and emits
 ## `closed`. Choices are remembered between openings; reopening while open (dying in CHANGE
 ## mode) only switches the mode.
-## Sprint 4.3 foundation: the KitSelectMenu layout with the new API. Workstream B adds the map
-## overview and the redesign.
+## Sprint 4.3 foundation: the old kit menu's layout with the new API. Workstream B adds the
+## map overview and the redesign.
 
 extends Control
 class_name DeployScreen

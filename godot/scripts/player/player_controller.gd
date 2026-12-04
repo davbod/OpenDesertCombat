@@ -227,7 +227,7 @@ func _fire_rifle() -> void:
 		var scene_root: Node = get_tree().current_scene if get_tree().current_scene else get_tree().root
 		scene_root.add_child(spark)
 		spark.global_position = result.position
-		get_tree().create_timer(0.18).timeout.connect(spark.queue_free)
+		get_tree().create_timer(0.18, false).timeout.connect(spark.queue_free)
 
 
 func _fire_rpg() -> void:
@@ -344,7 +344,7 @@ func _on_player_died(_attacker: Node3D) -> void:
 	if _match and participant:
 		return
 	# Fallback without a match: respawn at a spawn our team holds after 5 s
-	await get_tree().create_timer(5.0).timeout
+	await get_tree().create_timer(5.0, false).timeout
 	var spawn := _get_fallback_spawn()
 	var xform := spawn.get_spawn_transform() if spawn else Transform3D(Basis(), Vector3(0.0, 2.0, 14.0))
 	spawn_at(xform, team, active_kit_id)
