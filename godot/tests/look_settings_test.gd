@@ -126,7 +126,7 @@ func _test_fov() -> void:
 
 	player._enter_vehicle(tank)
 	await _ticks(2)
-	_check(player.is_in_vehicle and player.camera_pivot.get_parent() == tank, "in the tank, the camera rides along")
+	_check(player.is_in_vehicle and tank.is_ancestor_of(player.camera_pivot), "in the tank, the camera rides along (on the tank or a mount on it)")
 	_check(is_equal_approx(player.camera.fov, 95.0), "still 95° inside the tank")
 	_check(root.get_camera_3d() == player.camera, "and it is the active camera")
 	user_settings.fov = 70.0
