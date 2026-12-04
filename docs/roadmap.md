@@ -40,7 +40,8 @@ Every milestone should end with something people can watch, play or talk about.
 - [x] Generic or invented in-game names instead of real vehicle and weapon designations — vehicle makers have taken shooters to court over this before. Done in Hardening: "Attack Helicopter", "Multirole Fighter", "Utility Vehicle", "Main Battle Tank", and kit weapons such as "Assault Rifle" and "SMG"; docs and comments use the same generic terms
 - [x] CI: headless import + all test suites on every pull request (`.github/workflows/ci.yml`)
 - [ ] Repo storefront: description, topics, social preview image, README hero GIF, "follow development" links
-- [ ] Contributor-ready: `CONTRIBUTING.md`, issue/PR templates, `good first issue` labels, GitHub Discussions
+- [x] Contributor guide: `CONTRIBUTING.md` (setup, tests, style, PR rules), bug and feature issue forms, PR template
+- [ ] Contributor-ready on GitHub (repo settings): `good first issue` labels, GitHub Discussions
 
 ### C1 — Shareable by default
 - [ ] Visual baseline before the first devlog: CC0 low-poly soldier and vehicle models (e.g. Kenney, Quaternius) with an `ASSETS.md` credits file — grey boxes don't travel
