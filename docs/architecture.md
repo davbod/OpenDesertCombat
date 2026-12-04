@@ -156,7 +156,7 @@ ground and props are generated at load from short, hand-tunable settings in the 
 GrayboxDesertMap (Node3D — graybox_desert.gd)
 ├── WorldEnvironment / Sun
 ├── Terrain                   StaticBody3D — GrayboxTerrain: hills / ridges / wadis + flat pads
-│   ├── TerrainMesh           (generated) ArrayMesh, 513×513 vertices 8 m apart, desert_terrain.gdshader
+│   ├── TerrainMesh           (generated) ArrayMesh, 1025×1025 vertices 4 m apart, desert_terrain.gdshader
 │   ├── TerrainCollision      (generated) HeightMapShape3D, scaled ×8, same heights and triangles
 │   └── OuterGround*          (generated) flat slabs from the grid edge out to 8 km
 ├── HelipadUSMC / HelipadOPFOR / Runway   StaticBody3D slabs on flat pads
