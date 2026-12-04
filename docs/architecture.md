@@ -262,6 +262,13 @@ cyclic is mouse motion, so the test pushes `InputEventMouseMotion` into the root
 local coordinates: the headless root window is 64×64 px, and the `canvas_items` stretch would
 otherwise scale `relative` by 30.
 
+**Visual scripts.** `tests/visual/*.gd` open a window, so `run_all.sh` (which only runs
+`tests/*_test.gd`) and CI skip them. `capture_flyby.gd` is the clip rig: named shots
+(`flyover`, `orbit`, `runway`) are Catmull-Rom camera paths anchored on map nodes (bases,
+`capture_points`, `JetSpawn`, `Runway`), eased in and out, with every `CanvasLayer` hidden;
+recorded with `--write-movie` at `--fixed-fps 60`. Run headless, it plays the shot and checks
+the camera reached its last key, which verifies the logic without a window.
+
 **Shared base.** Every suite starts with `extends "res://tests/test_base.gd"` (a
 `SceneTree` script, deliberately without a `class_name`) and overrides `_run()`, which the
 base calls once the tree is up. The base holds the helpers:
