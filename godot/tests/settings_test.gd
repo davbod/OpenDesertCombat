@@ -155,6 +155,8 @@ func _test_changed_signal() -> void:
 	count[0] = 0
 	s.load_from_disk()
 	_check(count[0] == 1, "load_from_disk() changing two fields emits once (%d)" % count[0])
+	s.load_from_disk()
+	_check(count[0] == 1, "loading the same values again emits nothing (%d)" % count[0])
 	s.free()
 
 

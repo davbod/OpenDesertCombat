@@ -79,7 +79,7 @@ var fullscreen: bool = DEFAULT_FULLSCREEN:
 		_on_field_changed()
 
 var _batch: bool = false
-var _batch_dirty: bool = false
+var _batch_before: Array = []  ## The values when the batch began
 
 
 ## The `Settings` autoload, or null when it isn't loaded. It exists (not yet ready) even in a
@@ -154,21 +154,23 @@ func _set_defaults() -> void:
 
 
 func _on_field_changed() -> void:
-	if _batch:
-		_batch_dirty = true
-	else:
+	if not _batch:
 		changed.emit()
+
+
+func _values() -> Array:
+	return [mouse_sensitivity, invert_y, fov, master_volume, fullscreen]
 
 
 func _begin_batch() -> void:
 	_batch = true
-	_batch_dirty = false
+	_batch_before = _values()
 
 
+## Ends a load or reset: applies and emits `changed` once, only if the values really differ.
 func _end_batch() -> void:
 	_batch = false
-	if _batch_dirty:
-		_batch_dirty = false
+	if _values() != _batch_before:
 		apply()
 		changed.emit()
 
