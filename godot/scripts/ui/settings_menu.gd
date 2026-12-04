@@ -24,6 +24,7 @@ const CONTROL_WIDTH: float = 340.0
 const VALUE_WIDTH: float = 100.0
 const ROW_HEIGHT: float = 42.0
 const VOLUME_STEP: float = 5.0  ## Percent per slider step
+const SWITCH_SIZE := Vector2i(52, 28)  ## The pill drawn for a switch, in canvas units
 
 ## The controls (tests and the screenshot script reach them here)
 var sensitivity_slider: HSlider
@@ -356,6 +357,16 @@ static func menu_theme() -> Theme:
 	t.set_color(&"font_hover_color", &"CheckButton", Color.WHITE)
 	t.set_color(&"font_hover_pressed_color", &"CheckButton", Color.WHITE)
 	t.set_color(&"font_focus_color", &"CheckButton", Color.WHITE)
+	var switch_on := _switch_icon(true)
+	var switch_off := _switch_icon(false)
+	t.set_icon(&"checked", &"CheckButton", switch_on)
+	t.set_icon(&"checked_mirrored", &"CheckButton", switch_on)
+	t.set_icon(&"checked_disabled", &"CheckButton", switch_on)
+	t.set_icon(&"checked_disabled_mirrored", &"CheckButton", switch_on)
+	t.set_icon(&"unchecked", &"CheckButton", switch_off)
+	t.set_icon(&"unchecked_mirrored", &"CheckButton", switch_off)
+	t.set_icon(&"unchecked_disabled", &"CheckButton", switch_off)
+	t.set_icon(&"unchecked_disabled_mirrored", &"CheckButton", switch_off)
 
 	# Sliders: a thin track, the filled part in the accent colour
 	var track := _track(Color(1, 1, 1, 0.16))
@@ -375,6 +386,32 @@ static func menu_theme() -> Theme:
 	t.set_color(&"font_color", &"TooltipLabel", UiStyle.TEXT)
 	t.set_font_size(&"font_size", &"TooltipLabel", UiStyle.FONT_BODY)
 	return t
+
+
+## A pill-shaped switch drawn in code: the accent colour with the knob on the right when on, a
+## grey pill with the knob on the left when off. Edges are anti-aliased from a distance field.
+static func _switch_icon(on: bool) -> ImageTexture:
+	var w := SWITCH_SIZE.x
+	var h := SWITCH_SIZE.y
+	var image := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var radius := h * 0.5
+	var knob_r := radius - 4.0
+	var knob_x := w - radius if on else radius
+	var fill := UiStyle.ACCENT if on else Color(0.42, 0.42, 0.40)
+	for y in h:
+		for x in w:
+			var p := Vector2(x + 0.5, y + 0.5)
+			# Distance to the pill: a segment between its two end centres, thickened by the radius
+			var nearest := Vector2(clampf(p.x, radius, w - radius), radius)
+			var pill := p.distance_to(nearest) - radius
+			var knob := p.distance_to(Vector2(knob_x, radius)) - knob_r
+			var color := fill
+			color.a = clampf(0.5 - pill, 0.0, 1.0)
+			var knob_alpha := clampf(0.5 - knob, 0.0, 1.0)
+			var knob_color := Color(0.1, 0.08, 0.05) if on else Color(0.92, 0.92, 0.9)
+			color = color.lerp(knob_color, knob_alpha)
+			image.set_pixel(x, y, color)
+	return ImageTexture.create_from_image(image)
 
 
 static func _box(fill: Color, border: Color, radius: int = 4) -> StyleBoxFlat:

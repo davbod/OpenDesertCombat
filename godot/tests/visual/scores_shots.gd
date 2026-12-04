@@ -6,13 +6,14 @@
 ##   5. round-end screen, defeat (a fresh round)
 ## Not a headless suite (run_all.sh only runs tests/*_test.gd). Run it in a window from the
 ## repository root, once per size, to check the canvas_items scaling:
-##   <godot> --path godot/ --resolution 1920x1080 --script res://tests/visual/scores_shots.gd
-##   <godot> --path godot/ --resolution 1280x720 --script res://tests/visual/scores_shots.gd
+##   <godot> --path godot/ --script res://tests/visual/scores_shots.gd -- --size 1920x1080
+##   <godot> --path godot/ --script res://tests/visual/scores_shots.gd -- --size 1280x720
 ## PNGs go to user://screenshots/4_3/scores_<shot>_<w>x<h>.png; the absolute paths are printed.
 
 extends "res://tests/test_base.gd"
 
 const SHOT_DIR := "user://screenshots/4_3"
+const ShotWindow := preload("res://tests/visual/shot_window.gd")
 const RESPAWN_TIME: float = 3.0
 
 var ui: GameUI
@@ -29,6 +30,7 @@ var doomed: Participant  ## OPFOR; dies to end the victory round
 
 
 func _run() -> void:
+	await ShotWindow.apply_requested_size(self)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SHOT_DIR))
 	if await _setup_round():
 		await _shoot_scoreboards()

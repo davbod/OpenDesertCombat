@@ -31,6 +31,8 @@ const SPAWN_RING_PX: float = 25.0  ## Ring around a flag you can deploy at
 const FAN_RADIUS_PX: float = 30.0  ## Several spawns on one flag sit on a circle this far out
 const FAN_DOT_PX: float = 9.0
 const LABEL_SIZE: int = 15
+const YOU_RING_PX: float = 17.0  ## Ring around the "you" arrow
+const LABEL_NUDGE_TRIES: int = 6  ## How often a label slides down to clear another
 const LINE_WIDTH: float = 2.0  ## Thinner lines lose their antialiasing in 4.7
 
 const SAND := Color(0.80, 0.71, 0.52)
@@ -300,11 +302,14 @@ func _draw() -> void:
 			draw_colored_polygon(pts, feature["color"] as Color)
 	draw_rect(area_px, BORDER_COLOR, false, LINE_WIDTH)
 
-	for flag in _flags():
+	var flags := _flags()
+	for flag in flags:
 		_draw_flag(flag, _to_px(_xz(flag), r), font)
 	if show_spawns:
 		for s in get_selectable_spawns():
 			_draw_spawn(s, r)
+	if show_labels:
+		_draw_flag_labels(flags, r, font)
 	_draw_you(r)
 	_draw_compass(font)
 	draw_rect(Rect2(Vector2.ZERO, size), BORDER_COLOR, false, LINE_WIDTH)
@@ -350,9 +355,31 @@ func _draw_flag(flag: CapturePoint, p: Vector2, font: Font) -> void:
 		var letter := flag.point_name.left(1).to_upper()
 		var letter_color := Color.WHITE if flag.owning_team != Teams.NONE else OUTLINE_COLOR
 		_draw_text(font, letter, p, 14, letter_color, flag.owning_team != Teams.NONE)
-	if show_labels:
-		# Below the spawn ring, so a flag's label sits in the same place whether you can deploy there or not
-		_draw_text(font, flag.point_name, p + Vector2(0.0, SPAWN_RING_PX + 6.0 + LABEL_SIZE * 0.5), LABEL_SIZE, Color.WHITE)
+
+
+## Flag names, drawn after every marker so none is covered. Each sits below its spawn ring (the
+## same place whether you can deploy there or not) and slides down past any label already placed,
+## so flags that are close together stay readable.
+func _draw_flag_labels(flags: Array[CapturePoint], r: Rect2, font: Font) -> void:
+	var placed: Array[Rect2] = []
+	for flag in flags:
+		var p := _to_px(_xz(flag), r)
+		var text_size := font.get_string_size(flag.point_name, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_SIZE)
+		var centre := p + Vector2(0.0, SPAWN_RING_PX + 6.0 + LABEL_SIZE * 0.5)
+		for _attempt in LABEL_NUDGE_TRIES:
+			var box := Rect2(centre - text_size * 0.5, text_size).grow(2.0)
+			if not _overlaps_any(box, placed):
+				break
+			centre.y += text_size.y
+		placed.append(Rect2(centre - text_size * 0.5, text_size).grow(2.0))
+		_draw_text(font, flag.point_name, centre, LABEL_SIZE, Color.WHITE)
+
+
+static func _overlaps_any(box: Rect2, others: Array[Rect2]) -> bool:
+	for o in others:
+		if box.intersects(o):
+			return true
+	return false
 
 
 func _draw_spawn(s: SpawnPoint, r: Rect2) -> void:
@@ -391,7 +418,10 @@ func _draw_you(r: Rect2) -> void:
 	var right := p + dir.rotated(-2.4) * 9.0
 	var back := p - dir * 4.0
 	var arrow := PackedVector2Array([tip, left, back, right])
-	draw_colored_polygon(arrow, UiStyle.ACCENT)
+	# A ring round a white arrow: not mistaken for the mouse cursor
+	draw_circle(p, YOU_RING_PX, Color(OUTLINE_COLOR, 0.55), true, -1.0, true)
+	draw_arc(p, YOU_RING_PX, 0.0, TAU, 32, UiStyle.ACCENT, LINE_WIDTH + 1.0, true)
+	draw_colored_polygon(arrow, Color.WHITE)
 	arrow.append(tip)
 	draw_polyline(arrow, OUTLINE_COLOR, LINE_WIDTH, true)
 

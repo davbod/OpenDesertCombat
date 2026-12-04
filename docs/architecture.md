@@ -388,8 +388,9 @@ pattern, without `--headless`) can save screenshots with
 `root.get_texture().get_image().save_png()`. Disable the player's input processing in such
 scripts, or keystrokes that reach the window will move the player. The 4.3 screens have
 three: `tests/visual/menus_shots.gd`, `deploy_shots.gd` and `scores_shots.gd`. Each one
-switches the window to the `--resolution` size and saves its shots to
-`user://screenshots/4_3/<script>_<shot>_<w>x<h>.png`, printing the paths. `deploy_shots.gd
--- --dry-run` runs headless and only checks that every shot sets up. Run them at 1920×1080
-and 1280×720:
-`"$GODOT" --path godot/ --resolution 1280x720 --script res://tests/visual/menus_shots.gd`.
+saves its shots to `user://screenshots/4_3/<script>_<shot>_<w>x<h>.png` and prints the paths.
+Godot swallows its own `--resolution` before a script can read it, so the size is a user
+argument after `--`, which `tests/visual/shot_window.gd` turns into a plain window of that
+size. Run them at 1920×1080 and 1280×720:
+`"$GODOT" --path godot/ --script res://tests/visual/menus_shots.gd -- --size 1280x720`.
+`deploy_shots.gd -- --dry-run` runs headless and only checks that every shot sets up.

@@ -176,6 +176,11 @@ func _build() -> void:
 	_status_label.visible = false
 	box.add_child(_status_label)
 
+	var buttons_gap := Control.new()  # air between the table and the buttons
+	buttons_gap.custom_minimum_size = Vector2(0, 20)
+	buttons_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(buttons_gap)
+
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	buttons.add_theme_constant_override("separation", 24)

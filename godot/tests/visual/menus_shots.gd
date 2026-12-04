@@ -4,14 +4,15 @@
 ##
 ## It opens a window, so run_all.sh (tests/*_test.gd only) skips it. Run it by hand from the
 ## repository root, once per size, to check canvas_items scaling:
-##   <godot> --path godot/ --resolution 1920x1080 --script res://tests/visual/menus_shots.gd
-##   <godot> --path godot/ --resolution 1280x720 --script res://tests/visual/menus_shots.gd
+##   <godot> --path godot/ --script res://tests/visual/menus_shots.gd -- --size 1920x1080
+##   <godot> --path godot/ --script res://tests/visual/menus_shots.gd -- --size 1280x720
 ## Saves user://screenshots/4_3/menus_<shot>_<width>x<height>.png and prints each absolute path.
 ## Settings are the defaults (test_base redirects them), so the real preferences don't show.
 
 extends "res://tests/test_base.gd"
 
 const OUT_DIR := "user://screenshots/4_3"
+const ShotWindow := preload("res://tests/visual/shot_window.gd")
 
 
 func _run() -> void:
@@ -19,7 +20,7 @@ func _run() -> void:
 		_fail("menus_shots.gd needs a window: run it without --headless")
 		_finish()
 		return
-	await _use_requested_resolution()
+	await ShotWindow.apply_requested_size(self)
 	DirAccess.make_dir_recursive_absolute(OUT_DIR)
 
 	var menu := _load_map(GameFlow.MAIN_MENU) as MainMenu
@@ -57,21 +58,6 @@ func _run() -> void:
 	await _shot("pause_settings")
 	ui.close_pause_menu()
 	_finish()
-
-
-## `--resolution WxH` asks for a window size, but the project starts maximized: switch to a
-## plain window of that size so both runs give comparable shots.
-func _use_requested_resolution() -> void:
-	var args := OS.get_cmdline_args()
-	var i := args.find("--resolution")
-	if i < 0 or i + 1 >= args.size():
-		return
-	var parts := args[i + 1].split("x")
-	if parts.size() != 2:
-		return
-	root.mode = Window.MODE_WINDOWED
-	root.size = Vector2i(parts[0].to_int(), parts[1].to_int())
-	await _frames(5)
 
 
 ## Waits for the layout and a finished frame, then saves the window's image.

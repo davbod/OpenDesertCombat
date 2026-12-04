@@ -1,8 +1,8 @@
 ## Windowed screenshots of the deploy screen and the map overview (Sprint 4.3, workstream B).
 ## Opens a window, so run_all.sh skips it (it only runs tests/*_test.gd). Run it from the
 ## repository root once per size, to check the canvas_items scaling:
-##   <godot> --path godot/ --resolution 1920x1080 --script res://tests/visual/deploy_shots.gd
-##   <godot> --path godot/ --resolution 1280x720 --script res://tests/visual/deploy_shots.gd
+##   <godot> --path godot/ --script res://tests/visual/deploy_shots.gd -- --size 1920x1080
+##   <godot> --path godot/ --script res://tests/visual/deploy_shots.gd -- --size 1280x720
 ## It saves PNGs to user://screenshots/4_3/ (deploy_<shot>_<width>x<height>.png) and prints
 ## their absolute paths. `--headless ... -- --dry-run` walks through the same steps without a
 ## window and saves nothing (a quick check that the script still works).
@@ -12,6 +12,7 @@
 
 extends "res://tests/test_base.gd"
 
+const ShotWindow := preload("res://tests/visual/shot_window.gd")
 const OUT_DIR := "user://screenshots/4_3"
 const MINIMAP_SIZE := Vector2(256, 256)
 
@@ -31,7 +32,7 @@ func _run() -> void:
 		_fail("deploy_shots.gd needs a window: run it without --headless (or add -- --dry-run)")
 		_finish()
 		return
-	await _fit_window()
+	await ShotWindow.apply_requested_size(self)
 	DirAccess.make_dir_recursive_absolute(OUT_DIR)
 	var s := MatchSettings.new()
 	s.deploy_on_join = true
@@ -117,19 +118,6 @@ func _run() -> void:
 	await _frames(10)
 	await _shot("minimap_follow", mini.is_following() and not deploy.is_open())
 	_finish()
-
-
-## With --resolution WxH on the command line, a plain window of that size (the project starts
-## maximised).
-func _fit_window() -> void:
-	var args := OS.get_cmdline_args()
-	var i := args.find("--resolution")
-	if i >= 0 and i + 1 < args.size():
-		var parts := args[i + 1].split("x")
-		if parts.size() == 2:
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-			DisplayServer.window_set_size(Vector2i(parts[0].to_int(), parts[1].to_int()))
-	await _frames(10)
 
 
 ## Checks the scene shows what the shot is for (`staged`), then saves the window as
