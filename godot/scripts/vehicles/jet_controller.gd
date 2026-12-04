@@ -60,8 +60,12 @@ class_name JetController
 @export var bomb_interval: float = 0.6
 
 @export_group("Damage")
-@export var crash_speed_loss: float = 22.0  ## m/s lost in one tick that counts as a crash
-@export var crash_damage_per_ms: float = 12.0  ## Damage per m/s beyond the threshold
+## A crash is a velocity change (vector, m/s) above crash_delta_v within crash_window while the
+## airframe touches something. Jolt spreads an impact over several ticks, so one tick isn't enough;
+## requiring contact keeps hard manoeuvres, stalls and explosion pushes from counting.
+@export var crash_delta_v: float = 15.0  ## m/s of velocity change that counts as a crash
+@export var crash_window: float = 0.15  ## s over which an impact's velocity change is measured
+@export var crash_damage_per_ms: float = 12.0  ## Damage per m/s beyond the threshold (plus 40 per impact)
 
 @export_group("Vehicle")
 @export var vehicle_name: String = "Multirole Fighter"
@@ -88,7 +92,9 @@ var _gun_cooldown: float = 0.0
 var _bomb_cooldown: float = 0.0
 var _rearm_timer: float = 0.0
 var _next_gun_side: float = 1.0
-var _prev_speed: float = 0.0
+var _velocity_history: Array[Vector3] = []  ## Velocities over the last crash_window, oldest first
+var _ticks_since_contact: int = 1 << 20
+var _impact_charged: float = 0.0  ## Velocity change already charged as damage for the current impact
 var occupant: Node3D = null  ## Driver/pilot while occupied
 
 var _bomb_scene: PackedScene = preload("res://scenes/weapons/rocket_projectile.tscn")
@@ -108,6 +114,9 @@ func _ready() -> void:
 	linear_damp = 0.0
 	angular_damp = 0.0
 	inertia = airframe_inertia
+	# The crash check needs to know when the airframe touches something
+	contact_monitor = true
+	max_contacts_reported = 4
 	bombs_loaded = bomb_capacity
 	if health_component:
 		health_component.died.connect(_on_destroyed)
@@ -299,12 +308,30 @@ func _update_ground_state() -> void:
 	on_ground = altitude_agl < ground_check_distance
 
 
+## Charges one impact once: 40 + crash_damage_per_ms × (peak velocity change − crash_delta_v),
+## in steps as the change within the window grows over the ticks of the impact.
 func _check_crash() -> void:
-	var speed: float = linear_velocity.length()
-	var speed_loss: float = _prev_speed - speed
-	_prev_speed = speed
-	if speed_loss > crash_speed_loss and health_component:
-		health_component.take_damage((speed_loss - crash_speed_loss) * crash_damage_per_ms + 40.0, null)
+	var window_ticks: int = maxi(1, roundi(crash_window * Engine.physics_ticks_per_second))
+	var velocity: Vector3 = linear_velocity
+	_ticks_since_contact = 0 if get_contact_count() > 0 else _ticks_since_contact + 1
+	var impact: float = 0.0
+	if _ticks_since_contact <= window_ticks:
+		for past: Vector3 in _velocity_history:
+			impact = maxf(impact, (velocity - past).length())
+	_velocity_history.append(velocity)
+	while _velocity_history.size() > window_ticks:
+		_velocity_history.pop_front()
+
+	if impact <= crash_delta_v:
+		_impact_charged = 0.0
+		return
+	if impact <= _impact_charged or not health_component:
+		return
+	var damage: float = (impact - maxf(_impact_charged, crash_delta_v)) * crash_damage_per_ms
+	if _impact_charged == 0.0:
+		damage += 40.0
+	_impact_charged = impact
+	health_component.take_damage(damage, null)
 
 
 ## ---- Weapons --------------------------------------------------------------

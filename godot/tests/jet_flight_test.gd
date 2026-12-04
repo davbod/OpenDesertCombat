@@ -1,8 +1,8 @@
 ## Headless flight-model smoke test for JetController.
 ## Run with godot/tests/run_all.sh, or alone from the repository root (after an --import pass):
 ##   <godot> --headless --path godot/ --script res://tests/jet_flight_test.gd
-## Flies the jet through takeoff, climb, cruise, a hard turn and a stall attempt,
-## prints telemetry, and exits non-zero if any phase misses its envelope.
+## Flies the jet through takeoff, climb, cruise, a hard turn, a stall attempt, a gentle landing
+## and a crash, prints telemetry, and exits non-zero if any phase misses its envelope.
 ## Helpers live in test_base.gd.
 
 extends "res://tests/test_base.gd"
@@ -96,6 +96,22 @@ func _run() -> void:
 			break
 	_log("stall attempt")
 	_check(saw_stall, "pulling at idle with the limiter off should eventually stall")
+	_check(jet.health_component.current_health >= jet.health_component.max_health,
+			"the hard turn and the stall should cause no crash damage")
+
+	# --- Landing: over the runway threshold at 75 m/s, sinking 3 m/s, idle ---
+	jet.aoa_limiter = true
+	jet.global_transform = Transform3D(Basis(Vector3.RIGHT, deg_to_rad(5.0)), Vector3(300.0, 3.2, 200.0))
+	jet.linear_velocity = Vector3(0.0, -3.0, -75.0)
+	jet.angular_velocity = Vector3.ZERO
+	jet.throttle = 0.0
+	jet.stick_pitch = 0.0
+	jet.stick_roll = 0.0
+	await _ticks(180)
+	_log("landing")
+	_check(jet.on_ground, "the jet should be on the runway after a gentle landing")
+	_check(jet.health_component.current_health >= jet.health_component.max_health,
+			"a gentle landing (3 m/s sink) should cause no damage")
 
 	# --- Crash: put the real Player in the seat and fly into the ground ---
 	var player := _find("Player") as PlayerController
