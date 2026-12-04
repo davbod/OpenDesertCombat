@@ -8,19 +8,44 @@
 ## Run every suite with godot/tests/run_all.sh, or one directly from the repository root
 ## (after an --import pass):
 ##   <godot> --headless --path godot/ --script res://tests/<suite>.gd
+##
+## Settings isolation: before anything runs, the `Settings` autoload is pointed at a
+## per-process file (user://settings_test_<pid>.cfg) and reset to the defaults, so a
+## developer's real preferences never reach a suite and a suite never writes the real file.
+## _finish() deletes that file.
+##
+## Autoloads: reach them through `user_settings` and `game_flow` (or UserSettings.get_instance() /
+## GameFlow.get_instance()), never the bare `Settings` / `Game` names: a --script run compiles
+## the suite before autoload names exist.
 
 extends SceneTree
 
 const TEST_DESERT := "res://scenes/maps/test_desert.tscn"
 
 var failures: PackedStringArray = []
-## The map loaded by _load_map(); _find() searches it and test actors are added to it.
+## The current scene: the map loaded by _load_map(), or the scene _await_scene_change() saw
+## arrive. _find() searches it and test actors are added to it.
 var map: Node
 ## Physics ticks waited through _ticks() / _seconds() since the suite started.
 var ticks_waited: int = 0
+## The `Settings` autoload, redirected to `settings_path`.
+var user_settings: UserSettings
+## The per-process settings file this suite uses instead of user://settings.cfg.
+var settings_path: String = ""
+## The `Game` autoload.
+var game_flow: GameFlow
 
 
 func _initialize() -> void:
+	# Autoload nodes already exist here (their _ready runs later, and then loads from the
+	# redirected path, which is missing, so the defaults stay).
+	game_flow = GameFlow.get_instance()
+	user_settings = UserSettings.get_instance()
+	settings_path = "user://settings_test_%d.cfg" % OS.get_process_id()
+	if user_settings:
+		_delete_settings_file()
+		user_settings.path = settings_path
+		user_settings.reset_to_defaults()
 	_run.call_deferred()
 
 
@@ -49,11 +74,18 @@ func _fail(msg: String) -> void:
 ## then return from _run().
 func _finish() -> void:
 	print("\n%d failure(s)" % failures.size())
-	# Don't leave simulated key presses behind (e.g. a held throttle)
+	# Don't leave simulated key presses behind (e.g. a held throttle), or a paused tree
 	for action: StringName in InputMap.get_actions():
 		if Input.is_action_pressed(action):
 			Input.action_release(action)
+	paused = false
+	_delete_settings_file()
 	quit(1 if failures.size() > 0 else 0)
+
+
+func _delete_settings_file() -> void:
+	if not settings_path.is_empty() and FileAccess.file_exists(settings_path):
+		DirAccess.remove_absolute(settings_path)
 
 
 # --- Waiting (suites run in real time, physics at 60 Hz) ---
@@ -80,16 +112,68 @@ func _elapsed() -> float:
 
 # --- Scene setup ---
 
-## Instances a map scene as the current scene and remembers it in `map`.
-func _load_map(path: String) -> Node:
+## Instances a map scene as the current scene and remembers it in `map`. With `settings` the
+## map gets a copy of them, as GameFlow.start_match() would; without, the defaults.
+## A scene loaded before is removed first, so two maps never share the tree.
+func _load_map(path: String, settings: MatchSettings = null) -> Node:
 	var scene := load(path) as PackedScene
 	if not scene:
 		_fail("could not load %s" % path)
 		return null
-	map = scene.instantiate()
+	var new_map := scene.instantiate()
+	if settings and not GameFlow.inject_settings(new_map, settings):
+		_fail("%s has no MatchManager to take the settings" % path)
+	_unload_current_scene()
+	map = new_map
 	root.add_child(map)
 	current_scene = map
 	return map
+
+
+func _unload_current_scene() -> void:
+	var old := current_scene
+	if old and is_instance_valid(old):
+		current_scene = null
+		if old.get_parent():
+			old.get_parent().remove_child(old)
+		old.queue_free()
+	paused = false
+
+
+## Waits for a scene change started by GameFlow (start_match, restart, quit_to_menu), then
+## points `map` at the new scene and returns it; null (and a FAIL) after `timeout` seconds.
+func _await_scene_change(timeout: float = 5.0) -> Node:
+	var old_id := current_scene.get_instance_id() if current_scene else 0
+	var deadline := Time.get_ticks_msec() + int(timeout * 1000.0)
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		var scene := current_scene
+		if scene and scene.get_instance_id() != old_id and scene.is_inside_tree():
+			map = scene
+			return scene
+	_fail("no scene change within %.1f s" % timeout)
+	return null
+
+
+## Presses a button the way a click does (toggles a toggle button, then emits `pressed`).
+## Returns false, and presses nothing, if the button is missing, disabled or hidden.
+func _press(button: BaseButton) -> bool:
+	if button == null or button.disabled or not button.is_visible_in_tree():
+		return false
+	if button.toggle_mode:
+		button.button_pressed = true if button.button_group else not button.button_pressed
+	button.pressed.emit()
+	return true
+
+
+## Sends an input action (e.g. "menu" = Esc, "scoreboard" = Tab) through the root viewport,
+## so it reaches _input / _unhandled_input like a real key press.
+func _send_action(action: StringName, pressed: bool) -> void:
+	var ev := InputEventAction.new()
+	ev.action = action
+	ev.pressed = pressed
+	ev.strength = 1.0 if pressed else 0.0
+	root.push_input(ev)
 
 
 ## Finds a node by name anywhere in the loaded map (or the whole tree before one is loaded).
