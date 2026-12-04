@@ -219,7 +219,7 @@ OpenDesertCombat/
 │       ├── look_settings_test.gd           # Sensitivity, invert Y and FOV in the soldier and every vehicle
 │       ├── deploy_screen_test.gd           # Deploy screen and map overview: picking, flags, fallbacks, minimap mode
 │       ├── scoreboard_test.gd              # Scoreboard and round-end screen
-│       └── visual/                         # Window-only scripts: menu screenshots (*_shots.gd)
+│       └── visual/                         # Window-only: menus_shots, deploy_shots, scores_shots
 └── docs/
     ├── design_goals.md                     # Pillars, reference match, gap analysis, asset policy
     ├── architecture.md                     # Engine, physics layers, scene tree, game-state layer, testing

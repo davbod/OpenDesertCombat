@@ -251,7 +251,7 @@ signals and damage sources.
 
 | Actor | `max_health` | On death |
 |---|---|---|
-| Player | 100 (kit 75–110) | Deploy menu; respawn after the 10 s timer |
+| Player | 100 (kit 75–110) | Deploy screen; deploy again after the respawn timer (10 s by default) |
 | Utility vehicle | 200 | Occupant killed and ejected; wreck stays 4 s; its `VehicleSpawn` respawns it after `respawn_delay` |
 | Jet | 250 | As above; also loses thrust and controls, and takes crash damage from impact speed |
 | Helicopter | 300 | As above |
@@ -316,9 +316,10 @@ code alone.
 | `settings_test.gd` | User settings: defaults, missing/corrupt file, save/load round trip, clamping, change signals, look delta, isolation from the real file | 42 | < 1 s |
 | `session_test.gd` | Direct vs injected match settings, no leaks between matches, deploy on join, pause, suicide, round end, restart, quit to menu, bad map path, `to_dict`/`from_dict` | 69 | ≈ 4 s |
 | `game_ui_test.gd` | `Esc`/`Tab` via real input events, controller bindings, screen stacking, pause rules, mouse capture and input gating, a refused restart, the whole menu loop, the unpaused overlay when pausing is off | 74 | ≈ 2 s |
-| `menus_test.gd` | Main menu pages and keyboard focus, map list and match options into a real match, ticket steps, community links (unknown URLs refused), settings panel live apply / save / reset, pause menu buttons, Back and status, no-pause mode | 96 | ≈ 6 s |
-| `look_settings_test.gd` | Sensitivity multiplier and invert Y in the soldier, helicopter, tank turret and jet stick; FOV on the camera, clamped, carried into vehicles and following live changes; no look while input is off | 25 | ≈ 3 s |
-| `scoreboard_test.gd` | Score table sorting, local highlight, dead marker, row limit, no mouse or focus; live refresh (also over the deploy screen); round-end victory/defeat, final table, status line, restart with the same options, back to menu | 59 | ≈ 2 s |
+| `menus_test.gd` | Main menu pages and keyboard focus, map list and match options into a real match, ticket steps, community links (unknown URLs refused), settings panel live apply / save / reset, pause menu buttons, Back and status, no-pause mode | 96 | ≈ 1 s |
+| `look_settings_test.gd` | Sensitivity multiplier and invert Y in the soldier, helicopter, tank turret and jet stick; FOV on the camera, clamped, carried into vehicles and following live changes; no look while input is off | 25 | < 1 s |
+| `scoreboard_test.gd` | Score table sorting, local highlight, dead marker, row limit, no mouse or focus; live refresh (also over the deploy screen); round-end victory/defeat, final table, status line, restart with the same options, back to menu | 59 | ≈ 1 s |
+| `deploy_screen_test.gd` | `MapArea` bounds and the fallback box, overview geometry (view rect, markers, fanned spawns, picking, follow mode), team at join, kit/spawn selection (only the chosen button selected), map clicks and list in sync, captured and lost flags, queued deploy, CHANGE mode, minimap follow mode, drawing runs headless | 97 | ≈ 8 s |
 
 Tests run in real time (physics at 60 Hz).
 
@@ -385,4 +386,10 @@ per suite), as annotations for failing checks, and on the run's summary page.
 **Visual checks:** for UI and look-and-feel, a scripted *windowed* run (same `SceneTree`
 pattern, without `--headless`) can save screenshots with
 `root.get_texture().get_image().save_png()`. Disable the player's input processing in such
-scripts, or keystrokes that reach the window will move the player.
+scripts, or keystrokes that reach the window will move the player. The 4.3 screens have
+three: `tests/visual/menus_shots.gd`, `deploy_shots.gd` and `scores_shots.gd`. Each one
+switches the window to the `--resolution` size and saves its shots to
+`user://screenshots/4_3/<script>_<shot>_<w>x<h>.png`, printing the paths. `deploy_shots.gd
+-- --dry-run` runs headless and only checks that every shot sets up. Run them at 1920×1080
+and 1280×720:
+`"$GODOT" --path godot/ --resolution 1280x720 --script res://tests/visual/menus_shots.gd`.

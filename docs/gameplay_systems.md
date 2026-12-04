@@ -11,7 +11,7 @@ defaults unless noted; the test map can override them per node.
 1. [Teams](#1-teams)
 2. [Match, participants & spawning](#2-match-participants--spawning)
 3. [Conquest: flags & tickets](#3-conquest-flags--tickets)
-4. [Deploy menu & kits](#4-deploy-menu--kits)
+4. [Deploy screen & kits](#4-deploy-screen--kits)
 5. [HUD](#5-hud)
 6. [Menus & settings](#6-menus--settings)
 7. [Health & damage](#7-health--damage)
@@ -178,14 +178,16 @@ players and empty vehicles don't count.
 
 ---
 
-## 4. Deploy menu & kits
+## 4. Deploy screen & kits
 
-Scripts: [`kit_select_menu.gd`](../godot/scripts/ui/kit_select_menu.gd),
+Scripts: [`deploy_screen.gd`](../godot/scripts/ui/deploy_screen.gd),
+[`map_overview.gd`](../godot/scripts/ui/map_overview.gd),
+[`map_area.gd`](../godot/scripts/game/map_area.gd),
 [`kits.gd`](../godot/scripts/game/kits.gd) ·
-Scene: [`kit_select.tscn`](../godot/scenes/ui/kit_select.tscn), instanced under `GameHUD`
-so it draws above the HUD.
+Scene: [`deploy_screen.tscn`](../godot/scenes/ui/deploy_screen.tscn), under `GameUI` (layer 10) ·
+Test: [`deploy_screen_test.gd`](../godot/tests/deploy_screen_test.gd)
 
-**Kits** (`Kits.ALL`, shared by the menu, `MatchManager` and `PlayerController`):
+**Kits** (`Kits.ALL`, shared by the screen, `MatchManager` and `PlayerController`):
 
 | ID | Name | Listed weapon | Health | Speed |
 |---|---|---|---|---|
@@ -197,23 +199,38 @@ so it draws above the HUD.
 ⚠ Kits only change health and movement speed so far. Every kit carries the same rifle and
 RPG; the listed weapons and gadgets are placeholders.
 
+**Screen:** full screen over the dimmed game. On top, the title in your team's colour
+("DEPLOY — USMC", or "CHANGE TEAM / KIT — USMC") and the two team buttons with their player
+counts. Kit cards on the left (name, weapon, health, speed), the map overview in the middle,
+the spawn list on the right, then the status line and the *DEPLOY* button. *DEPLOY* has focus
+when the screen opens, so `Enter` deploys; the arrow keys move between every button.
+
+**Map overview:** top-down, north (−Z) up, framed by the map's `MapArea` node (one per map,
+group `map_area`; the test desert's is 1000 × 1000 m centred on x = 130), with a 100 m grid
+and the runway, helipad and bunkers as footprints. Flags show in the owner's colour with a
+capture-progress ring, and main bases as *HQ* squares. Each flag you can deploy at has a white
+ring, and the chosen one a double amber ring. Click a flag (or pick it from the list; the two
+stay in sync) and hover for its name. In *CHANGE* mode an arrow shows where you are. A map
+without a `MapArea` falls back to a box around its flags and spawns, padded 20 % and at least
+200 m across. The 4.4 minimap reuses the overview in follow mode.
+
 **Flow:**
 
-1. On death, `MatchManager` records it (ticket, kill credit, respawn timer) and
-   `PlayerController` opens `show_menu(match, participant)` with the current team, last kit
-   and last spawn point preselected.
+1. Joining a match (`deploy_on_join`) or dying opens the screen in *DEPLOY* mode. A soldier who
+   has never deployed starts on the team with fewer other players (a tie keeps their team);
+   after that, the team, kit and spawn point are remembered between openings.
 2. Pick a **team**, a **kit** and a **spawn point**. Only spawn points the chosen team holds
-   are listed (main base + captured flags). The list refreshes every 0.5 s; if the chosen
-   flag is lost, the menu says so and falls back to the main base. Selected buttons get a
-   tinted fill and bright border.
-3. **DEPLOY** during the 10 s respawn timer queues the deploy ("Deploying at Alpha in 3…");
+   are offered (main base + captured flags). The screen refreshes every 0.5 s; if your flag
+   is lost it says so ("Alpha was lost. USMC Base selected.") and falls back to the main base.
+3. **DEPLOY** during the respawn timer queues the deploy ("Deploying at Alpha in 3…");
    after the timer it deploys at once.
-4. `deploy_requested(team, kit_id, spawn_point)` → `PlayerController` →
-   `MatchManager.request_spawn()`, which re-validates everything. Rejected: the menu shows
-   the reason. Approved: `PlayerController.spawn_at()` applies team tint, kit health and
-   kit speed, and places the player at `SpawnPoint.get_spawn_transform()`.
-
-> [!NOTE] Interim screen. Sprint 4.3 replaces it with a deploy screen on a map overview.
+4. `deploy_requested(team, kit_id, spawn_point)` → `GameUI` →
+   `MatchManager.request_spawn()`, which re-validates everything. Refused: the screen shows
+   the reason. Approved: `PlayerController.spawn_at()` applies team tint, kit health and kit
+   speed, and places the soldier at `SpawnPoint.get_spawn_transform()`.
+5. *Change team / kit* in the pause menu opens the screen in *CHANGE* mode while you're
+   alive. Its button reads *APPLY AT NEXT DEPLOY*: it stores the choices and closes. *Suicide*
+   in the pause menu applies them now.
 
 ---
 
