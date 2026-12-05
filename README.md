@@ -36,7 +36,7 @@ export GODOT=/Applications/Godot.app/Contents/MacOS/Godot   # macOS
 
 ### Tests
 
-Headless test suites, run in real time (about 185 s in total). The runner does the import,
+Headless test suites, run in real time (about 3.5 min in total). The runner does the import,
 runs every suite, prints a pass/fail table and exits non-zero if anything failed. It works
 from any directory; [CI](.github/workflows/ci.yml) runs the same script on every pull
 request and push to `master`.
@@ -55,9 +55,10 @@ up automatically: name them `*_test.gd` and extend `res://tests/test_base.gd` (s
 |---|---|
 | `teams_test.gd` | Friendly fire, vehicle teams, tickets, team respawn, flag capture / hold / contest, game over |
 | `match_test.gd` | Participants, kill credit, spawn rules, flag spawns, deploy screen API, main bases, vehicle wreck / abandon / respawn |
-| `jet_flight_test.gd` | Jet takeoff, climb, cruise, hard turn, stall, crash |
+| `jet_flight_test.gd` | Jet takeoff, climb, cruise, hard turn, stall, gentle landing, crash |
 | `combat_test.gd` | Rifle and RPG against soldiers, friendly fire, tank HE direct hit and splash, helicopter rocket and bomb credit after the pilot bails out, splash on a multi-shape vehicle, bomb direct hit, ticket bleed rate |
-| `handling_test.gd` | Handling baseline: soldier walk, sprint and jump; utility vehicle, tank and helicopter speeds, braking, turn rates, climb and tilt, each checked against a pass band measured on Godot 4.4.1 (unchanged on 4.7.2) |
+| `handling_test.gd` | Handling baseline: soldier walk, sprint and jump; utility vehicle, tank and helicopter speeds, braking, turn rates, climb and tilt, each checked against a pass band measured on Jolt; driving direction of the utility vehicle and tank; the tank holding on a slope; the utility vehicle crossing a ground crease without a hard roll jolt |
+| `vehicle_camera_test.gd` | Tank chase camera following the turret, the stabilised turret while the hull pivots, the gun sight (`V`), and the camera handed back on exit |
 | `settings_test.gd` | User settings: defaults, missing or corrupt file, save/load round trip, clamping, change signals, look delta, test isolation from your real settings |
 | `session_test.gd` | Match settings injection and isolation between matches, deploy on join, pause, suicide, round end, restart, quit to menu, bad map path |
 | `game_ui_test.gd` | `Esc` and `Tab` handling, screen stacking, pause rules, mouse capture and input gating, the whole menu loop |
@@ -88,7 +89,7 @@ Every suite gets its own throw-away settings file, so tests never read or change
 | | Steer left / right | `A` / `D` |
 | | Handbrake | `Space` |
 | | Toggle chase / cockpit camera | `V` |
-| **Tank** | Throttle / reverse | `W` / `S` |
+| **Tank** | Throttle / brake, then reverse | `W` / `S` |
 | | Turn left / right | `A` / `D` |
 | | Rotate turret / elevate barrel | `Mouse X` / `Mouse Y` |
 | | Fire main cannon | `Left Mouse` |
@@ -256,7 +257,7 @@ OpenDesertCombat/
 | Component | Choice | Notes |
 |---|---|---|
 | Engine | Godot 4.7.2 (MIT) | |
-| Physics | Godot Physics (`GodotPhysics3D`) | 60 ticks/s; switching to the built-in Jolt is planned ([roadmap](docs/roadmap.md)) |
+| Physics | Jolt (Godot's built-in `"Jolt Physics"`) | 60 ticks/s |
 | Renderer | Forward+ | Vulkan on Linux/Windows, Metal on macOS; MSAA 2× |
 | Language | GDScript | Typed; untyped declarations are errors |
 | Platforms | Linux `x86_64` first | Developed on macOS and Linux; macOS/Windows builds planned |

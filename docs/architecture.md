@@ -1,6 +1,6 @@
 # OpenDesertCombat — Architecture Overview
 
-> Last reviewed 2026-12-04 (Godot 4.7.2 upgrade). Gameplay numbers
+> Last reviewed 2026-12-04 (Godot 4.7.2 upgrade, then the switch to Jolt). Gameplay numbers
 > live in [Gameplay Systems](gameplay_systems.md); open problems in the
 > [roadmap](roadmap.md#known-issues).
 
@@ -9,26 +9,30 @@
 | | Today | Planned |
 |---|---|---|
 | Engine | Godot **4.7.2** | — |
-| Physics | Godot Physics (`GodotPhysics3D`), 60 ticks/s | Built-in Jolt (`"Jolt Physics"`) in its own PR, with retuning |
+| Physics | Built-in Jolt (`"Jolt Physics"`), 60 ticks/s | — |
 | Renderer | Forward+ — Vulkan on Linux/Windows, Metal on macOS | — |
 | Language | Typed GDScript (untyped declarations are errors) | — |
 | Development | macOS and Linux | — |
 | CI | GitHub Actions on Linux: headless import + all test suites ([§8](#8-testing)) | Release builds on version tags (Community track) |
 | Release target | Linux `x86_64` first | macOS and Windows builds from CI (Community track) |
 
-### Why Godot (and Jolt next)
+### Why Godot and Jolt
 
-- **Physics today is Godot Physics.** Until the 4.7.2 upgrade `project.godot` said
+- **Physics is Godot's built-in Jolt** (`3d/physics_engine="Jolt Physics"`): stable
+  rigid-body simulation for helicopters, jets and tanks (`RigidBody3D`), wheeled vehicles
+  (`VehicleBody3D`) and fast projectiles, better suited to large maps with many bodies, with
+  no third-party GDExtension. Jolt caps bodies at 500 m/s (`max_linear_velocity`), far above
+  the jet's ≈ 240 m/s.
+- **Jolt only since the "Physics: Jolt + vehicle fixes" PR.** Before, `project.godot` said
   `"JoltPhysics3D"`, which isn't a registered engine name (the options are `DEFAULT`,
-  `"Jolt Physics"`, `GodotPhysics3D`, `Dummy`). Godot silently fell back to the default,
-  Godot Physics, so every vehicle was tuned on Godot Physics. The setting now names it
-  explicitly.
-- **Built-in Jolt is the target:** stable rigid-body simulation for helicopters, jets and
-  tanks (`RigidBody3D`), wheeled vehicles (`VehicleBody3D`) and fast projectiles, better
-  suited to large maps with many bodies, with no third-party GDExtension. Switching
-  changes handling (for example the jet's one-tick crash check never fires, because Jolt
-  spreads an impact's speed loss over several ticks), so it is its own PR, measured with
-  `handling_test.gd` and play-tested.
+  `"Jolt Physics"`, `GodotPhysics3D`, `Dummy`), so Godot silently used Godot Physics and every
+  vehicle was tuned there. The switch was measured with `handling_test.gd` and
+  `jet_flight_test.gd`: the soldier, the helicopter, the utility vehicle (within about 2 %)
+  and the jet's flight envelope stayed within their bands. Two things changed on purpose: the jet's
+  crash check (Jolt spreads an impact over several ticks, so it now measures the velocity
+  change over 0.15 s while the airframe touches something), and the tank, which never moved on
+  either engine because ground friction held it: it now has a frictionless hull and applies
+  its own track forces ([Gameplay Systems § Tank](gameplay_systems.md#11-tank)).
 - **Rapid iteration:** modular `.tscn` prefabs, typed GDScript, the scene editor, and
   headless runs (`--headless`) for imports and automated tests keep the focus on vehicle
   feel, combat and multiplayer rather than engine plumbing.
@@ -268,6 +272,7 @@ they extend different body types):
 | `chase_camera_offset` | `Vector3` | optional | Third-person camera offset |
 | `altitude_agl` | `float` | optional | Shown as `ALT` on the vehicle panel |
 | `get_hud_status()` | `func → String` | optional | Extra status line on the vehicle panel (jet) |
+| `get_camera_mount(chase)` | `func(bool) → Node3D` | optional | Where the player's camera rides for the chase (`true`) or seat (`false`) view; the tank mounts both on its turret. Without it the camera rides on the body |
 
 Every vehicle has a `HealthComponent` as a direct child. Vehicles currently seat one
 person (the driver/pilot).
@@ -348,9 +353,10 @@ code alone.
 |---|---|---|---|
 | `teams_test.gd` | Friendly fire, vehicle teams, death → ticket, team respawn, capture, hold, bleed, contest, game over | 44 | ≈ 17 s |
 | `match_test.gd` | Participants, kill credit, spawn rules, flag spawns, deploy screen API, lost flags, main bases, vehicle wreck/abandon/respawn | 59 | ≈ 17 s |
-| `jet_flight_test.gd` | Takeoff, climb, cruise, hard turn, stall, crash | 15 | ≈ 45 s |
+| `jet_flight_test.gd` | Takeoff, climb, cruise, hard turn, stall (neither may cause crash damage), gentle landing, crash | 18 | ≈ 48 s |
 | `combat_test.gd` | Rifle and RPG against soldiers, friendly fire, tank HE direct hit and splash with kill credit, helicopter rocket and bomb credit after the pilot bails out, splash on a multi-shape vehicle, bomb direct hit, ticket bleed rate | 33 | ≈ 25 s |
-| `handling_test.gd` | Handling baseline with pass bands: soldier walk, sprint and jump; utility vehicle acceleration, speed, handbrake distance, turn rate and tilt; tank speed, pivot turn and tilt; helicopter climb, hands-off drift, yaw and forward flight | 29 | ≈ 56 s |
+| `handling_test.gd` | Handling baseline with pass bands: soldier walk, sprint and jump; utility vehicle acceleration, speed, handbrake distance, turn rate, tilt, roll in the full-lock turn (leans out, at most 5°, all four wheels down) and how the roll settles after it (at most one overshoot); tank speed, turn at speed, braking distance, pivot turn and tilt; helicopter climb, hands-off drift, yaw and forward flight. Also: `W` drives the utility vehicle and tank nose first, `A` turns them left, an empty tank holds on a 20° ramp, and crossing a diagonal ground crease at 15 m/s jolts the utility vehicle's roll by at most 300 °/s² | 43 | ≈ 75 s |
+| `vehicle_camera_test.gd` | The tank's chase camera follows the turret (turned by mouse motion) while the hull keeps its heading or pivots underneath (the stabiliser holds the gun's world heading through a hull pivot), keeps its pitch as the barrel elevates; the sight camera (`V`) looks along the gun; leaving and re-entering restore the soldier's camera and the turret camera | 28 | ≈ 7 s |
 | `settings_test.gd` | User settings: defaults, missing/corrupt file, save/load round trip, clamping, change signals, look delta, isolation from the real file | 42 | < 1 s |
 | `session_test.gd` | Direct vs injected match settings, no leaks between matches, deploy on join, pause, suicide, round end, restart, quit to menu, bad map path, `to_dict`/`from_dict` | 69 | ≈ 4 s |
 | `game_ui_test.gd` | `Esc`/`Tab` via real input events, controller bindings, screen stacking, pause rules, mouse capture and input gating, a refused restart, the whole menu loop, the unpaused overlay when pausing is off | 74 | ≈ 2 s |
@@ -377,10 +383,11 @@ the main menu does; `_await_scene_change()` waits for `Game.start_match()` /
 **Handling baseline.** `handling_test.gd` drives the soldier, utility vehicle, tank and
 helicopter through the real input actions (`Input.action_press`) on open, flat ground and
 prints one `  INFO  HANDLING <metric> = <value> <unit>` line per number. Each number is
-checked against a band (baseline ± tolerance) at the top of the file, measured on Godot 4.4.1 and unchanged on 4.7.2;
-the jet's envelope stays in `jet_flight_test.gd`. If an engine or physics change moves a
-number out of its band, re-measure, decide on purpose whether to accept the new handling or
-retune, then update the band and [Gameplay Systems](gameplay_systems.md). The helicopter's
+checked against a band (baseline ± tolerance) at the top of the file, measured on Jolt (the
+file's header has the bands' history); the jet's envelope stays in `jet_flight_test.gd`. If an
+engine or physics change moves a number out of its band, re-measure, decide on purpose
+whether to accept the new handling or retune, then update the band and
+[Gameplay Systems](gameplay_systems.md). The helicopter's
 cyclic is mouse motion, so the test pushes `InputEventMouseMotion` into the root viewport in
 local coordinates: the headless root window is 64×64 px, and the `canvas_items` stretch would
 otherwise scale `relative` by 30.
