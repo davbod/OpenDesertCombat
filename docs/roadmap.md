@@ -244,7 +244,8 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 - [x] `Sfx` pool: positional shots, impacts and explosions, flat UI sounds, looping engines; 32-voice cap
 - [x] Gameplay: shots per weapon and team, dry fire, reload, switch, impacts by surface, explosions, footsteps, hit and death sounds, tank/helicopter/jet weapons, engine loops, vehicle destruction
 - [x] UI: button clicks, flag-captured and resupply cues, desert wind
-- [ ] Open: **music.** The draft track has no confirmed licence and is not in the repository. The Music bus and slider exist
+- [x] Music: the menu track (`the_ridge_at_noon.mp3`, looped, 1 s fade in and out) on the Music bus; its own commit so it can be reverted if the redistribution terms turn out to forbid it (see CREDITS.md)
+- [ ] Open: **in-match music.** No track yet; the Music bus and slider exist
 - [ ] Open: **vehicle enter and exit sounds.** All drafts were clipped and rejected; to be regenerated
 - [ ] Open: **far and close gun layers.** One shot sound per weapon, so distant fire does not sound distant
 - [ ] Open: **reverb zones** (town, bunkers, open desert)

@@ -403,6 +403,7 @@ code alone.
 | `death_feedback_test.gd` | The overlay driven by hand (2-frame flash, 1 s red to black, reveal, `faded_out` once), killer lines (bot, human, nobody, suicide, teamkill, vehicle crew), live hit and kill through the HUD, the spectator's hotspot choice, height and pitch limits at several ground heights and over a roof, leaving by Space / Enter / click / timer / deploy, respawn mid-fade, pause, Change team / kit, round end | 113 | ≈ 15 s |
 | `audio_test.gd` | `SoundBank` ids, files and loops; buses, limiter and sends; the volume settings (defaults, clamping, mute, save/load, reset); `Sfx` 3D, 2D and loop players, jitter, the 32-voice cap and eviction, disabled and missing-file behaviour; processed files do not clip | 53 | ≈ 1 s |
 | `gameplay_audio_test.gd` | Shot sounds per team, launchers, dry fire, reload, switch, impacts by surface, explosions by radius, footsteps by stride, hit and death sounds for the player and bots, vehicle weapon sounds, engine loops by crew and speed | 69 | ≈ 19 s |
+| `music_test.gd` | The track loads and loops, the player starts on the Music bus, fade-in level, `music_volume` reaching the bus, fade-out ends stopped and freed, no player left after leaving the menu or starting a match, coming back mid-fade reuses the one player, the kill-switch | 33 | ≈ 9 s |
 | `ui_audio_test.gd` | Four volume sliders and their focus chain, UI click on buttons and switches, flag-captured and resupply cues on the UI bus, desert wind start and stop | 34 | < 1 s |
 
 Tests run in real time (physics at 60 Hz).
@@ -495,6 +496,7 @@ size. Run them at 1920×1080 and 1280×720:
 |---|---|---|
 | `SoundBank` | `scripts/audio/sound_bank.gd` | Static table of sound ids: files, bus, loop flag, base pitch; lazy stream cache |
 | `Sfx` | `scripts/audio/sfx.gd` | Pool node (group `sfx_pool`) with `play_3d`, `play_2d`, `make_loop_player`; the id constants; a record (`Sfx.last`, `Sfx.counts`) for tests |
+| `Music`, `MusicPlayer` | `scripts/audio/music.gd`, `scripts/audio/music_player.gd` | Menu music: `Music` has the track path and the kill-switch `enabled` (off in `test_base`); `MusicPlayer` is one root-level node with a 1 s fade in and out on the Music bus, started and faded out by `MainMenu` |
 | `GameplayAudio` | `scripts/audio/gameplay_audio.gd` | Static helpers: which rifle or launcher id, impact surface, explosion size, stride, listener distance |
 | `VehicleEngineAudio` | `scripts/audio/vehicle_engine_audio.gd` | Child node of each vehicle: engine loop and destruction blast |
 | Buses | `default_bus_layout.tres` | Master, SFX (limiter), UI, Ambience, Music |

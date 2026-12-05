@@ -73,6 +73,11 @@ func _ready() -> void:
 	select_map(Maps.ALL[0]["id"] as String)
 	_wire_play_focus()
 	show_main()
+	MusicPlayer.play_menu_music(self)
+
+
+func _exit_tree() -> void:
+	MusicPlayer.fade_out_menu_music()
 
 
 # --- Pages ---

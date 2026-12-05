@@ -42,6 +42,7 @@ func _initialize() -> void:
 	BotDirector.enabled = false
 	# No suite makes noise unasked; audio_test turns it on and restores it.
 	Sfx.enabled = false
+	Music.enabled = false
 	# Autoload nodes already exist here (their _ready runs later, and then loads from the
 	# redirected path, which is missing, so the defaults stay).
 	game_flow = GameFlow.get_instance()
