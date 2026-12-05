@@ -22,6 +22,8 @@ const GROUP: StringName = &"game_ui"
 
 @export var round_end_delay: float = 3.0  ## Winner banner first, then the round-end screen
 
+const WIND_VOLUME_DB: float = -10.0  ## The desert wind under everything else (also scaled by the Ambience bus)
+
 enum DeathView { NONE, FADING, SPECTATING, DEPLOY }
 
 var participant: Participant = null  ## The first is_local participant
@@ -30,6 +32,13 @@ var spectator: SpectatorCamera = null  ## Created in _ready; the view after a de
 var _match: MatchManager = null
 var _death_view: DeathView = DeathView.NONE
 var _killer_name: String = ""
+var _conquest: ConquestManager = null
+var _resupply: ResupplyTracker = null  ## The local soldier's tracker we listen to
+
+## The desert wind loop: a flat player on the Ambience bus, a child of this node but PAUSABLE
+## (GameUI itself is ALWAYS), so it stops with the pause menu. Null when sound is off or the
+## file is missing; stopped (not freed) when the round ends.
+var ambience_player: AudioStreamPlayer = null
 
 @onready var hud: GameHUD = %GameHUD
 @onready var deploy_screen: DeployScreen = %DeployScreen
@@ -74,6 +83,12 @@ func _ready() -> void:
 			if p.is_local:
 				_bind(p)
 				break
+		_conquest = _find_in_owner("ConquestManager") as ConquestManager
+		if _conquest == null:
+			_conquest = get_tree().root.find_child("ConquestManager", true, false) as ConquestManager
+		if _conquest:
+			_conquest.point_captured.connect(_on_point_captured)
+	_start_ambience()
 	_refresh()
 
 
@@ -197,8 +212,54 @@ func _notification(what: int) -> void:
 
 func _bind(p: Participant) -> void:
 	participant = p
+	_bind_resupply()
 	if not p.alive and not _is_round_over():
 		deploy_screen.open(_match, p, DeployScreen.Mode.DEPLOY)
+
+
+## Listens to the local soldier's resupply tracker (once per tracker).
+func _bind_resupply() -> void:
+	if participant == null or not is_instance_valid(participant.actor):
+		return
+	var tracker := participant.actor.get("resupply") as ResupplyTracker
+	if tracker == null or tracker == _resupply:
+		return
+	_resupply = tracker
+	tracker.completed.connect(_on_resupply_completed)
+
+
+## Resupply cue for the local player only. It is flat (not positional): it is their own ammo.
+func _on_resupply_completed() -> void:
+	Sfx.play_2d(self, Sfx.RESUPPLY_COMPLETE)
+
+
+## Flag cue: only when the local player's team takes a flag. The enemy taking one and a flag
+## being neutralised are silent (the HUD already shows them).
+func _on_point_captured(_point_name: String, team: int) -> void:
+	if participant != null and team != Teams.NONE and team == participant.team:
+		Sfx.play_2d(self, Sfx.FLAG_CAPTURED)
+
+
+func _start_ambience() -> void:
+	if not Sfx.enabled or ambience_player != null:
+		return
+	var id := Sfx.LOOP_DESERT_WIND
+	var streams := SoundBank.streams(id)
+	if streams.is_empty():
+		return
+	ambience_player = AudioStreamPlayer.new()
+	ambience_player.name = "DesertWind"
+	ambience_player.process_mode = Node.PROCESS_MODE_PAUSABLE
+	ambience_player.stream = streams[0] as AudioStream
+	ambience_player.bus = SoundBank.bus_of(id)
+	ambience_player.volume_db = WIND_VOLUME_DB
+	add_child(ambience_player)
+	ambience_player.play(Sfx.rng.randf() * maxf(ambience_player.stream.get_length() - 0.1, 0.0))
+
+
+func _stop_ambience() -> void:
+	if ambience_player != null and is_instance_valid(ambience_player):
+		ambience_player.stop()
 
 
 func _on_participant_joined(p: Participant) -> void:
@@ -210,6 +271,7 @@ func _on_participant_joined(p: Participant) -> void:
 func _on_participant_spawned(p: Participant) -> void:
 	if p != participant:
 		return
+	_bind_resupply()
 	deploy_screen.close()
 	_end_death_view()
 	spectator.deactivate()
@@ -287,6 +349,7 @@ func _on_suicide_pressed() -> void:
 
 
 func _on_round_ended(_winning_team: int) -> void:
+	_stop_ambience()
 	deploy_screen.close()
 	pause_menu.close()
 	scoreboard.close()
@@ -321,6 +384,7 @@ func _on_restart_pressed() -> void:
 
 
 func _quit_to_menu() -> void:
+	_stop_ambience()
 	var game := GameFlow.get_instance()
 	if game:
 		game.quit_to_menu()
@@ -361,3 +425,7 @@ func _find_match() -> MatchManager:
 		if first == null:
 			first = mm
 	return first
+
+
+func _find_in_owner(node_name: String) -> Node:
+	return owner.find_child(node_name, true, false) if owner else null

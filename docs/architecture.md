@@ -379,7 +379,7 @@ code alone.
 | `combat_test.gd` | Rifle and RPG against soldiers, friendly fire, tank HE direct hit and splash with kill credit, helicopter rocket and bomb credit after the pilot bails out, splash on a multi-shape vehicle, bomb direct hit, ticket bleed rate | 33 | ≈ 25 s |
 | `handling_test.gd` | Handling baseline with pass bands: soldier walk, sprint and jump; utility vehicle acceleration, speed, handbrake distance, turn rate, tilt, roll in the full-lock turn (leans out, at most 5°, all four wheels down) and how the roll settles after it (at most one overshoot); tank speed, turn at speed, braking distance, pivot turn and tilt; helicopter climb, hands-off drift, yaw and forward flight. Also: `W` drives the utility vehicle and tank nose first, `A` turns them left, an empty tank holds on a 20° ramp, and crossing a diagonal ground crease at 15 m/s jolts the utility vehicle's roll by at most 300 °/s² | 43 | ≈ 75 s |
 | `vehicle_camera_test.gd` | The tank's chase camera follows the turret (turned by mouse motion) while the hull keeps its heading or pivots underneath (the stabiliser holds the gun's world heading through a hull pivot), keeps its pitch as the barrel elevates; the sight camera (`V`) looks along the gun; leaving and re-entering restore the soldier's camera and the turret camera | 28 | ≈ 7 s |
-| `settings_test.gd` | User settings: defaults, missing/corrupt file, save/load round trip, clamping, change signals, look delta, isolation from the real file | 42 | < 1 s |
+| `settings_test.gd` | User settings: defaults, missing/corrupt file, save/load round trip, clamping, change signals, look delta, isolation from the real file | 57 | < 1 s |
 | `session_test.gd` | Direct vs injected match settings, no leaks between matches, deploy on join, pause, suicide, round end, restart, quit to menu, bad map path, `to_dict`/`from_dict` (incl. `time_of_day`) | 75 | ≈ 4 s |
 | `game_ui_test.gd` | `Esc`/`Tab` via real input events, controller bindings, screen stacking, pause rules, mouse capture and input gating, a refused restart, the whole menu loop, the unpaused overlay when pausing is off | 74 | ≈ 2 s |
 | `menus_test.gd` | Main menu pages and keyboard focus, map list and match options into a real match, ticket steps, community links (unknown URLs refused), settings panel live apply / save / reset, pause menu buttons, Back and status, no-pause mode, the Time of day switch (last in the focus chain, Night carried into the match) | 103 | ≈ 1 s |
@@ -401,6 +401,9 @@ code alone.
 | `tracer_test.gd` | `TracerPool`: one streak per shot on the shot line, lifetime, frame-rate independence, the 96-streak cap with reuse, no node leak, both teams' colours, additive and unshaded look, the kill-switch, a new pool on a new map | 33 | ≈ 2 s |
 | `tactics_e2e_test.gd` | The tactics together on Test Desert, seeded, bots on: a squad holds formation on the way to a flag (leader 30 m on, members near their slots, no shots); a squad pinned by suppression takes cover on a covered spot, holds, never bounds and returns under half the fire; two squads fight with bounding and overwatch, suppression, cover and tracers, nobody stuck or idle | 26 | ≈ 36 s |
 | `death_feedback_test.gd` | The overlay driven by hand (2-frame flash, 1 s red to black, reveal, `faded_out` once), killer lines (bot, human, nobody, suicide, teamkill, vehicle crew), live hit and kill through the HUD, the spectator's hotspot choice, height and pitch limits at several ground heights and over a roof, leaving by Space / Enter / click / timer / deploy, respawn mid-fade, pause, Change team / kit, round end | 113 | ≈ 15 s |
+| `audio_test.gd` | `SoundBank` ids, files and loops; buses, limiter and sends; the volume settings (defaults, clamping, mute, save/load, reset); `Sfx` 3D, 2D and loop players, jitter, the 32-voice cap and eviction, disabled and missing-file behaviour; processed files do not clip | 53 | ≈ 1 s |
+| `gameplay_audio_test.gd` | Shot sounds per team, launchers, dry fire, reload, switch, impacts by surface, explosions by radius, footsteps by stride, hit and death sounds for the player and bots, vehicle weapon sounds, engine loops by crew and speed | 69 | ≈ 19 s |
+| `ui_audio_test.gd` | Four volume sliders and their focus chain, UI click on buttons and switches, flag-captured and resupply cues on the UI bus, desert wind start and stop | 34 | < 1 s |
 
 Tests run in real time (physics at 60 Hz).
 
@@ -485,3 +488,29 @@ argument after `--`, which `tests/visual/shot_window.gd` turns into a plain wind
 size. Run them at 1920×1080 and 1280×720:
 `"$GODOT" --path godot/ --script res://tests/visual/menus_shots.gd -- --size 1280x720`.
 `deploy_shots.gd -- --dry-run` runs headless and only checks that every shot sets up.
+
+## 9. Audio
+
+| Piece | Where | Role |
+|---|---|---|
+| `SoundBank` | `scripts/audio/sound_bank.gd` | Static table of sound ids: files, bus, loop flag, base pitch; lazy stream cache |
+| `Sfx` | `scripts/audio/sfx.gd` | Pool node (group `sfx_pool`) with `play_3d`, `play_2d`, `make_loop_player`; the id constants; a record (`Sfx.last`, `Sfx.counts`) for tests |
+| `GameplayAudio` | `scripts/audio/gameplay_audio.gd` | Static helpers: which rifle or launcher id, impact surface, explosion size, stride, listener distance |
+| `VehicleEngineAudio` | `scripts/audio/vehicle_engine_audio.gd` | Child node of each vehicle: engine loop and destruction blast |
+| Buses | `default_bus_layout.tres` | Master, SFX (limiter), UI, Ambience, Music |
+| Volumes | `UserSettings` | `master_volume`, `sfx_volume`, `ui_volume`, `ambience_volume`, `music_volume`, each driving its bus |
+
+**Assets.** `godot/assets/audio/<group>/` with groups `weapons`, `explosions`, `vehicles`, `impacts`,
+`foley`, `ui` and `ambience`. One-shots are `<name>_01.wav`, `_02.wav`, ...; loops are
+`<name>_loop.wav` with a `smpl` loop chunk. Mono, 16-bit, 44.1 kHz. `CREDITS.md` in that folder records
+the provenance of every group (AI-generated drafts, model and licence to be confirmed by the owner).
+Godot imports the WAVs as QOA (lossy) by default; the import settings were left alone.
+
+**`tools/process_audio.py`.** Standard library only (`python3 -I tools/process_audio.py [--src DIR] [--out DIR]`).
+Reads the picked takes from the drafts folder and writes the game files: mono mixdown, trimmed
+lead and tail, fades, loop crossfade, peak normalisation. Deterministic. The list of picks is the
+`PICKS` table at the top of the script.
+
+**Tests.** `Sfx.enabled` is false by default (`test_base.gd` sets it in `_initialize`), so no suite
+plays audio. A suite that checks sounds sets it true, calls `Sfx.reset_record()`, reads `Sfx.last` and
+`Sfx.count_of(id)`, and sets it false again at the end.

@@ -51,6 +51,7 @@ static func make_button(text: String, min_size: Vector2 = BUTTON_SIZE) -> Button
 	btn.text = text
 	btn.custom_minimum_size = min_size
 	btn.add_theme_font_size_override("font_size", FONT_BODY)
+	btn.pressed.connect(func() -> void: Sfx.play_2d(btn, Sfx.UI_CLICK))  # every menu button clicks
 	return btn
 
 

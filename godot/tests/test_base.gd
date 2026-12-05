@@ -40,6 +40,8 @@ func _initialize() -> void:
 	# The MatchSettings default is 4 bots a team; suites must never get them unasked.
 	# bot_match_test and bots_e2e_test switch it on and reset it in their teardown.
 	BotDirector.enabled = false
+	# No suite makes noise unasked; audio_test turns it on and restores it.
+	Sfx.enabled = false
 	# Autoload nodes already exist here (their _ready runs later, and then loads from the
 	# redirected path, which is missing, so the defaults stay).
 	game_flow = GameFlow.get_instance()

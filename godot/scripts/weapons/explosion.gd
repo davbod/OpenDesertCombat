@@ -55,6 +55,7 @@ static func detonate(source: Node3D, origin: Vector3, radius: float, vehicle_dam
 		if body != direct_hit_body:
 			_damage(body, (infantry_damage if is_infantry(body) else vehicle_damage) * falloff, attacker)
 
+	GameplayAudio.play_explosion(source, origin, radius)
 	_spawn_flash(source, origin, radius * FLASH_RADIUS_PER_METRE)
 
 

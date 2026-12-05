@@ -90,5 +90,5 @@ combat fixes.*
 |---|---|
 | Vehicles & weapons | Original low/mid-poly models (Blender), or CC0 bases (e.g. Kenney, Quaternius) modified for ODC |
 | Terrain | Procedurally generated or hand-sculpted heightmaps; CC0 textures (e.g. Poly Haven, ambientCG) |
-| Audio | Self-recorded / synthesised, or CC0 / CC-BY libraries with attribution tracked in an `ASSETS.md` credits file |
+| Audio | Self-recorded / synthesised, or CC0 / CC-BY libraries with attribution tracked in `godot/assets/audio/CREDITS.md`. The current sounds are AI-generated drafts with an unconfirmed model and licence, to be replaced or cleared |
 | Maps | Original layouts designed around these pillars, not traced from existing games |

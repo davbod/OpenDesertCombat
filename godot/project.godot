@@ -21,6 +21,10 @@ config/icon="res://icon.svg"
 
 compatibility/default_parent_skeleton_in_mesh_instance_3d=false
 
+[audio]
+
+buses/default_bus_layout="res://default_bus_layout.tres"
+
 [autoload]
 
 Settings="*res://scripts/core/user_settings.gd"
