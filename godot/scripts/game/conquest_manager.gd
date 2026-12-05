@@ -8,6 +8,9 @@
 ## On the test map (4 flags, 2 of them uncapturable bases) the default bleed_rate of 2.0
 ## bleeds 1 ticket/s at full control (300 tickets ≈ 5 min) and 0.5 ticket/s with a
 ## one-flag lead (≈ 10 min).
+##
+## Starting tickets come from the match (MatchSettings.tickets): MatchManager calls
+## reset_tickets() in its _ready. Without a MatchManager the teams start with DEFAULT_TICKETS.
 
 extends Node
 class_name ConquestManager
@@ -16,13 +19,14 @@ signal ticket_updated(team: int, tickets: int)  ## Only when a team's whole tick
 signal point_captured(point_name: String, team: int)
 signal game_over(winning_team: int)
 
+const DEFAULT_TICKETS: int = 300  ## Starting tickets when there is no MatchManager
+
 ## --- Configuration ---
-@export var starting_tickets: int = 300
 @export var bleed_rate: float = 2.0  ## Tickets per second lost while the enemy holds every flag; scaled by flag_difference / total_flags
 @export var kill_ticket_cost: int = 1  ## Tickets a team loses each time one of its soldiers dies
 
 ## --- State ---
-var tickets: Dictionary = { Teams.USMC: 300, Teams.OPFOR: 300 }
+var tickets: Dictionary = { Teams.USMC: DEFAULT_TICKETS, Teams.OPFOR: DEFAULT_TICKETS }
 var capture_points: Array[CapturePoint] = []
 var game_active: bool = true
 
@@ -30,13 +34,25 @@ var _bleed_accumulator: Dictionary = { Teams.USMC: 0.0, Teams.OPFOR: 0.0 }  ## F
 
 
 func _ready() -> void:
-	tickets[Teams.USMC] = starting_tickets
-	tickets[Teams.OPFOR] = starting_tickets
 	for node in get_tree().get_nodes_in_group(CapturePoint.GROUP):
 		var point := node as CapturePoint
 		if point:
 			capture_points.append(point)
 			point.captured.connect(_on_point_captured)
+	# Every _enter_tree runs before any _ready, so a MatchManager is already in its group
+	if get_tree().get_first_node_in_group(MatchManager.GROUP) == null:
+		reset_tickets(DEFAULT_TICKETS)
+
+
+## Starts a round: both teams get `starting` tickets, the bleed restarts from zero and the
+## round is active again. Emits ticket_updated for both teams.
+func reset_tickets(starting: int) -> void:
+	game_active = true
+	for team: int in Teams.PLAYABLE:
+		tickets[team] = starting
+		_bleed_accumulator[team] = 0.0
+	for team: int in Teams.PLAYABLE:
+		ticket_updated.emit(team, starting)
 
 
 func _physics_process(delta: float) -> void:

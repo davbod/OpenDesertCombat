@@ -1,5 +1,6 @@
 ## Headless test for Sprint 4.2 — MatchManager registry, kill credit, spawn rules, flag spawns,
-## the deploy menu, and VehicleSpawn wreck / abandon / flag-ownership behaviour.
+## the deploy screen (through its public API), and VehicleSpawn wreck / abandon / flag-ownership
+## behaviour.
 ## Run with godot/tests/run_all.sh, or alone from the repository root (after an --import pass):
 ##   <godot> --headless --path godot/ --script res://tests/match_test.gd
 ## Exits non-zero if any check fails. Helpers live in test_base.gd.
@@ -9,7 +10,7 @@ extends "res://tests/test_base.gd"
 var player: PlayerController
 var match_mgr: MatchManager
 var conquest: ConquestManager
-var kit_menu: KitSelectMenu
+var deploy: DeployScreen
 var alpha: CapturePoint
 var spawn_usmc: SpawnPoint
 var spawn_opfor: SpawnPoint
@@ -27,16 +28,16 @@ func _run() -> void:
 	player = _find("Player") as PlayerController
 	match_mgr = _find("MatchManager") as MatchManager
 	conquest = _find("ConquestManager") as ConquestManager
-	kit_menu = _find("KitSelectMenu") as KitSelectMenu
+	deploy = _find("DeployScreen") as DeployScreen
 	alpha = _find("CapturePointAlpha") as CapturePoint
 	spawn_usmc = _find("SpawnUSMC") as SpawnPoint
 	spawn_opfor = _find("SpawnOPFOR") as SpawnPoint
 	spawn_alpha = _find("SpawnAlpha") as SpawnPoint
-	if not (player and match_mgr and conquest and kit_menu and alpha and spawn_usmc and spawn_opfor and spawn_alpha):
+	if not (player and match_mgr and conquest and deploy and alpha and spawn_usmc and spawn_opfor and spawn_alpha):
 		_fail("test_desert.tscn is missing a required node")
 		_finish()
 		return
-	match_mgr.respawn_time = 1.0
+	match_mgr.settings.respawn_time = 1.0
 	alpha.capture_time = 2.0
 	match_mgr.participant_died.connect(func(v: Participant, k: Participant) -> void: deaths_seen.append([v, k]))
 	await _ticks(10)
@@ -84,7 +85,7 @@ func _test_kill_credit() -> void:
 	_check(enemy_p.kills == 1 and enemy_p.score == MatchManager.SCORE_KILL, "killer credited (kills %d, score %d)" % [enemy_p.kills, enemy_p.score])
 	_check(conquest.tickets[Teams.USMC] == tickets_before - 1, "USMC lost a ticket")
 	_check(deaths_seen.size() == 1 and deaths_seen[0] == [p, enemy_p], "participant_died(victim, killer) emitted")
-	_check(kit_menu.visible, "deploy menu opened")
+	_check(deploy.is_open(), "deploy screen opened")
 
 
 func _test_spawn_rules() -> void:
@@ -103,7 +104,7 @@ func _test_spawn_rules() -> void:
 	_check(is_equal_approx(player.speed_multiplier, 1.1) and is_equal_approx(player.health_component.max_health, 75.0), "Sniper kit speed (1.1×) and health (75) applied")
 	reason = match_mgr.request_spawn(p, Teams.USMC, 0, spawn_usmc)
 	_check(reason == "Already deployed", "a living soldier can't spawn again")
-	kit_menu.close()
+	_check(not deploy.is_open(), "deploy screen closed when the match spawned the soldier")
 
 
 func _test_flag_gives_spawns_vehicles_and_score() -> void:
@@ -120,22 +121,19 @@ func _test_flag_gives_spawns_vehicles_and_score() -> void:
 
 
 func _test_deploy_at_flag_through_menu() -> void:
-	print("\n-- Dying and deploying at Alpha through the menu")
+	print("\n-- Dying and deploying at Alpha through the deploy screen")
 	player.health_component.take_damage(1000.0, enemy)
-	_check(kit_menu.visible, "deploy menu opened")
-	_check(kit_menu.get_available_spawns().has(spawn_alpha), "menu offers Alpha")
-	_check(kit_menu.selected_spawn == spawn_usmc, "menu defaults to the main base")
-	kit_menu.select_kit(3)
-	kit_menu.select_spawn(spawn_alpha)
-	var pressed_kits := kit_menu._kit_buttons.filter(func(b: Button) -> bool: return b.button_pressed)
-	var pressed_spawns := kit_menu._spawn_buttons.values().filter(func(b: Button) -> bool: return b.button_pressed)
-	_check(pressed_kits.size() == 1 and pressed_kits[0] == kit_menu._kit_buttons[3], "only the chosen kit button shows as selected")
-	_check(pressed_spawns.size() == 1 and pressed_spawns[0] == kit_menu._spawn_buttons[spawn_alpha], "only the chosen spawn button shows as selected")
-	kit_menu._on_confirm_pressed()  # pressed during the respawn timer → queued
+	_check(deploy.is_open(), "deploy screen opened")
+	_check(deploy.get_available_spawns().has(spawn_alpha), "deploy screen offers Alpha")
+	_check(deploy.selected_spawn == spawn_usmc, "deploy screen defaults to the main base")
+	deploy.select_kit(3)
+	deploy.select_spawn(spawn_alpha)
+	_check(deploy.selected_kit == 3 and deploy.selected_spawn == spawn_alpha, "Sniper kit and Alpha selected")
+	deploy.confirm()  # pressed during the respawn timer → queued
 	await _ticks(2)
-	_check(not player.is_alive() and kit_menu.countdown_label.text.begins_with("Deploying at Alpha"), "deploy queued during the timer (\"%s\")" % kit_menu.countdown_label.text)
+	_check(not player.is_alive() and deploy.get_status_text().begins_with("Deploying at Alpha"), "deploy queued during the timer (\"%s\")" % deploy.get_status_text())
 	await _seconds(1.2)
-	_check(player.is_alive() and not kit_menu.visible, "deployed automatically when the timer ran out")
+	_check(player.is_alive() and not deploy.is_open(), "deployed automatically when the timer ran out")
 	_check(_flat_dist(player, spawn_alpha) <= spawn_alpha.spread_radius + 0.5, "placed at Alpha (%.1f m)" % _flat_dist(player, spawn_alpha))
 
 
@@ -157,8 +155,8 @@ func _test_lost_flag() -> void:
 	await _seconds(1.1)
 	var reason := match_mgr.request_spawn(player.participant, Teams.USMC, 0, spawn_alpha)
 	_check(reason.contains("not held"), "server rejects a stale Alpha spawn request (\"%s\")" % reason)
-	_check(kit_menu.selected_spawn == spawn_usmc, "menu fell back to the main base")
-	kit_menu._on_confirm_pressed()
+	_check(deploy.selected_spawn == spawn_usmc, "deploy screen fell back to the main base")
+	deploy.confirm()
 	await _ticks(3)
 	_check(player.is_alive(), "redeployed at the base")
 

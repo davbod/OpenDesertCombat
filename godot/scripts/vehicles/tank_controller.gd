@@ -105,8 +105,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event is InputEventMouseMotion:
-		_turret_yaw -= (event as InputEventMouseMotion).relative.x * turret_mouse_sensitivity
-		_barrel_pitch -= (event as InputEventMouseMotion).relative.y * turret_mouse_sensitivity
+		# The user's sensitivity multiplier and invert-Y on top of the tuned turret speed
+		var relative := (event as InputEventMouseMotion).relative
+		var user_settings := UserSettings.get_instance()
+		var d: Vector2 = user_settings.look_delta(relative) if user_settings else relative
+		_turret_yaw -= d.x * turret_mouse_sensitivity
+		_barrel_pitch -= d.y * turret_mouse_sensitivity
 		_barrel_pitch = clampf(
 			_barrel_pitch,
 			deg_to_rad(barrel_pitch_min),

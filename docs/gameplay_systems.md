@@ -3,7 +3,7 @@
 How each system works today, with the numbers that matter for tuning. Values are code
 defaults unless noted; the test map can override them per node.
 
-> Last reviewed 2026-12-04 (updated for the switch to Jolt and the vehicle fixes). Known gaps are
+> Last reviewed 2026-12-05 (Sprint 4.3 menus; the switch to Jolt and the vehicle fixes). Known gaps are
 > listed in the [roadmap](roadmap.md#known-issues) and flagged ⚠ below.
 
 ## Contents
@@ -11,15 +11,16 @@ defaults unless noted; the test map can override them per node.
 1. [Teams](#1-teams)
 2. [Match, participants & spawning](#2-match-participants--spawning)
 3. [Conquest: flags & tickets](#3-conquest-flags--tickets)
-4. [Deploy menu & kits](#4-deploy-menu--kits)
+4. [Deploy screen & kits](#4-deploy-screen--kits)
 5. [HUD](#5-hud)
-6. [Health & damage](#6-health--damage)
-7. [Infantry](#7-infantry)
-8. [Vehicle spawns](#8-vehicle-spawns)
-9. [Helicopter](#9-helicopter)
-10. [Utility vehicle](#10-utility-vehicle)
-11. [Tank](#11-tank)
-12. [Jet](#12-jet)
+6. [Menus & settings](#6-menus--settings)
+7. [Health & damage](#7-health--damage)
+8. [Infantry](#8-infantry)
+9. [Vehicle spawns](#9-vehicle-spawns)
+10. [Helicopter](#10-helicopter)
+11. [Utility vehicle](#11-utility-vehicle)
+12. [Tank](#12-tank)
+13. [Jet](#13-jet)
 
 ---
 
@@ -46,9 +47,10 @@ Team ids are plain `int`s so they serialise cleanly for bots and network peers l
 **Who has a team:** `PlayerController.team` (exported, default USMC, chosen on the deploy
 menu). Every vehicle's `team` is its crew's team while occupied and `NONE` when empty.
 
-**Friendly fire:** `HealthComponent.take_damage()` ignores hits where
-`Teams.is_friendly_fire(attacker, get_parent())` is true. `Teams.friendly_fire` (static,
-default `false`) turns it on. Self-damage (including your own rockets, bombs or shells
+**Friendly fire** is a match option (`MatchSettings.friendly_fire`, default off).
+`HealthComponent.take_damage()` asks `MatchManager.allows_damage(attacker, victim)`, which
+lets a teammate's hit through only when the option is on; with no match in the tree,
+teammate hits are ignored. Nothing global carries over between matches. Self-damage (including your own rockets, bombs or shells
 hitting the vehicle you're in) and damage with no attacker (crashes) always apply. Empty
 vehicles are neutral, so anyone can damage them.
 
@@ -74,19 +76,40 @@ score. Clients *request*; it validates and acts. Today the only client is the lo
 
 | Event | Effect |
 |---|---|
-| Death (any cause, including crashes and the `K` dev key) | victim `deaths += 1`, `alive = false`, −1 team ticket via `ConquestManager.on_player_killed()` |
+| Death (any cause, including crashes and *Suicide* from the pause menu) | victim `deaths += 1`, `alive = false`, −1 team ticket via `ConquestManager.on_player_killed()` |
 | Enemy kill | killer `kills += 1`, `score += SCORE_KILL` (10) |
 | Teamkill (only possible with friendly fire on) | killer `score += SCORE_TEAMKILL` (−20) |
 | Flag captured | each living soldier of the new owner on the flag `score += SCORE_CAPTURE` (20) |
 | Flag neutralised | each attacker on the flag `score += SCORE_NEUTRALISE` (10) |
 
 Signals: `participant_joined`, `participant_spawned`, `participant_died(victim, killer)`,
-`score_changed`. Nothing displays the score yet (the scoreboard is Sprint 4.3).
+`score_changed`, `round_ended(winning_team)`, `pause_changed(paused)`. The scoreboard
+(hold `Tab`) and the round-end screen show the score.
+
+**Match options** (`MatchSettings`, a `Resource`; set on the main menu's Play panel):
+
+| Option | Default | Range / notes |
+|---|---|---|
+| `tickets` | 300 | 10–5000 per team |
+| `respawn_time` | 10 s | 0–60 s |
+| `friendly_fire` | off | |
+| `allow_pause` | on | Single-player menus pause the game; multiplayer will turn it off |
+| `deploy_on_join` | off (on from the main menu) | Soldiers join on the deploy screen instead of at the map's `Player` position |
+
+A map run directly (editor or tests) gets the defaults.
 
 **Spawning:** `request_spawn(participant, team, kit_id, spawn_point)` returns `""` on
-success or a reason: not in the match, already deployed, invalid team/kit/spawn, spawn
-point not held by that team, or respawn timer still running (`respawn_time`, 10 s). On
+success or a reason: not in the match, round over, already deployed, invalid team/kit/spawn,
+spawn point not held by that team, or respawn timer still running (`respawn_time`). On
 success it calls the actor's `spawn_at(transform, team, kit_id)`.
+
+**Other requests** (each returns `""` or a reason the UI shows):
+
+| Request | Does | Refused when |
+|---|---|---|
+| `request_pause(p, paused)` | Pauses or resumes the game | Pausing is off in this match; not in the match |
+| `request_suicide(p)` | Kills the soldier: +1 death, −1 ticket, no kill credit | Not in the match; round over; not deployed |
+| `request_restart(p)` | Restarts the map with the same options | Round still running; not in the match |
 
 **`SpawnPoint`** (`Marker3D`, group `spawn_points`): owned by its `capture_point` (or a
 parent flag), else a fixed `team`. `get_spawn_transform()` picks a random spot within
@@ -147,19 +170,24 @@ players and empty vehicles don't count.
   match the [design goals](design_goals.md) ask for.
 - **Deaths:** `MatchManager` calls `on_player_killed(team)` for every death
   (`kill_ticket_cost = 1`).
-- **End:** the first team to reach `0` loses; `game_over(winning_team)` fires once and the
-  HUD shows `<TEAM> WINS`. There is no end-of-round screen or restart yet (Sprint 4.3).
+- **End:** the first team to reach `0` loses; `game_over(winning_team)` fires once, the HUD
+  shows `<TEAM> WINS`, and `MatchManager.round_ended` follows. Tickets stop; spawning and
+  suicide are refused; the soldier's input is gated. After `GameUI.round_end_delay` (3 s)
+  the round-end screen shows the result and final scores, with *Restart* (same options) and
+  *Back to menu*.
 
 ---
 
-## 4. Deploy menu & kits
+## 4. Deploy screen & kits
 
-Scripts: [`kit_select_menu.gd`](../godot/scripts/ui/kit_select_menu.gd),
+Scripts: [`deploy_screen.gd`](../godot/scripts/ui/deploy_screen.gd),
+[`map_overview.gd`](../godot/scripts/ui/map_overview.gd),
+[`map_area.gd`](../godot/scripts/game/map_area.gd),
 [`kits.gd`](../godot/scripts/game/kits.gd) ·
-Scene: [`kit_select.tscn`](../godot/scenes/ui/kit_select.tscn), instanced under `GameHUD`
-so it draws above the HUD.
+Scene: [`deploy_screen.tscn`](../godot/scenes/ui/deploy_screen.tscn), under `GameUI` (layer 10) ·
+Test: [`deploy_screen_test.gd`](../godot/tests/deploy_screen_test.gd)
 
-**Kits** (`Kits.ALL`, shared by the menu, `MatchManager` and `PlayerController`):
+**Kits** (`Kits.ALL`, shared by the screen, `MatchManager` and `PlayerController`):
 
 | ID | Name | Listed weapon | Health | Speed |
 |---|---|---|---|---|
@@ -171,23 +199,38 @@ so it draws above the HUD.
 ⚠ Kits only change health and movement speed so far. Every kit carries the same rifle and
 RPG; the listed weapons and gadgets are placeholders.
 
+**Screen:** full screen over the dimmed game. On top, the title in your team's colour
+("DEPLOY — USMC", or "CHANGE TEAM / KIT — USMC") and the two team buttons with their player
+counts. Kit cards on the left (name, weapon, health, speed), the map overview in the middle,
+the spawn list on the right, then the status line and the *DEPLOY* button. *DEPLOY* has focus
+when the screen opens, so `Enter` deploys; the arrow keys move between every button.
+
+**Map overview:** top-down, north (−Z) up, framed by the map's `MapArea` node (one per map,
+group `map_area`; the test desert's is 1000 × 1000 m centred on x = 130), with a 100 m grid
+and the runway, helipad and bunkers as footprints. Flags show in the owner's colour with a
+capture-progress ring, and main bases as *HQ* squares. Each flag you can deploy at has a white
+ring, and the chosen one a double amber ring. Click a flag (or pick it from the list; the two
+stay in sync) and hover for its name. In *CHANGE* mode an arrow shows where you are. A map
+without a `MapArea` falls back to a box around its flags and spawns, padded 20 % and at least
+200 m across. The 4.4 minimap reuses the overview in follow mode.
+
 **Flow:**
 
-1. On death, `MatchManager` records it (ticket, kill credit, respawn timer) and
-   `PlayerController` opens `show_menu(match, participant)` with the current team, last kit
-   and last spawn point preselected.
+1. Joining a match (`deploy_on_join`) or dying opens the screen in *DEPLOY* mode. A soldier who
+   has never deployed starts on the team with fewer other players (a tie keeps their team);
+   after that, the team, kit and spawn point are remembered between openings.
 2. Pick a **team**, a **kit** and a **spawn point**. Only spawn points the chosen team holds
-   are listed (main base + captured flags). The list refreshes every 0.5 s; if the chosen
-   flag is lost, the menu says so and falls back to the main base. Selected buttons get a
-   tinted fill and bright border.
-3. **DEPLOY** during the 10 s respawn timer queues the deploy ("Deploying at Alpha in 3…");
+   are offered (main base + captured flags). The screen refreshes every 0.5 s; if your flag
+   is lost it says so ("Alpha was lost. USMC Base selected.") and falls back to the main base.
+3. **DEPLOY** during the respawn timer queues the deploy ("Deploying at Alpha in 3…");
    after the timer it deploys at once.
-4. `deploy_requested(team, kit_id, spawn_point)` → `PlayerController` →
-   `MatchManager.request_spawn()`, which re-validates everything. Rejected: the menu shows
-   the reason. Approved: `PlayerController.spawn_at()` applies team tint, kit health and
-   kit speed, and places the player at `SpawnPoint.get_spawn_transform()`.
-
-> [!NOTE] Interim screen. Sprint 4.3 replaces it with a deploy screen on a map overview.
+4. `deploy_requested(team, kit_id, spawn_point)` → `GameUI` →
+   `MatchManager.request_spawn()`, which re-validates everything. Refused: the screen shows
+   the reason. Approved: `PlayerController.spawn_at()` applies team tint, kit health and kit
+   speed, and places the soldier at `SpawnPoint.get_spawn_transform()`.
+5. *Change team / kit* in the pause menu opens the screen in *CHANGE* mode while you're
+   alive. Its button reads *APPLY AT NEXT DEPLOY*: it stores the choices and closes. *Suicide*
+   in the pause menu applies them now.
 
 ---
 
@@ -211,7 +254,73 @@ Scene: [`game_hud.tscn`](../godot/scenes/ui/game_hud.tscn) (`CanvasLayer`)
 
 ---
 
-## 6. Health & damage
+## 6. Menus & settings
+
+Scripts: [`main_menu.gd`](../godot/scripts/ui/main_menu.gd),
+[`settings_menu.gd`](../godot/scripts/ui/settings_menu.gd),
+[`pause_menu.gd`](../godot/scripts/ui/pause_menu.gd),
+[`scoreboard.gd`](../godot/scripts/ui/scoreboard.gd),
+[`round_end_screen.gd`](../godot/scripts/ui/round_end_screen.gd),
+[`community_links.gd`](../godot/scripts/ui/community_links.gd),
+[`user_settings.gd`](../godot/scripts/core/user_settings.gd) ·
+Tests: [`menus_test.gd`](../godot/tests/menus_test.gd),
+[`settings_test.gd`](../godot/tests/settings_test.gd),
+[`look_settings_test.gd`](../godot/tests/look_settings_test.gd),
+[`scoreboard_test.gd`](../godot/tests/scoreboard_test.gd)
+
+**Main menu** (the project's main scene): *PLAY*, *SETTINGS*, *QUIT*. The footer shows the
+version, the key hints and the link bar. Links come only from `CommunityLinks.ALL` (GitHub
+for now), which are code constants: the game never opens a URL read from a file. Loading a
+map scene directly skips the menus and uses the map's own match options.
+
+**New match** (*PLAY*): pick a map from `Maps.ALL` (only the test desert so far) and set the
+match options. *START* builds a `MatchSettings` with `deploy_on_join = true` and
+`GameFlow.start_match()` swaps to the map; you join on the deploy screen.
+
+| Option | Range | Default | Control |
+|---|---|---|---|
+| Tickets per team | 10–5000 | 300 | Slider; ← / → step 10 up to 100, 50 up to 1000, then 250 |
+| Respawn time | 0–60 s | 10 s | Slider, 1 s steps |
+| Friendly fire | on / off | off | Switch |
+
+**Pause menu** (`Esc`): *Resume*, *Change team / kit*, *Suicide*, *Settings*, *Quit to menu*.
+The title reads *PAUSED* while the game is paused, or *MATCH MENU* when the match has pausing
+off and the world keeps running. *Suicide* is disabled while you aren't deployed, and refused
+requests explain themselves on the status line. `Esc` closes the settings panel first, then
+the menu.
+
+**Scoreboard** (hold `Tab`): both teams side by side with their tickets. Each row shows
+rank, name, kit, score, kills and deaths. Sorted by score, then kills, then fewer deaths.
+Your row is highlighted, and dead soldiers (including anyone still on the deploy screen) read
+*DEAD*. It refreshes every 0.25 s, shows up to 20 rows per team (yours always included, the
+rest as "+N more"), and never takes the mouse. It also works over the deploy screen.
+
+**Round-end screen:** *VICTORY* or *DEFEAT* in your team's colour, the winner, the round
+time and the final score table, with *Restart* (same options, fresh map) and *Back to menu*.
+A refused restart says why on its status line.
+
+**Settings** (one panel, in the main menu and the pause menu). Changes apply at once; leaving
+the panel saves `user://settings.cfg`. *Reset to defaults* restores every row.
+
+| Setting | Range | Default | Effect |
+|---|---|---|---|
+| Mouse sensitivity | 0.10–3.00×, steps of 0.05 | 1.00× | Multiplies each controller's tuned base: on foot 0.002, helicopter cyclic 0.015, tank turret 0.0018, jet stick 0.012 |
+| Invert mouse Y | on / off | off | Flips mouse Y everywhere: looking, cyclic pitch, barrel elevation, jet pitch |
+| Field of view | 60–100° (vertical) | 80° | The player camera; it goes with you into vehicles |
+| Fullscreen | on / off | off | Off returns to a maximised window |
+| Master volume | 0–100 %, steps of 5 | 100 % | The Master bus; muted at 0 |
+
+A missing or corrupt file gives the defaults; a value of the wrong type gives that field's
+default, and an out-of-range one is clamped. The test suites write a per-process file, never
+the player's.
+
+**Controller:** a gamepad can drive every menu. The d-pad or stick moves focus, *A* presses,
+*B* goes back, *Start* opens the pause menu and *Back* holds the scoreboard. Playing itself is
+keyboard and mouse only until the 5.0 controls abstraction.
+
+---
+
+## 7. Health & damage
 
 Script: [`health_component.gd`](../godot/scripts/game/health_component.gd)
 
@@ -242,7 +351,7 @@ Signals: `damaged(amount, attacker)`, `healed(amount)`, `died(attacker)`,
 | Jet bomb | Direct hit: 450 to a vehicle / 200 to a soldier. Splash: the same × falloff over 16 m | `RocketProjectile` with `speed = 0` and full gravity | Everything |
 | Jet crash | 40 + 12 per m/s of velocity change beyond 15 m/s within 0.15 s while touching something, once per impact | `JetController` | The jet |
 | Vehicle destroyed | Kills the occupant (credited to the vehicle's attacker) | `PlayerController._on_vehicle_destroyed` | Occupant |
-| `K` dev key | All remaining health, attacker = self | `PlayerController` | Self (counts as a death) |
+| *Suicide* (pause menu) | All remaining health, attacker = self | `MatchManager.request_suicide()` | Self (counts as a death) |
 
 **Explosions** ([`explosion.gd`](../godot/scripts/weapons/explosion.gd)):
 `Explosion.detonate()` is shared by rockets, bombs and the tank cannon.
@@ -264,7 +373,7 @@ Signals: `damaged(amount, attacker)`, `healed(amount)`, `died(attacker)`,
 
 ---
 
-## 7. Infantry
+## 8. Infantry
 
 Script: [`player_controller.gd`](../godot/scripts/player/player_controller.gd) ·
 Scene: [`player.tscn`](../godot/scenes/infantry/player.tscn) ·
@@ -272,10 +381,11 @@ Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
 (`CharacterBody3D`, layer Players, mask World + Vehicles)
 
 - **Movement:** walk 5.0, sprint 8.5 (`Shift`), crouch 2.5 m/s (`Ctrl`), all × the kit's
-  speed; jump 4.5 m/s (`Space`); mouse sensitivity 0.002, pitch clamped to ±89°.
-  Measured (identical on Godot Physics and Jolt): walk 5.00 m/s, sprint 8.50 m/s, jump apex 1.07 m.
+  speed; jump 4.5 m/s (`Space`); mouse sensitivity 0.002 × the player's multiplier (invert Y
+  applies, see [Menus & settings](#6-menus--settings)), pitch clamped to ±89°.
+  Measured (identical on Godot 4.4.1 and 4.7.2, Godot Physics and Jolt): walk 5.00 m/s, sprint 8.50 m/s, jump apex 1.07 m.
 - **Weapons:** slot `1` rifle, slot `2` RPG (fired from 1.4 m in front of the camera,
-  inheriting the player's velocity, 1.1 s cooldown). See [Health & damage](#6-health--damage).
+  inheriting the player's velocity, 1.1 s cooldown). See [Health & damage](#7-health--damage).
 - **Team look:** the capsule's tan uniform is tinted 55 % toward the team colour.
 - **Vehicles:** the 6 m `InteractionRay` finds anything with `enter_vehicle()`. Entering
   hides the player, disables its collision and moves `CameraPivot` into the vehicle (chase
@@ -283,13 +393,15 @@ Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
   1.5 m up.
 - **Match:** registers itself with `MatchManager` as participant `"Player"`;
   `spawn_at(transform, team, kit)` is how the match puts it back in the world.
-- **Dev key:** `K` kills the player to open the deploy menu (until the 4.3 pause menu).
+- **Suicide:** the pause menu's *Suicide* replaces the old `K` dev key. It counts as a death
+  (−1 ticket) with no kill credit, and opens the deploy screen — the quick way to switch team
+  or kit.
 - **Fallback:** in a scene without `MatchManager` / deploy menu, it respawns after 5 s at a
   spawn point its team holds.
 
 ---
 
-## 8. Vehicle spawns
+## 9. Vehicle spawns
 
 Script: [`vehicle_spawn.gd`](../godot/scripts/game/vehicle_spawn.gd) ·
 Test: [`match_test.gd`](../godot/tests/match_test.gd)
@@ -335,7 +447,7 @@ the utility vehicle):
 
 ---
 
-## 9. Helicopter
+## 10. Helicopter
 
 Script: [`helicopter_controller.gd`](../godot/scripts/vehicles/helicopter_controller.gd) ·
 Scene: [`helicopter.tscn`](../godot/scenes/vehicles/helicopter.tscn) ·
@@ -349,15 +461,16 @@ Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
   Thrust acts along the body's +Y.
 - **Ground effect:** a 500 m downward ray (World layer) gives `altitude_agl`; below 15 m,
   thrust scales up to 1.25×.
-- **Cyclic (pitch & roll):** mouse motion (`cyclic_sensitivity = 0.015`, clamped ±1, decays
-  to 0 when the mouse stops) → torques of 65 kNm (pitch) and 55 kNm (roll).
+- **Cyclic (pitch & roll):** mouse motion (`cyclic_sensitivity = 0.015` × the player's
+  multiplier, invert Y flips pitch; clamped ±1, decays to 0 when the mouse stops) → torques
+  of 65 kNm (pitch) and 55 kNm (roll).
 - **Tail rotor:** `A` / `D` → 35 kNm yaw torque.
 - **Stability & drag:** quadratic drag (0.35); angular damping
   `−angular_velocity × 1.4 × mass`; gentle auto-level (4,500) when the cyclic is centred and
   tilt exceeds 0.08 rad.
 - **Weapons:** `LMB` fires unguided rockets (`RocketProjectile`) alternately from the wing
   pods at (±2.1, −0.25, −1.2) every 0.22 s, inheriting the helicopter's velocity. The pilot
-  is credited for each rocket (see [Explosions](#6-health--damage)).
+  is credited for each rocket (see [Explosions](#7-health--damage)).
 - **Seats & camera:** two seat positions are defined but only the pilot seat is used; chase
   camera at (0, 4, 13).
 
@@ -368,7 +481,7 @@ down with full collective, 6.1 m/s forward after 4 s.
 
 ---
 
-## 10. Utility vehicle
+## 11. Utility vehicle
 
 Script: [`humvee_controller.gd`](../godot/scripts/vehicles/humvee_controller.gd) ·
 Scene: [`humvee.tscn`](../godot/scenes/vehicles/humvee.tscn) ·
@@ -410,7 +523,7 @@ pitch that stayed after accelerating, and two wheels off the ground in the 20 m/
 
 ---
 
-## 11. Tank
+## 12. Tank
 
 Script: [`tank_controller.gd`](../godot/scripts/vehicles/tank_controller.gd) ·
 Scene: [`tank.tscn`](../godot/scenes/vehicles/tank.tscn) ·
@@ -443,12 +556,13 @@ throttle it stops from 16.8 m/s in 21.8 m; pivot turn 30°/s; no measurable roll
 flat ground; an empty tank on a 20° slope, nose 45° off the fall line, doesn't move. A probe
 also found it holds on 25° facing up, down or across, and climbs 25° from a standstill.
 
-**Turret & barrel:** mouse X turns `TurretPivot` (`turret_mouse_sensitivity = 0.0018`);
-mouse Y elevates `BarrelPivot` within −5°…+15°. Both are plain `Node3D`s, not simulated.
+**Turret & barrel:** mouse X turns `TurretPivot` (`turret_mouse_sensitivity = 0.0018` × the
+player's multiplier); mouse Y elevates `BarrelPivot` within −5°…+15° (invert Y flips it).
+Both are plain `Node3D`s, not simulated.
 
 **Cannon:** a high-explosive shell, hitscan from `Muzzle` (1,800 m, every 3.5 s, ray mask
 World + Players + Vehicles). At the impact it detonates an
-[`Explosion`](#6-health--damage) credited to the occupant:
+[`Explosion`](#7-health--damage) credited to the occupant:
 
 | Export | Default | Notes |
 |---|---|---|
@@ -481,7 +595,7 @@ on the turret, and the camera rides on it.
 
 ---
 
-## 12. Jet
+## 13. Jet
 
 Script: [`jet_controller.gd`](../godot/scripts/vehicles/jet_controller.gd) ·
 Scene: [`jet.tscn`](../godot/scenes/vehicles/jet.tscn) ·
@@ -501,7 +615,8 @@ braking are applied in code). Damping modes are set to **replace**, so the proje
 | Drag | `2.6 × v²` + `0.12 × lift × CL` (induced) | Top speed ≈ 240 m/s; hard turns bleed energy |
 | Sideslip | Lateral velocity decays at 2.5/s × (v / 110) | |
 
-**Fly-by-wire (rate command):** the mouse moves a self-centring virtual stick. The stick
+**Fly-by-wire (rate command):** the mouse moves a self-centring virtual stick
+(`mouse_sensitivity = 0.012` × the player's multiplier; invert Y flips pitch). The stick
 commands a body rotation *rate* (pitch 1.2, roll 3.0, yaw 0.45 rad/s at 110 m/s, scaled by
 `(v/110)²`). Torque = `inertia × (target − current) × 6`. On top of that:
 
@@ -517,7 +632,7 @@ commands a body rotation *rate* (pitch 1.2, roll 3.0, yaw 0.45 rad/s at 110 m/s,
 throttle; hard turn ≈ 137° in 6 s while bleeding ≈ 40 m/s (140 → 101 m/s).
 
 **Weapons:** 20 mm hitscan cannon (`LMB`, alternating barrels, tracers) and free-fall bombs
-(`RMB`, 4 carried, one rearms every 10 s) — damage in [Health & damage](#6-health--damage).
+(`RMB`, 4 carried, one rearms every 10 s) — damage in [Health & damage](#7-health--damage).
 
 **Ground:** `Space` applies the wheel brakes (60 kN).
 

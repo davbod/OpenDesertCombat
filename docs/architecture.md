@@ -70,7 +70,30 @@ Layers are named in `godot/project.godot`:
 
 ## 3. Scene & Node Hierarchy
 
-`res://scenes/maps/test_desert.tscn` is the main scene (`run/main_scene`):
+**Boot flow.** `res://scenes/ui/main_menu.tscn` is the main scene (`run/main_scene`). Two
+autoloads exist, and neither holds match state:
+
+| Autoload | Class | Job |
+|---|---|---|
+| `Settings` | `UserSettings` | User preferences (mouse, FOV, volume, fullscreen) in `user://settings.cfg` |
+| `Game` | `GameFlow` | Scene changes: `start_match(settings)`, `quit_to_menu()`, `quit_game()` |
+
+```
+main_menu.tscn ── Play → map + match options ── Game.start_match(MatchSettings)
+                     │   instantiate the map, GameFlow.inject_settings(map, settings),
+                     │   then a deferred, guarded SceneTree.change_scene_to_node()
+                     ▼
+               the map (GameUI inside) ── Esc → Quit to menu ── Game.quit_to_menu()
+                     └── round over → Restart (MatchManager.request_restart → same settings)
+                                    → Back to menu
+```
+
+Running a map directly (the editor's *Run Current Scene*, the tests' `_load_map()`, or
+`$GODOT --path godot/ res://scenes/maps/test_desert.tscn`) skips the menus: nothing is
+injected, so `MatchManager` creates default `MatchSettings` and the player starts alive at
+the map's `Player` position.
+
+The test map:
 
 ```
 TestDesertMap (Node3D — test_desert.gd)
@@ -101,9 +124,33 @@ TestDesertMap (Node3D — test_desert.gd)
 ├── OPFORHumveeSpawn          VehicleSpawn → BaseOPFOR    spawns "OPFORHumvee"
 ├── AlphaHumveeSpawn          VehicleSpawn → Alpha        spawns "AlphaHumvee" once Alpha is held
 │
-└── GameHUD                   ← game_hud.tscn (CanvasLayer)
-    └── KitSelectMenu         ← kit_select.tscn (deploy menu; last child so it draws on top)
+├── MapArea                   Playable area (1000×1000 m around the bases): map overview bounds
+│
+└── GameUI                    ← game_ui.tscn (Node, process ALWAYS) — the local player's UI
+    ├── GameHUD               CanvasLayer 1, PAUSABLE — tickets, capture panel, banners
+    ├── DeployLayer (10)      └── DeployScreen    team, kit, spawn on the MapOverview
+    ├── ScoreboardLayer (20)  └── Scoreboard      hold Tab; never takes input
+    ├── PauseLayer (30)       └── PauseMenu       Esc; contains the SettingsMenu
+    ├── RoundEndLayer (40)    └── RoundEndScreen  victory/defeat, final scores
+    └── RoundEndTimer         winner banner first, then the round-end screen
 ```
+
+A higher layer draws on top. Screens never change the game: they emit signals, and `GameUI`
+turns those into `MatchManager.request_*()` calls (each returns `""` or a reason to show).
+`GameUI` only reacts to its own participant (the first `is_local` one), and after every
+change it asks the match to pause or resume, sets the mouse mode and gates the soldier's
+input (`PlayerController.input_enabled`).
+
+| Open screen | Pauses (single-player) | Mouse | `Esc` | `Tab` |
+|---|---|---|---|---|
+| none | no | captured | opens pause | scoreboard |
+| Deploy (after death / at join) | **no** — the respawn timer runs | visible | pause on top | scoreboard on top |
+| Deploy, *Change team / kit* | yes | visible | closes it | scoreboard |
+| Pause (and Settings inside) | yes | visible | back out of Settings, then close | focus navigation |
+| Round end | no (tickets stop; spawns and suicide are refused) | visible | ignored | ignored |
+
+With `MatchSettings.allow_pause = false` (multiplayer, later), `request_pause` refuses and
+the pause menu opens as an unpaused overlay that says so.
 
 Vehicles are spawned at runtime as children of their `VehicleSpawn` (with
 `top_level = true`), so `find_child("Tank")` still finds them. The `Humvee` nodes and scene
@@ -120,12 +167,13 @@ The match rules live in a few small scripts with one job each:
 | `Teams` | static class | Team ids, names, colours, `of(node)`, friendly-fire rule |
 | `Kits` | static class | Kit definitions (health, speed, listed weapons) |
 | `ConquestManager` | node | Tickets: bleed, death cost, win condition |
-| `MatchManager` | node | Participants, spawn validation, respawn timer, kill credit, score |
+| `MatchManager` | node | Participants, spawn validation, respawn timer, kill credit, score; pause, suicide and restart requests; round end |
+| `MatchSettings` | data (`Resource`) | One match's options: map, tickets, respawn time, friendly fire, allow pause, deploy on join |
 | `Participant` | data (`RefCounted`) | One soldier's match state |
 | `CapturePoint` | `Area3D` | Flag ownership and capture progress (also main bases) |
 | `SpawnPoint` | `Marker3D` | Infantry spawn owned by a flag |
 | `VehicleSpawn` | `Marker3D` | One vehicle per spot, owned by a flag; wreck, abandon, respawn |
-| `HealthComponent` | node | Health, damage, death; applies the friendly-fire rule |
+| `HealthComponent` | node | Health, damage, death; asks `MatchManager.allows_damage()` before a teammate's hit applies |
 
 Ownership has one model: **everything belongs to a flag.** Main bases are flags that can't
 be captured, so a spawn point or vehicle spawn at a base works exactly like one at a
@@ -141,18 +189,26 @@ HealthComponent.died(attacker)
     │       ├─→ killer = participant_for(attacker) (through a vehicle's occupant if needed):
     │       │       kills += 1, score += 10
     │       └─→ ConquestManager.on_player_killed(victim.team)   (−1 ticket)
-    └─→ PlayerController._on_player_died()          (client)
-            ├─→ hide player mesh, disable collision
-            └─→ KitSelectMenu.show_menu(match, participant)
-                    └─→ [team → kit → spawn point (only ones the team holds), DEPLOY]
+    ├─→ PlayerController._on_player_died()          (body)
+    │       └─→ hide player mesh, disable collision
+    └─→ MatchManager.participant_died → GameUI      (local UI)
+            └─→ DeployScreen.open(match, participant)
+                    └─→ [team → kit → spawn point (map or list; only ones the team holds), DEPLOY]
                             └─→ (queued until MatchManager.time_until_spawn() == 0)
                                     └─→ deploy_requested(team, kit_id, spawn_point)
-                                            └─→ PlayerController → MatchManager.request_spawn()
-                                                    ├─→ rejected → menu shows the reason
+                                            └─→ GameUI → MatchManager.request_spawn()
+                                                    ├─→ rejected → DeployScreen.report_spawn_failed(reason)
                                                     └─→ approved → PlayerController.spawn_at(transform, team, kit)
                                                             ├─→ team tint, kit health + speed
                                                             └─→ placed at SpawnPoint.get_spawn_transform()
 ```
+
+**Match options.** `MatchSettings` is the single source of truth: `GameFlow` puts a copy on
+the map's `MatchManager` before the map enters the tree, and `MatchManager._enter_tree()`
+creates defaults when nothing was injected. Tickets, respawn time and friendly fire are read
+from it; nothing global carries over from one match to the next. *Suicide* is
+`request_suicide()` (no kill credit, −1 ticket, +1 death); *Change team / kit* stores the
+choices on the deploy screen for the next deploy.
 
 What is *not* authoritative yet: damage is applied by whoever fires (hitscan in the
 shooter's script, explosions in `Explosion.detonate()` called by the projectile or tank),
@@ -195,12 +251,12 @@ killed.
 ## 6. Health & Death
 
 `HealthComponent` is a plain `Node` added as a direct child of every actor that can take
-damage — see [Gameplay Systems §6](gameplay_systems.md#6-health--damage) for members,
+damage — see [Gameplay Systems §7](gameplay_systems.md#7-health--damage) for members,
 signals and damage sources.
 
 | Actor | `max_health` | On death |
 |---|---|---|
-| Player | 100 (kit 75–110) | Deploy menu; respawn after the 10 s timer |
+| Player | 100 (kit 75–110) | Deploy screen; deploy again after the respawn timer (10 s by default) |
 | Utility vehicle | 200 | Occupant killed and ejected; wreck stays 4 s; its `VehicleSpawn` respawns it after `respawn_delay` |
 | Jet | 250 | As above; also loses thrust and controls, and takes crash damage from impact speed |
 | Helicopter | 300 | As above |
@@ -222,15 +278,24 @@ signals and damage sources.
   defaults; the `unsafe_*` family stays off, since the duck-typed vehicle contract would
   trip it.
 - **`class_name` on every game script**, so scenes and scripts refer to classes by name.
-- **`@onready` for child node references** (`$Path`). Lookups of other scene nodes are done
-  once in `_ready` with `get_tree().root.find_child("Name", true, false)`, so map layout can
-  change without breaking scripts. This assumes one local player; bots and multiplayer
-  need per-player wiring instead.
-- **No autoloads for game state.** State lives in scene nodes (`ConquestManager`,
-  `MatchManager`, `CapturePoint`, `VehicleSpawn`) so a map scene is self-contained and
-  testable headlessly. Static helper classes (`Teams`, `Kits`) hold shared constants;
-  `Teams.friendly_fire` is the one static setting and should move into per-match settings
-  before multiplayer.
+- **`@onready` for child node references** (`$Path`, `%Unique`). Lookups of other scene
+  nodes go through groups (`match_manager`, `game_ui`, `map_area`, `capture_points`,
+  `spawn_points`, `vehicle_spawns`) or are done once in `_ready`, so map layout can change
+  without breaking scripts. `PlayerController` no longer wires any menu; `GameUI` binds to
+  the local participant.
+- **Two autoloads, no match state in them.** `Settings` (user preferences) and `Game`
+  (scene changes). Match state lives in scene nodes (`ConquestManager`, `MatchManager`,
+  `CapturePoint`, `VehicleSpawn`), so a map scene is self-contained and testable headlessly;
+  match options arrive as a `MatchSettings` resource. Static helper classes (`Teams`, `Kits`,
+  `Maps`, `UiStyle`) hold shared constants only.
+- **Reach autoloads through their accessors, never by bare name, in class scripts:**
+  `UserSettings.get_instance()` and `GameFlow.get_instance()` (null when absent). A
+  `--script` test run compiles every class script before autoload names exist, so a bare
+  `Settings.x` or `Game.x` fails to compile and breaks every suite.
+- **Mouse and pause ownership.** Only `GameUI._refresh()` (in a match) and `MainMenu`
+  write `Input.mouse_mode`; only `MatchManager.request_pause()` pauses the tree. Gameplay
+  timers pass `process_always = false` to `create_timer()` so they stop while paused; UI
+  nodes that must work while paused use `PROCESS_MODE_ALWAYS`.
 - **Tune with exports.** Gameplay numbers are `@export`s on the node so they can be tuned in
   the editor or overridden per instance on a map.
 - **Every milestone ships a headless test** (see below).
@@ -249,13 +314,32 @@ code alone.
 | Test | Covers | Checks | Runtime |
 |---|---|---|---|
 | `teams_test.gd` | Friendly fire, vehicle teams, death → ticket, team respawn, capture, hold, bleed, contest, game over | 44 | ≈ 17 s |
-| `match_test.gd` | Participants, kill credit, spawn rules, flag spawns, deploy menu, lost flags, main bases, vehicle wreck/abandon/respawn | 59 | ≈ 17 s |
+| `match_test.gd` | Participants, kill credit, spawn rules, flag spawns, deploy screen API, lost flags, main bases, vehicle wreck/abandon/respawn | 59 | ≈ 17 s |
 | `jet_flight_test.gd` | Takeoff, climb, cruise, hard turn, stall (neither may cause crash damage), gentle landing, crash | 18 | ≈ 48 s |
 | `combat_test.gd` | Rifle and RPG against soldiers, friendly fire, tank HE direct hit and splash with kill credit, helicopter rocket and bomb credit after the pilot bails out, splash on a multi-shape vehicle, bomb direct hit, ticket bleed rate | 33 | ≈ 25 s |
 | `handling_test.gd` | Handling baseline with pass bands: soldier walk, sprint and jump; utility vehicle acceleration, speed, handbrake distance, turn rate, tilt, roll in the full-lock turn (leans out, at most 5°, all four wheels down) and how the roll settles after it (at most one overshoot); tank speed, turn at speed, braking distance, pivot turn and tilt; helicopter climb, hands-off drift, yaw and forward flight. Also: `W` drives the utility vehicle and tank nose first, `A` turns them left, an empty tank holds on a 20° ramp, and crossing a diagonal ground crease at 15 m/s jolts the utility vehicle's roll by at most 300 °/s² | 43 | ≈ 75 s |
 | `vehicle_camera_test.gd` | The tank's chase camera follows the turret (turned by mouse motion) while the hull keeps its heading or pivots underneath (the stabiliser holds the gun's world heading through a hull pivot), keeps its pitch as the barrel elevates; the sight camera (`V`) looks along the gun; leaving and re-entering restore the soldier's camera and the turret camera | 28 | ≈ 7 s |
+| `settings_test.gd` | User settings: defaults, missing/corrupt file, save/load round trip, clamping, change signals, look delta, isolation from the real file | 42 | < 1 s |
+| `session_test.gd` | Direct vs injected match settings, no leaks between matches, deploy on join, pause, suicide, round end, restart, quit to menu, bad map path, `to_dict`/`from_dict` | 69 | ≈ 4 s |
+| `game_ui_test.gd` | `Esc`/`Tab` via real input events, controller bindings, screen stacking, pause rules, mouse capture and input gating, a refused restart, the whole menu loop, the unpaused overlay when pausing is off | 74 | ≈ 2 s |
+| `menus_test.gd` | Main menu pages and keyboard focus, map list and match options into a real match, ticket steps, community links (unknown URLs refused), settings panel live apply / save / reset, pause menu buttons, Back and status, no-pause mode | 96 | ≈ 1 s |
+| `look_settings_test.gd` | Sensitivity multiplier and invert Y in the soldier, helicopter, tank turret and jet stick; FOV on the camera, clamped, carried into vehicles and following live changes; no look while input is off | 25 | < 1 s |
+| `scoreboard_test.gd` | Score table sorting, local highlight, dead marker, row limit, no mouse or focus; live refresh (also over the deploy screen); round-end victory/defeat, final table, status line, restart with the same options, back to menu | 59 | ≈ 1 s |
+| `deploy_screen_test.gd` | `MapArea` bounds and the fallback box, overview geometry (view rect, markers, fanned spawns, picking, follow mode), team at join, kit/spawn selection (only the chosen button selected), map clicks and list in sync, captured and lost flags, queued deploy, CHANGE mode, minimap follow mode, drawing runs headless | 97 | ≈ 8 s |
 
 Tests run in real time (physics at 60 Hz).
+
+**Settings isolation.** The `Settings` autoload reads `user://settings.cfg` at start-up, so
+`test_base` points it at a per-process file (`user://settings_test_<pid>.cfg`) in
+`_initialize`, resets it to defaults, and deletes the file in `_finish`. A test can never
+read or overwrite a developer's real settings, and parallel runs don't collide.
+
+**Scene-flow helpers.** `_load_map(path, settings = null)` injects `MatchSettings` the way
+the main menu does; `_await_scene_change()` waits for `Game.start_match()` /
+`quit_to_menu()` and re-points `map`; `_press(button)` presses a UI button;
+`_send_action(action, pressed)` pushes a real input event (so `Esc`/`Tab` go through
+`GameUI._input()`). Tests reach the autoloads through test_base's `user_settings` and
+`game_flow` members.
 
 **Handling baseline.** `handling_test.gd` drives the soldier, utility vehicle, tank and
 helicopter through the real input actions (`Input.action_press`) on open, flat ground and
@@ -309,4 +393,11 @@ per suite), as annotations for failing checks, and on the run's summary page.
 **Visual checks:** for UI and look-and-feel, a scripted *windowed* run (same `SceneTree`
 pattern, without `--headless`) can save screenshots with
 `root.get_texture().get_image().save_png()`. Disable the player's input processing in such
-scripts, or keystrokes that reach the window will move the player.
+scripts, or keystrokes that reach the window will move the player. The 4.3 screens have
+three: `tests/visual/menus_shots.gd`, `deploy_shots.gd` and `scores_shots.gd`. Each one
+saves its shots to `user://screenshots/4_3/<script>_<shot>_<w>x<h>.png` and prints the paths.
+Godot swallows its own `--resolution` before a script can read it, so the size is a user
+argument after `--`, which `tests/visual/shot_window.gd` turns into a plain window of that
+size. Run them at 1920×1080 and 1280×720:
+`"$GODOT" --path godot/ --script res://tests/visual/menus_shots.gd -- --size 1280x720`.
+`deploy_shots.gd -- --dry-run` runs headless and only checks that every shot sets up.

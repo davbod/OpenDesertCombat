@@ -1,4 +1,6 @@
 ## Teams — single source of truth for team ids, names, colours and the friendly-fire rule.
+## Whether friendly fire is on is a per-match option (MatchSettings.friendly_fire), asked
+## through MatchManager.allows_damage(); nothing here carries over from one match to the next.
 ## Team ids are plain ints so they serialise cleanly for bots and network peers later.
 ## Any actor with a `team: int` property takes part: players report their own team,
 ## vehicles report their crew's team (NONE when empty).
@@ -10,11 +12,6 @@ const NONE: int = 0
 const USMC: int = 1  ## Blue
 const OPFOR: int = 2  ## Red
 const PLAYABLE: Array[int] = [USMC, OPFOR]
-
-## When false, damage between two members of the same team is ignored.
-## Self-damage (including to the vehicle you're in) and damage with no attacker (crashes,
-## falls) always apply.
-static var friendly_fire: bool = false
 
 
 static func name_of(team: int) -> String:
@@ -63,10 +60,13 @@ static func of(node: Object) -> int:
 	return NONE
 
 
-## True when this hit should be ignored because both sides are on the same team.
-## A vehicle counts as its occupant, so your own rockets or bombs still hurt the vehicle you're in.
+## True when this hit is between two members of the same team (a pure function: whether such
+## a hit applies is the match's call, see MatchManager.allows_damage()).
+## Self-damage (including to the vehicle you're in) and damage with no attacker (crashes,
+## falls) are never friendly fire. A vehicle counts as its occupant, so your own rockets or
+## bombs still hurt the vehicle you're in.
 static func is_friendly_fire(attacker: Object, victim: Object) -> bool:
-	if friendly_fire or attacker == null or victim == null or attacker == victim:
+	if attacker == null or victim == null or attacker == victim:
 		return false
 	if is_instance_valid(victim) and "occupant" in victim and victim.get("occupant") == attacker:
 		return false

@@ -12,7 +12,7 @@ var conquest: ConquestManager
 var match_mgr: MatchManager
 var alpha: CapturePoint
 var bravo: CapturePoint
-var kit_menu: KitSelectMenu
+var deploy: DeployScreen
 var hud: GameHUD
 var tank: Node3D
 
@@ -26,17 +26,17 @@ func _run() -> void:
 	match_mgr = _find("MatchManager") as MatchManager
 	alpha = _find("CapturePointAlpha") as CapturePoint
 	bravo = _find("CapturePointBravo") as CapturePoint
-	kit_menu = _find("KitSelectMenu") as KitSelectMenu
+	deploy = _find("DeployScreen") as DeployScreen
 	hud = _find("GameHUD") as GameHUD
 	tank = _find("Tank") as Node3D
-	if not (player and conquest and match_mgr and alpha and bravo and kit_menu and hud and tank):
+	if not (player and conquest and match_mgr and alpha and bravo and deploy and hud and tank):
 		_fail("test_desert.tscn is missing a required node")
 		_finish()
 		return
 	# Speed things up: 2 s per capture swing, near-instant deploy
 	alpha.capture_time = 2.0
 	bravo.capture_time = 2.0
-	match_mgr.respawn_time = 0.1
+	match_mgr.settings.respawn_time = 0.1
 	conquest.point_captured.connect(func(n: String, t: int) -> void: events.append([n, t]))
 	await _ticks(30)
 
@@ -73,9 +73,9 @@ func _test_friendly_fire() -> void:
 	_check(is_equal_approx(hc.current_health, hp - 35.0), "self-damage applies")
 	hc.take_damage(5.0, null)
 	_check(is_equal_approx(hc.current_health, hp - 40.0), "damage with no attacker (crash/fall) applies")
-	Teams.friendly_fire = true
+	match_mgr.settings.friendly_fire = true
 	hc.take_damage(5.0, friend)
-	Teams.friendly_fire = false
+	match_mgr.settings.friendly_fire = false
 	_check(is_equal_approx(hc.current_health, hp - 45.0), "teammate damage applies when friendly fire is on")
 	hc.reset()
 	friend.queue_free()
@@ -118,13 +118,13 @@ func _test_death_and_team_respawn() -> void:
 	player.health_component.take_damage(1000.0, enemy)
 	_check(not player.is_alive(), "player is dead")
 	_check(conquest.tickets[Teams.USMC] == usmc_before - 1, "USMC lost one ticket for the death (%d → %d)" % [usmc_before, conquest.tickets[Teams.USMC]])
-	_check(kit_menu.visible, "deploy menu is shown on death")
+	_check(deploy.is_open(), "deploy screen is shown on death")
 
-	kit_menu.select_team(Teams.OPFOR)
-	kit_menu.select_kit(3)  # Sniper, 75 hp
+	deploy.select_team(Teams.OPFOR)
+	deploy.select_kit(3)  # Sniper, 75 hp
 	var spawn := _find("SpawnOPFOR") as SpawnPoint
-	_check(kit_menu.selected_spawn == spawn, "deploy menu defaults to the OPFOR main base")
-	kit_menu._on_confirm_pressed()
+	_check(deploy.selected_spawn == spawn, "deploy screen defaults to the OPFOR main base")
+	deploy.confirm()
 	await _ticks(30)
 	var flat := _flat_dist(player, spawn)
 	_check(player.is_alive(), "player respawned")
@@ -156,7 +156,7 @@ func _test_capture_and_hold() -> void:
 
 func _test_vehicle_capture_and_contest() -> void:
 	print("\n-- USMC tank neutralises and recaptures Alpha; equal numbers hold the flag")
-	# Direct team switch for the test (the real flow is death → deploy menu)
+	# Direct team switch for the test (the real flow is death → deploy screen)
 	player.set_team(Teams.USMC)
 	player.participant.team = Teams.USMC
 	player._enter_vehicle(tank)

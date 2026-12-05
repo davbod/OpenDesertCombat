@@ -1,0 +1,44 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/game_ui.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/ui/game_hud.tscn" id="2_hud"]
+[ext_resource type="PackedScene" path="res://scenes/ui/deploy_screen.tscn" id="3_deploy"]
+[ext_resource type="PackedScene" path="res://scenes/ui/scoreboard.tscn" id="4_scoreboard"]
+[ext_resource type="PackedScene" path="res://scenes/ui/pause_menu.tscn" id="5_pause"]
+[ext_resource type="PackedScene" path="res://scenes/ui/round_end_screen.tscn" id="6_round_end"]
+
+[node name="GameUI" type="Node"]
+process_mode = 3
+script = ExtResource("1_script")
+
+[node name="GameHUD" parent="." instance=ExtResource("2_hud")]
+unique_name_in_owner = true
+process_mode = 1
+
+[node name="DeployLayer" type="CanvasLayer" parent="."]
+layer = 10
+
+[node name="DeployScreen" parent="DeployLayer" instance=ExtResource("3_deploy")]
+unique_name_in_owner = true
+
+[node name="ScoreboardLayer" type="CanvasLayer" parent="."]
+layer = 20
+
+[node name="Scoreboard" parent="ScoreboardLayer" instance=ExtResource("4_scoreboard")]
+unique_name_in_owner = true
+
+[node name="PauseLayer" type="CanvasLayer" parent="."]
+layer = 30
+
+[node name="PauseMenu" parent="PauseLayer" instance=ExtResource("5_pause")]
+unique_name_in_owner = true
+
+[node name="RoundEndLayer" type="CanvasLayer" parent="."]
+layer = 40
+
+[node name="RoundEndScreen" parent="RoundEndLayer" instance=ExtResource("6_round_end")]
+unique_name_in_owner = true
+
+[node name="RoundEndTimer" type="Timer" parent="."]
+process_mode = 1
+one_shot = true

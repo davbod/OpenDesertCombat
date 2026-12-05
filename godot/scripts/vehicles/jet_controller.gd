@@ -125,10 +125,14 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_occupied or is_destroyed:
 		return
-	# Mouse is a virtual stick: Y = pitch (pull back = nose up), X = roll
+	# Mouse is a virtual stick: Y = pitch (pull back = nose up), X = roll. The user's
+	# sensitivity multiplier and invert-Y apply on top of the tuned mouse_sensitivity.
 	if event is InputEventMouseMotion:
-		stick_pitch = clampf(stick_pitch + event.relative.y * mouse_sensitivity, -1.0, 1.0)
-		stick_roll = clampf(stick_roll - event.relative.x * mouse_sensitivity, -1.0, 1.0)
+		var relative := (event as InputEventMouseMotion).relative
+		var user_settings := UserSettings.get_instance()
+		var d: Vector2 = user_settings.look_delta(relative) if user_settings else relative
+		stick_pitch = clampf(stick_pitch + d.y * mouse_sensitivity, -1.0, 1.0)
+		stick_roll = clampf(stick_roll - d.x * mouse_sensitivity, -1.0, 1.0)
 
 
 func _physics_process(delta: float) -> void:

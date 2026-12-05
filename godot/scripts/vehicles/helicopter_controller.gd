@@ -69,10 +69,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not is_occupied:
 		return
 
-	# Mouse controls cyclic (pitch and roll)
+	# Mouse controls cyclic (pitch and roll), with the user's sensitivity multiplier and
+	# invert-Y on top of the tuned cyclic_sensitivity
 	if event is InputEventMouseMotion:
-		cyclic_pitch = clampf(cyclic_pitch + event.relative.y * cyclic_sensitivity, -max_cyclic_deflection, max_cyclic_deflection)
-		cyclic_roll = clampf(cyclic_roll - event.relative.x * cyclic_sensitivity, -max_cyclic_deflection, max_cyclic_deflection)
+		var relative := (event as InputEventMouseMotion).relative
+		var user_settings := UserSettings.get_instance()
+		var d: Vector2 = user_settings.look_delta(relative) if user_settings else relative
+		cyclic_pitch = clampf(cyclic_pitch + d.y * cyclic_sensitivity, -max_cyclic_deflection, max_cyclic_deflection)
+		cyclic_roll = clampf(cyclic_roll - d.x * cyclic_sensitivity, -max_cyclic_deflection, max_cyclic_deflection)
 
 
 func _physics_process(delta: float) -> void:

@@ -2,8 +2,8 @@
 
 > Sprints are prioritised against the pillars in [Design Goals](design_goals.md).
 > *Last updated 2026-12-05 — Sprints 1–3, 4.1, 4.2, Hardening (except deleting the merged
-> branches and the old worktree), the Godot 4.7.2 upgrade and the Jolt switch with the vehicle
-> fixes done and play-tested. **Next:** 4.3 (menus).*
+> branches and the old worktree), the Godot 4.7.2 upgrade, the Jolt switch with the vehicle
+> fixes and 4.3 (menus) done and play-tested. **Next:** 4.4 (large maps).*
 > Known problems are tracked under [Known issues](#known-issues), each with the milestone
 > that fixes it.
 >
@@ -145,12 +145,15 @@ From the 2026-11-27 review; fixes the [Known issues](#known-issues) marked *Hard
 - [x] Play-test checklist: utility vehicle, tank, helicopter, jet take-off and crash, soldier on slopes and stepping onto vehicles. Four rounds, 2026-12-04/05: the utility vehicle's boat-like rocking and then its hard roll edge on hills were fixed (suspension force, then dampers 1.5 / 5.5); the tank camera now follows the turret, which is stabilised; everything else passed
 
 ### 4.3 Menus
-- [ ] Main menu: Play (map select) / Settings / Quit, plus community links (Discord, GitHub, devlog) — game no longer boots straight into the test map
-- [ ] Match options when starting a game: tickets, respawn time, friendly fire (moves `Teams.friendly_fire` into per-match settings)
-- [ ] Deploy screen replacing `KitSelectMenu`: team → kit → spawn point on a map overview (the overview is reused by the 4.4 minimap)
-- [ ] `Esc` pause menu: Resume, Change team/kit, Suicide (replaces the temporary `K` key), Settings, Quit to menu
-- [ ] Settings persisted to `user://settings.cfg`: mouse sensitivity, invert Y, FOV, volume, fullscreen
-- [ ] `Tab` scoreboard (MatchManager already tracks kills, deaths and score); end-of-round screen with restart / back to menu
+- [x] Main menu: Play (map select) / Settings / Quit, plus a community link bar (GitHub for now; Discord and a devlog join when they exist) — the game no longer boots straight into the test map
+- [x] Match options when starting a game: tickets, respawn time, friendly fire (`Teams.friendly_fire` is gone; `MatchSettings` is injected per match)
+- [x] Deploy screen replacing `KitSelectMenu`: team → kit → spawn point on a map overview. `MapOverview` is reused by the 4.4 minimap (`interactive = false`, `show_spawns = false`, `follow_radius` ≈ 250, `follow_target` = the player)
+- [x] `Esc` pause menu: Resume, Change team/kit, Suicide (replaces the temporary `K` key), Settings, Quit to menu
+- [x] Settings persisted to `user://settings.cfg`: mouse sensitivity, invert Y, FOV, volume, fullscreen
+- [x] `Tab` scoreboard; end-of-round screen with restart / back to menu
+- [x] Gamepad buttons for the menus (A, B, Start, Back)
+- [x] Screens checked in a window at 1920×1080 and 1280×720 (screenshot scripts in `tests/visual/`); layout fixes from that run are in
+- [x] Hands-on play-test of the menus (2026-12-04/05): map hover tooltips, `Enter` to deploy, pause → Change team / kit → Suicide, round end → Restart / Back to menu all pass. A controller is still untried
 
 ### 4.4 Large maps
 - [ ] Graybox first: lay out the first original map on the flat 8 km ground — two main bases (airfield/helipad + armour) 3–4 km apart, 3–5 neutral flags 600–1,200 m apart — and tune distances, flag count and vehicle mix in play-tests before any sculpting
@@ -207,7 +210,7 @@ italic note says which milestone fixes it.*
 - [ ] **Vehicles and the player read `Input` directly** (5 scripts), so only the local keyboard can drive anything. Bots and network clients need a controls abstraction that local input, a bot brain or the network can fill. *5.0*
 - [ ] **`PlayerController` is soldier and local player in one** — body, weapons and health are mixed with camera, HUD and menu wiring (found with `find_child`). A second soldier (bot) would take over the local HUD and menu. *5.0*
 - [ ] **Damage is applied by whoever fires** (hitscan in the shooter's script, blasts in `Explosion.detonate()` called by the projectile or tank) — fine single-player, not authoritative for multiplayer. *Sprint 6*
-- [ ] `Teams.friendly_fire` is a static, global setting; it belongs in per-match settings. *4.3 match options*
+- [x] `Teams.friendly_fire` was a static, global setting. *Fixed in 4.3: it is a `MatchSettings` option, applied through `MatchManager.allows_damage`.*
 - [x] Unused tank exports `linear_damping_ground` and `turret_turn_speed`. *Removed in Hardening.*
 - [ ] The helicopter's second seat position is defined but unused. *When multi-seat vehicles arrive*
 
