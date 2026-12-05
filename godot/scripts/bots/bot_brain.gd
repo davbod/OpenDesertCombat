@@ -11,7 +11,7 @@
 class_name BotBrain
 extends Node
 
-enum State { HUNT, ENGAGE, PATROL, UNSTICK }
+enum State { HUNT, ENGAGE, PATROL, UNSTICK, FORMATION_MOVE, BOUND, OVERWATCH, TAKE_COVER, PEEK }
 
 const HIT_RADIUS: float = 0.35  ## Half-width of a soldier as a target, in metres (tests use it too)
 const SOLDIER_CHEST: float = 0.3  ## Aim height above a soldier's origin (the origin is the capsule centre)
@@ -31,6 +31,23 @@ const LOS_GRACE: float = 0.5  ## Line of sight lost for less than this does not 
 const UNSTICK_JUMP_TIME: float = 0.6  ## Jump while still pushing forward: hops a low obstacle
 const UNSTICK_SIDESTEP_TIME: float = 0.4
 const UNSTICK_REVERSE_TIME: float = 0.6
+const SUPP_CONE_GAIN: float = 1.5
+const SUPP_PAUSE_GAIN: float = 3.0
+const SUPP_BURST_CUT: float = 0.5
+const SUPP_REACTION_GAIN: float = 1.0
+const AREA_FIRE_CONE_SCALE: float = 2.0
+const AREA_FIRE_PAUSE_SCALE: float = 1.5
+const AREA_FIRE_CLEAR: float = 15.0
+const COVER_ARRIVE: float = 1.0
+const COVER_RETRY: float = 1.5
+const COVER_SEARCH_DIST: float = 20.0
+const PEEK_MIN: float = 2.5
+const PEEK_MAX: float = 4.0
+const MAX_HIDE: float = 6.0
+const PEEK_TIME: float = 1.8
+const MAX_PINNED: float = 12.0
+const COVER_COOLDOWN: float = 8.0
+const THREAT_MOVED: float = 10.0
 
 @export var aim_cone_deg: float = 3.5  ## Half-angle of the random aim offset, re-rolled per burst
 @export var reaction_min: float = 0.6
@@ -46,6 +63,8 @@ var body: PlayerController
 var state: State = State.HUNT
 var target: Node3D = null  ## The living enemy's body in the world (their vehicle while seated), or null
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()  ## Tests set rng.seed
+var squad: BotSquad = null  ## Set by the director; reset() keeps it
+var order_override: SquadOrder = null  ## Tests: used instead of the squad's order
 
 var _mm: MatchManager = null
 var _target_p: Participant = null
@@ -75,6 +94,26 @@ var _unstick_side: float = 1.0
 
 func _init() -> void:
 	rng.randomize()
+
+
+## The override, else the squad's order for this bot, else null (no squad: the old behaviour).
+func current_order() -> SquadOrder:
+	if order_override:
+		return order_override
+	if squad and body:
+		return squad.order_for(body)
+	return null
+
+
+## The aim cone widened by suppression.
+func effective_cone_deg() -> float:
+	return aim_cone_deg * (1.0 + SUPP_CONE_GAIN * suppression_value())
+
+
+func suppression_value() -> float:
+	if body == null or body.suppression == null:
+		return 0.0
+	return body.suppression.value
 
 
 ## Forget the target and any state of the last life. Called by the body on spawn and despawn.
