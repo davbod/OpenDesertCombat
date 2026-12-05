@@ -1,0 +1,187 @@
+## Headless test for the weapons HUD (phase 1): the weapon panel on foot and in a vehicle, the
+## ammo count and its colours, weapon names, the reload bar and [R] RELOAD prompt, the low-ammo
+## hint, the RESUPPLYING / RESUPPLIED bar and the controls hint. The soldier's weapons and
+## resupply tracker are driven directly through their public surface.
+## Run with godot/tests/run_all.sh, or alone from the repository root (after an --import pass):
+##   <godot> --headless --path godot/ --script res://tests/weapons_hud_test.gd
+## Exits non-zero if any check fails. Shared helpers live in test_base.gd.
+
+extends "res://tests/test_base.gd"
+
+const RANGE_POS := Vector3(-300, 0, 200)  ## Empty desert, far from flags and buildings
+const DT := 1.0 / 60.0
+
+var player: PlayerController
+var hud: GameHUD
+var weapons: WeaponInventory
+
+
+func _run() -> void:
+	if not _load_map(TEST_DESERT):
+		_finish()
+		return
+	player = _find("Player") as PlayerController
+	hud = _find("GameHUD") as GameHUD
+	if not (player and hud and player.weapons and player.resupply and hud.weapon_panel):
+		_fail("test_desert.tscn is missing the player, the HUD, or the weapon panel")
+		_finish()
+		return
+	weapons = player.weapons
+	await _ticks(10)
+	_spawn(Teams.USMC)
+	await _frames(3)
+
+	await _test_visibility()
+	await _test_ammo_label()
+	await _test_weapon_names()
+	_test_no_pips()
+	await _test_colours()
+	await _test_reload_prompt()
+	await _test_reload_bar()
+	await _test_low_ammo_hint()
+	await _test_resupply_bar()
+	_test_controls_hint()
+	_finish()
+
+
+func _spawn(team: int) -> void:
+	player.spawn_at(Transform3D(Basis(), RANGE_POS + Vector3(0, 1.0, 0)), team, 0)
+
+
+## Sets the active weapon's rounds and lets the HUD draw a few frames.
+func _set_rounds(in_mag: int, reserve: int) -> void:
+	var state := weapons.current()
+	state.in_mag = in_mag
+	state.reserve = reserve
+	await _frames(3)
+
+
+func _test_visibility() -> void:
+	print("\n-- The panel shows on foot and hides in a vehicle")
+	_check(hud.weapon_panel.visible, "panel is visible on foot")
+	player.is_in_vehicle = true
+	await _frames(3)
+	_check(not hud.weapon_panel.visible, "panel is hidden in a vehicle")
+	player.is_in_vehicle = false
+	await _frames(3)
+	_check(hud.weapon_panel.visible, "panel is back on foot")
+
+
+func _test_ammo_label() -> void:
+	print("\n-- The count follows the magazine and the reserve")
+	_check(hud.ammo_label.text == "30 / 150", "label reads \"30 / 150\" at spawn (got \"%s\")" % hud.ammo_label.text)
+	weapons.tick(DT, true)  # One press: one round
+	weapons.tick(DT, false)
+	await _frames(3)
+	_check(hud.ammo_label.text == "29 / 150", "label reads \"29 / 150\" after one shot (got \"%s\")" % hud.ammo_label.text)
+
+
+func _test_weapon_names() -> void:
+	print("\n-- The weapon name follows the team and the active slot")
+	_check(hud.weapon_name_label.text == "M16A2", "USMC rifle shows M16A2 (got \"%s\")" % hud.weapon_name_label.text)
+	weapons.switch_to(1)
+	await _frames(3)
+	_check(hud.weapon_name_label.text == "SMAW", "USMC launcher shows SMAW after switching (got \"%s\")" % hud.weapon_name_label.text)
+	_spawn(Teams.OPFOR)
+	await _frames(3)
+	_check(hud.weapon_name_label.text == "AKM", "OPFOR rifle shows AKM (got \"%s\")" % hud.weapon_name_label.text)
+	weapons.switch_to(1)
+	await _frames(3)
+	_check(hud.weapon_name_label.text == "RPG-7", "OPFOR launcher shows RPG-7 after switching (got \"%s\")" % hud.weapon_name_label.text)
+	_spawn(Teams.USMC)
+	await _frames(3)
+
+
+func _test_no_pips() -> void:
+	print("\n-- No pip nodes")
+	var pips := 0
+	for node in hud.weapon_panel.find_children("*", "", true, false):
+		if String(node.name).to_lower().contains("pip"):
+			pips += 1
+	_check(pips == 0, "no pip nodes exist under the weapon panel (found %d)" % pips)
+
+
+func _test_colours() -> void:
+	print("\n-- The count is amber below a third and red at 0")
+	await _set_rounds(30, 150)
+	_check(hud.ammo_label.get_theme_color("font_color") == GameHUD.AMMO_COLOR_NORMAL, "full magazine is the normal colour")
+	await _set_rounds(10, 150)
+	_check(hud.ammo_label.get_theme_color("font_color") == GameHUD.AMMO_COLOR_NORMAL, "10 of 30 is not yet amber")
+	await _set_rounds(9, 150)
+	_check(hud.ammo_label.get_theme_color("font_color") == GameHUD.AMMO_COLOR_LOW, "9 of 30 is amber")
+	await _set_rounds(0, 150)
+	_check(hud.ammo_label.get_theme_color("font_color") == GameHUD.AMMO_COLOR_EMPTY, "0 in the magazine is red")
+
+
+func _test_reload_prompt() -> void:
+	print("\n-- [R] RELOAD shows at 0 in the magazine")
+	await _set_rounds(5, 150)
+	_check(not hud.reload_prompt.visible, "no prompt with rounds in the magazine")
+	await _set_rounds(0, 150)
+	_check(hud.reload_prompt.visible and hud.reload_prompt.text == "[R] RELOAD", "prompt reads [R] RELOAD at 0 in the magazine")
+
+
+func _test_reload_bar() -> void:
+	print("\n-- The reload bar shows during a reload only")
+	await _set_rounds(10, 150)
+	_check(not hud.reload_bar.visible, "reload bar is hidden before a reload")
+	var result := weapons.request_reload()
+	_check(result == "", "reload accepted")
+	await _seconds(1.0)
+	_check(hud.reload_bar.visible, "reload bar is visible during the reload")
+	_check(hud.reload_bar.value > 0.2 and hud.reload_bar.value < 0.9, "reload bar is part way (%.2f)" % hud.reload_bar.value)
+	_check(not hud.reload_prompt.visible, "the prompt hides during a reload")
+	await _seconds(1.5)
+	_check(not weapons.current().is_reloading(), "reload finished")
+	await _frames(3)
+	_check(not hud.reload_bar.visible, "reload bar is hidden after the reload")
+
+
+func _test_low_ammo_hint() -> void:
+	print("\n-- The low-ammo hint shows once per crossing and clears after 3 s")
+	await _set_rounds(30, 100)
+	_check(not hud.low_ammo_hint.visible, "no hint at 130 of 180 rounds")
+	await _set_rounds(0, 40)  # 40 / 180 = 22 %
+	_check(hud.low_ammo_hint.visible, "hint appears below 25 %")
+	_check(hud.low_ammo_hint.text.begins_with("LOW AMMO"), "hint text starts with LOW AMMO")
+	await _seconds(1.0)
+	_check(hud.low_ammo_hint.visible, "hint is still up after 1 s")
+	await _seconds(2.5)
+	_check(not hud.low_ammo_hint.visible, "hint clears after 3 s")
+	await _seconds(0.5)
+	_check(not hud.low_ammo_hint.visible, "hint does not return while still low (once per crossing)")
+	await _set_rounds(30, 150)
+	await _set_rounds(0, 10)
+	_check(hud.low_ammo_hint.visible, "hint returns on a new crossing")
+	hud.show_low_ammo_hint(0.1)
+	await _seconds(0.4)
+	_check(not hud.low_ammo_hint.visible, "show_low_ammo_hint honours its duration")
+	await _set_rounds(30, 150)
+
+
+func _test_resupply_bar() -> void:
+	print("\n-- RESUPPLYING, then RESUPPLIED, then the bar hides")
+	var tracker := player.resupply
+	await _frames(3)
+	_check(not hud.resupply_bar.visible, "resupply bar is hidden while idle")
+	tracker.duration = 1.0
+	tracker.elapsed = 0.5
+	tracker.state = ResupplyTracker.RESUPPLYING
+	await _frames(3)
+	_check(hud.resupply_bar.visible and hud.resupply_label.text == "RESUPPLYING", "bar shows RESUPPLYING")
+	_check(absf(hud.resupply_progress.value - 0.5) < 0.01, "bar progress follows the tracker (%.2f)" % hud.resupply_progress.value)
+	tracker.resupply_now()
+	await _frames(3)
+	_check(hud.resupply_bar.visible and hud.resupply_label.text == "RESUPPLIED", "bar shows RESUPPLIED once complete")
+	await _seconds(2.5)
+	_check(not hud.resupply_bar.visible, "bar hides about 2 s after RESUPPLIED")
+	tracker.state = ResupplyTracker.IDLE
+	tracker.elapsed = 0.0
+	await _frames(3)
+	_check(not hud.resupply_bar.visible, "bar stays hidden when idle again")
+
+
+func _test_controls_hint() -> void:
+	print("\n-- The controls hint")
+	var hint := hud.get_node("ControlsHint") as Label
+	_check(hint.text.contains("R: Reload"), "ControlsHint mentions R: Reload")
