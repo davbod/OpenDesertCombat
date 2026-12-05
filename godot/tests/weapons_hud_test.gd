@@ -164,6 +164,9 @@ func _test_resupply_bar() -> void:
 	var tracker := player.resupply
 	await _frames(3)
 	_check(not hud.resupply_bar.visible, "resupply bar is hidden while idle")
+	# The real tracker resets any forced state on its next physics tick, so
+	# pause it while this test drives the state by hand.
+	tracker.set_physics_process(false)
 	tracker.duration = 1.0
 	tracker.elapsed = 0.5
 	tracker.state = ResupplyTracker.RESUPPLYING
@@ -179,6 +182,7 @@ func _test_resupply_bar() -> void:
 	tracker.elapsed = 0.0
 	await _frames(3)
 	_check(not hud.resupply_bar.visible, "bar stays hidden when idle again")
+	tracker.set_physics_process(true)
 
 
 func _test_controls_hint() -> void:
