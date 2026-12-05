@@ -182,9 +182,10 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 - [x] `weapons_test`, `resupply_test`, `weapons_hud_test`
 
 ### Phase 2: kit loadouts (with 5.1)
-- [ ] M16A2 single and 3-round burst (no auto), cycled with a fire-mode key; AKM single and auto
-- [ ] AT launcher (SMAW / RPG-7) on the Engineer only; other kits lose it (owner decision D4), and bots must field Engineers against armour
-- [ ] Kit weapon names in `kits.gd` follow the 1991 mapping (M249 / RPK for the Medic, M40A1 / SVD for the Sniper, M9 / pistol secondary)
+- [x] M16A2 burst and single (no auto), AKM auto and single, cycled with `B` (`fire_mode`); mode shown in the weapon panel
+- [x] AT launcher (SMAW / RPG-7) on the Engineer only; other kits have one weapon slot (owner decision D4). Still open: bots do not use the launcher yet, so they cannot field it against armour
+- [x] Kit cards show the team's real designations (`Kits.weapon_names`: M16A2 / AKM, plus SMAW / RPG-7 for the Engineer)
+- [ ] Medic M249 / RPK, Sniper M40A1 / SVD and the M9 / Makarov secondary: those kits carry the team rifle until the weapons are built
 - [ ] Vehicle ammo per the owner's decision (D10): finite shells, rockets, cannon rounds and bombs, refilled at friendly flags and base rearm pads
 - [ ] Hit zones, damage falloff and vehicle armour classes for small arms
 - [ ] Phase 3 and later: projectile bullets with gravity and drag (D3), Sniper zeroing, bots using ammo, server-side inventories in Sprint 6

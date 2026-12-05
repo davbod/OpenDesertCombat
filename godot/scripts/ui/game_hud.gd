@@ -21,6 +21,7 @@ class_name GameHUD
 @onready var weapon_panel: Control = $WeaponPanel if has_node("WeaponPanel") else null
 @onready var weapon_name_label: Label = $WeaponPanel/VBox/WeaponName if has_node("WeaponPanel/VBox/WeaponName") else null
 @onready var ammo_label: Label = $WeaponPanel/VBox/AmmoLabel if has_node("WeaponPanel/VBox/AmmoLabel") else null
+@onready var fire_mode_label: Label = $WeaponPanel/VBox/FireModeLabel if has_node("WeaponPanel/VBox/FireModeLabel") else null
 @onready var reload_bar: ProgressBar = $WeaponPanel/VBox/ReloadBar if has_node("WeaponPanel/VBox/ReloadBar") else null
 @onready var reload_prompt: Label = $WeaponPanel/VBox/ReloadPrompt if has_node("WeaponPanel/VBox/ReloadPrompt") else null
 @onready var resupply_bar: Control = $WeaponPanel/VBox/ResupplyBar if has_node("WeaponPanel/VBox/ResupplyBar") else null
@@ -194,6 +195,10 @@ func _update_weapon_panel(delta: float = 0.0) -> void:
 
 	if weapon_name_label:
 		weapon_name_label.text = state.def.display_name
+	if fire_mode_label:
+		# "BURST [B]" while the weapon has a choice of modes; the launcher just says SEMI
+		var mode_text := state.def.mode_name(state.fire_mode())
+		fire_mode_label.text = "%s  [B]" % mode_text if state.has_mode_choice() else mode_text
 	if ammo_label:
 		ammo_label.text = "%d / %d" % [state.in_mag, state.reserve]
 		var color := AMMO_COLOR_NORMAL

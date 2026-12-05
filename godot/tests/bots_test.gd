@@ -41,6 +41,7 @@ func _run() -> void:
 	await _test_steers_round_wall()
 	await _test_unsticks()
 	await _test_line_of_sight()
+	await _test_burst_rifle()
 	await _test_aim_live()
 	await _test_reload()
 	await _test_patrol()
@@ -170,6 +171,24 @@ func _test_line_of_sight() -> void:
 	_remove(target)
 
 
+func _test_burst_rifle() -> void:
+	print("\n-- A USMC bot (M16A2, burst mode) still fights")
+	var target := _make_target(FIELD + Vector3(0, 0, -10), false, Teams.OPFOR)
+	var bot := await _new_bot(FIELD, 0.0, 31, Teams.USMC)
+	bot.walk_speed = 0.0
+	bot.sprint_speed = 0.0
+	_check(bot.weapons.current().fire_mode() == WeaponDef.FireMode.BURST and bot.weapons.held_trigger_repeats, "the bot's M16A2 is on BURST and its held trigger repeats")
+	var shots: Array = [0]
+	bot.weapons.fired.connect(func(_slot: int) -> void: shots[0] += 1)
+	var health := _hc(target)
+	await _seconds(6.0)
+	_check(shots[0] >= 6, "it keeps firing bursts (%d rounds in 6 s)" % shots[0])
+	_check(BIG_HEALTH - health.current_health > 0.0, "and hits (%.0f damage)" % (BIG_HEALTH - health.current_health))
+	_check(bot.weapons.active_slot == 0 and bot.weapons.states.size() == 1, "it carries the rifle only")
+	_remove(bot)
+	_remove(target)
+
+
 func _test_aim_live() -> void:
 	print("\n-- Aim in play (bot rooted, target alive and still)")
 	var near := await _damage_dealt(10.0, 8.0, 21, true)
@@ -275,28 +294,28 @@ func _test_isolation() -> void:
 # --- Helpers ---
 
 ## A bot on the OPFOR side standing at `pos` (feet height is handled) facing `yaw`, brain seeded.
-func _new_bot(pos: Vector3, yaw: float, seed_value: int) -> PlayerController:
+func _new_bot(pos: Vector3, yaw: float, seed_value: int, team: int = Teams.OPFOR) -> PlayerController:
 	var bot := (load(PLAYER_SCENE) as PackedScene).instantiate() as PlayerController
 	bot.is_bot = true
 	bot.display_name = "Bot %d" % seed_value
 	bot.name = "Bot_%d" % seed_value
-	bot.team = Teams.OPFOR
+	bot.team = team
 	map.add_child(bot)
 	await _ticks(2)
 	bot._brain.rng.seed = seed_value
-	bot.spawn_at(Transform3D(Basis(Vector3.UP, yaw), pos + Vector3(0, 1.0, 0)), Teams.OPFOR, 0)
+	bot.spawn_at(Transform3D(Basis(Vector3.UP, yaw), pos + Vector3(0, 1.0, 0)), team, 0)
 	await _ticks(2)
 	return bot
 
 
 ## A USMC stand-in soldier (capsule on the Players layer, with health) registered in the match.
-func _make_target(pos: Vector3, invincible: bool) -> CharacterBody3D:
+func _make_target(pos: Vector3, invincible: bool, team: int = Teams.USMC) -> CharacterBody3D:
 	var script := GDScript.new()
 	script.source_code = "extends CharacterBody3D\nvar team: int = 0\n"
 	script.reload()
 	var body := CharacterBody3D.new()
 	body.set_script(script)
-	body.set("team", Teams.USMC)
+	body.set("team", team)
 	body.collision_layer = 2
 	body.collision_mask = 0
 	var shape := CollisionShape3D.new()
@@ -313,7 +332,7 @@ func _make_target(pos: Vector3, invincible: bool) -> CharacterBody3D:
 	body.name = "Dummy"
 	map.add_child(body)
 	body.global_position = pos + Vector3(0, 0.9, 0)
-	mm.register(body, "Dummy", Teams.USMC)
+	mm.register(body, "Dummy", team)
 	return body
 
 

@@ -56,6 +56,7 @@ var _message: String = ""
 var _message_left: float = 0.0
 var _team_buttons: Dictionary = {}  # team id -> Button
 var _kit_buttons: Array[Button] = []  # by kit id
+var _kit_weapon_labels: Array[Label] = []  # by kit id; the weapon designations follow the team
 var _spawn_buttons: Dictionary = {}  # SpawnPoint -> Button
 var _spawn_list: VBoxContainer
 
@@ -128,6 +129,8 @@ func select_team(team: int) -> void:
 		selected_spawn = null
 	selected_team = team
 	_show_pressed(_team_buttons.values(), _team_buttons.get(team))
+	for i in range(_kit_weapon_labels.size()):
+		_kit_weapon_labels[i].text = Kits.weapon_names(i, team)
 	_update_title()
 	overview.set_team(team)
 	_refresh_spawn_buttons()
@@ -499,7 +502,9 @@ func _make_kit_card(kit: Dictionary, group: ButtonGroup) -> Button:
 	lines.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(lines)
 	lines.add_child(UiStyle.make_label(kit["name"] as String, UiStyle.FONT_SUBHEADING, UiStyle.TEXT))
-	lines.add_child(UiStyle.make_label(kit["weapon"] as String, UiStyle.FONT_BODY, UiStyle.TEXT_DIM))
+	var weapon_label := UiStyle.make_label(Kits.weapon_names(kit["id"] as int, selected_team), UiStyle.FONT_BODY, UiStyle.TEXT_DIM)
+	_kit_weapon_labels.append(weapon_label)
+	lines.add_child(weapon_label)
 	var stats := "Health %d   Speed %d%%" % [roundi(kit["health"] as float), roundi((kit["speed"] as float) * 100.0)]
 	lines.add_child(UiStyle.make_label(stats, UiStyle.FONT_SMALL + 2, UiStyle.TEXT_DIM))
 	return card
