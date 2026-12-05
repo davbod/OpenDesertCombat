@@ -378,7 +378,7 @@ code alone.
 | `weapons_hud_test.gd` | Weapon panel name, ammo and colours, reload bar and prompt, low-ammo hint, dry-fire flash, RESUPPLYING / RESUPPLIED bar, hidden in a vehicle, controls hint | 42 | ≈ 10 s |
 | `controls_test.gd` | `SoldierControls`: Input map to move, look and edges, held keys and one-shot edges, a bot driven through the same path, the Input map has no effect on a bot, bots never take the human's camera, HUD or `is_local` | 49 | ≈ 7 s |
 | `bots_test.gd` | `BotBrain`: aim maths, picks a target at once, closes in, steers round a wall, unsticks over a low wall, fires only with line of sight, aim at 3, 10 and 120 m, reload, patrol to a flag, reset on death, camera and HUD untouched | 43 | ≈ 52 s |
-| `bot_match_test.gd` | `BotDirector`: kill-switch, zero bots, fill (3 and 4 bots, names, flags), deploy at team spawns, spawn and kit choice, respawn timing, kill credit and ticket cost, a 16-per-team scoreboard | 27 | ≈ 3 s |
+| `bot_match_test.gd` | `BotDirector`: kill-switch, zero bots, fill (3 and 4 bots, names, flags), deploy at team spawns, spawn and kit choice, respawn timing, kill credit and ticket cost, a round-over stop, a 16-per-team scoreboard with dimmed living-bot names | 31 | ≈ 3 s |
 | `bots_e2e_test.gd` | Director on, Test Desert, 2 bots per team: an enemy bot closes in on a standing human, fires and lands a hit (fixed seeds); the human's camera and HUD are unchanged | 7 | ≈ 3 s |
 
 Tests run in real time (physics at 60 Hz).

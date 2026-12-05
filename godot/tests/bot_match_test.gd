@@ -20,6 +20,7 @@ func _run() -> void:
 		_test_spawn_choice()
 		await _test_respawn()
 		await _test_scoring()
+	await _test_round_over()
 	await _test_scoreboard_full()
 	BotDirector.enabled = false
 	_finish()
@@ -94,13 +95,13 @@ func _test_fill_and_deploy() -> void:
 			usmc_bots += 1
 		elif p.team == Teams.OPFOR:
 			opfor_bots += 1
-	_check(usmc_bots == 3 and opfor_bots == 4, "3 USMC bots and 4 OPFOR bots (%d / %d)" % [usmc_bots, opfor_bots])
+	_check(usmc_bots == 4 and opfor_bots == 4, "4 USMC bots and 4 OPFOR bots (%d / %d)" % [usmc_bots, opfor_bots])
 	_check(flags_ok, "bots are is_bot, not is_local, and participant_for(bot) resolves")
 	var expected: Array[String] = []
-	for i in range(1, 8):
+	for i in range(1, 9):
 		expected.append("Bot %d" % i)
 	names.sort()
-	_check(names == expected, "names run Bot 1 to Bot 7 (%s)" % [names])
+	_check(names == expected, "names run Bot 1 to Bot 8 (%s)" % [names])
 	_check(_find("Player") == player, "find_child(\"Player\") still resolves to the human")
 
 	# Joined without a respawn wait, so the director deploys them on its first tick. Look
@@ -117,7 +118,7 @@ func _test_fill_and_deploy() -> void:
 				var flat := Vector2(bot.global_position.x - spawn.global_position.x, bot.global_position.z - spawn.global_position.z)
 				near = near or flat.length() <= spawn.spread_radius + 1.0
 			at_spawn = at_spawn and near
-	_check(deployed == 7, "all 7 bots deployed (%d)" % deployed)
+	_check(deployed == 8, "all 8 bots deployed (%d)" % deployed)
 	_check(at_spawn, "each bot stands at one of its team's spawns")
 
 
@@ -195,6 +196,45 @@ func _test_scoring() -> void:
 	_check(match_mgr.get_tickets(vp.team) == tickets - conquest.kill_ticket_cost, "the victim's team lost %d ticket (%d to %d)" % [conquest.kill_ticket_cost, tickets, match_mgr.get_tickets(vp.team)])
 
 
+## A living bot's NAME cell is dimmed; a dead bot's and the human's are not.
+func _check_name_dimming(table: ScoreTable, first_bot: PlayerController) -> void:
+	_kill(first_bot)
+	await _ticks(2)
+	table.refresh()
+	var living_dim := 0
+	var living_bad := 0
+	var dead_dim := 0
+	var dead_seen := 0
+	var human_dim := 0
+	for team: int in Teams.PLAYABLE:
+		for i in range(table.get_rows(team).size()):
+			var p := table.get_rows(team)[i]
+			var dimmed := table.get_row_cells(team, i)[ScoreTable.Cell.NAME].get_theme_color("font_color") == UiStyle.TEXT_DIM
+			if not p.is_bot:
+				human_dim += 1 if dimmed else 0
+			elif p.alive:
+				living_dim += 1 if dimmed else 0
+				living_bad += 0 if dimmed else 1
+			else:
+				dead_seen += 1
+				dead_dim += 1 if dimmed else 0
+	_check(living_dim > 0 and living_bad == 0, "every living bot's name is dimmed (%d, %d not)" % [living_dim, living_bad])
+	_check(dead_seen > 0 and dead_dim == 0, "a dead bot's name is not dimmed (%d dead)" % dead_seen)
+	_check(human_dim == 0, "the human's name is not dimmed")
+
+
+func _test_round_over() -> void:
+	print("\n-- Round over")
+	if not await _start(1):
+		return
+	var bot := director.bots[0]
+	await _seconds(0.5)
+	bot.controls.fire = true
+	match_mgr.round_over = true
+	await _ticks(2)
+	_check(not bot.controls.fire, "a living bot's controls are cleared once the round is over")
+
+
 func _test_scoreboard_full() -> void:
 	print("\n-- Scoreboard with 16 bots a side")
 	director = null
@@ -204,7 +244,12 @@ func _test_scoreboard_full() -> void:
 	root.add_child(table)
 	table.setup(match_mgr, player.participant)
 	table.refresh()
-	_check(_bot_count() == 31, "16 a side fills with 31 bots (%d)" % _bot_count())
+	var director_ref: PlayerController = null
+	for p in match_mgr.get_participants():
+		if p.is_bot and p.actor is PlayerController:
+			director_ref = p.actor
+			break
+	_check(_bot_count() == 32, "16 a side fills with 32 bots (%d)" % _bot_count())
 	_check(table.max_rows >= 17, "16 bots plus the human fit max_rows (%d)" % table.max_rows)
 	_check(table.get_hidden_count(Teams.USMC) == 0 and table.get_hidden_count(Teams.OPFOR) == 0, "no team shows a +more line")
 	var shown := 0
@@ -214,5 +259,6 @@ func _test_scoreboard_full() -> void:
 			shown += 1
 			var p := table.get_rows(team)[i]
 			named = named and (p.is_bot == table.get_row_text(team, i)[1].begins_with("Bot ") or not p.is_bot)
-	_check(shown == 32 and named, "all 32 rows listed, bots by name (%d)" % shown)
+	_check(shown == 33 and named, "all 33 rows listed, bots by name (%d)" % shown)
+	await _check_name_dimming(table, director_ref)
 	table.queue_free()

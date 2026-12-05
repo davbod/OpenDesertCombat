@@ -23,7 +23,7 @@ const BOTS_MAX: int = 16
 @export var friendly_fire: bool = false  ## Damage between teammates applies
 @export var allow_pause: bool = true  ## Single-player: menus pause the SceneTree. Multiplayer sets it to false
 @export var deploy_on_join: bool = false  ## Soldiers join on the deploy screen, not at the map's Player position
-@export_range(0, 16, 1) var bots_per_team: int = 4  ## AI soldiers each team is filled up to (humans count towards it); 0 = none
+@export_range(0, 16, 1) var bots_per_team: int = 4  ## AI soldiers on each team, on top of any humans; 0 = none
 
 
 func to_dict() -> Dictionary:

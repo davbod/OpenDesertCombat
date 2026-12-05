@@ -37,12 +37,17 @@ func _physics_process(_delta: float) -> void:
 			match_manager.request_spawn(p, p.team, choose_kit(p.team), spawn)
 
 
-## Tops each playable team up to settings.bots_per_team, counting everyone already in it.
+## Gives each playable team settings.bots_per_team bots. Humans are not counted: which team a
+## human deploys on is only decided later, so counting them would leave the teams lopsided.
 func fill_teams() -> void:
 	if match_manager == null:
 		return
 	for team: int in Teams.PLAYABLE:
-		var need := match_manager.settings.bots_per_team - match_manager.get_team_participants(team).size()
+		var have := 0
+		for p in match_manager.get_team_participants(team):
+			if p.is_bot:
+				have += 1
+		var need := match_manager.settings.bots_per_team - have
 		for i in range(maxi(need, 0)):
 			spawn_bot(team)
 

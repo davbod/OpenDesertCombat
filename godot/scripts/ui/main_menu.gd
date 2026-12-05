@@ -364,7 +364,7 @@ func _build_play_page() -> Control:
 	slot = SettingsMenu.add_row(box, "Bots per team")
 	bots_slider = SettingsMenu.make_slider(MatchSettings.BOTS_MIN, MatchSettings.BOTS_MAX, 1.0)
 	bots_slider.value = defaults.bots_per_team
-	bots_slider.tooltip_text = "AI soldiers each team is filled up to; you count towards your own team. 0 for none"
+	bots_slider.tooltip_text = "AI soldiers on each team, on top of any human players. 0 for none"
 	_bind_value(bots_slider, SettingsMenu.value_label_of(slot), func(v: float) -> String: return "%d" % roundi(v))
 	slot.add_child(bots_slider)
 

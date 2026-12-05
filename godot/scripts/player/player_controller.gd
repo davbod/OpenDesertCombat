@@ -232,7 +232,8 @@ func _consume_edges() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if is_in_vehicle or _is_dead:
+	var round_over := _match != null and _match.round_over
+	if is_in_vehicle or _is_dead or (is_bot and round_over):
 		if is_bot:
 			controls.clear_all()
 		weapons.tick(delta, false)  # Timers keep running; nothing fires

@@ -517,11 +517,11 @@ miss almost everything at range and become dangerous close up. `aim_cone_deg` is
 `BotBrain` if the feel needs changing.
 
 **Spawning and respawn.** `BotDirector` is added by `MatchManager` when `bots_per_team` is
-above 0. It tops up each team to `bots_per_team` (humans on a team count towards it, so one
-human on USMC with 4 per team gives 3 USMC bots and 4 OPFOR bots), naming them `Bot 1`,
+above 0. It gives each team `bots_per_team` bots on top of any humans (the human picks a team only
+at deploy, so they are not counted: 4 per team gives 4 bots a side), naming them `Bot 1`,
 `Bot 2` and so on. A dead bot is redeployed through `MatchManager.request_spawn()` as soon as
 the respawn timer allows, at the spawn its team holds nearest to a living enemy, with a random
-kit. Bot deaths cost tickets and give kill credit like anyone's. A living bot's name is dimmed on the
+kit. Bots stop moving and firing once the round is over. Bot deaths cost tickets and give kill credit like anyone's. A living bot's name is dimmed on the
 scoreboard.
 
 **Option.** *Bots per team* in the Play options: 0 to 16, default 4. `BotDirector.enabled` is
