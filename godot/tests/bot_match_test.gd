@@ -36,6 +36,9 @@ func _start(bots: int, respawn: float = 1.0) -> bool:
 	conquest = _find("ConquestManager") as ConquestManager
 	director = _find("BotDirector") as BotDirector
 	await _ticks(5)
+	if director:
+		for bot in director.bots:
+			bot._brain.body = null  # This suite is about the match, not the hunting: keep the brains silent
 	var ok := player != null and match_mgr != null and conquest != null
 	if not ok:
 		_fail("test_desert.tscn is missing a required node")
@@ -100,8 +103,9 @@ func _test_fill_and_deploy() -> void:
 	_check(names == expected, "names run Bot 1 to Bot 7 (%s)" % [names])
 	_check(_find("Player") == player, "find_child(\"Player\") still resolves to the human")
 
-	# Joined without a respawn wait, so the director deploys them straight away
-	await _seconds(0.5)
+	# Joined without a respawn wait, so the director deploys them on its first tick. Look
+	# straight away: later, vehicles and bodies at the spawn push a bot a few metres.
+	await _ticks(3)
 	var deployed := 0
 	var at_spawn := true
 	for bot in director.bots:
