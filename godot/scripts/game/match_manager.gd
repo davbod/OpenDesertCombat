@@ -61,6 +61,12 @@ func _ready() -> void:
 		var point := node as CapturePoint
 		if point:
 			point.captured.connect(_on_flag_changed.bind(point))
+	if BotDirector.enabled and settings.bots_per_team > 0:
+		var director := BotDirector.new()
+		director.name = "BotDirector"
+		director.match_manager = self
+		add_child(director)
+		director.fill_teams.call_deferred()
 
 
 func _exit_tree() -> void:

@@ -37,6 +37,9 @@ var game_flow: GameFlow
 
 
 func _initialize() -> void:
+	# The MatchSettings default is 4 bots a team; suites must never get them unasked.
+	# bots_test and bot_match_test switch it on and reset it in their teardown.
+	BotDirector.enabled = false
 	# Autoload nodes already exist here (their _ready runs later, and then loads from the
 	# redirected path, which is missing, so the defaults stay).
 	game_flow = GameFlow.get_instance()

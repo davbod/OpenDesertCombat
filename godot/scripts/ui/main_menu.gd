@@ -43,6 +43,7 @@ var map_buttons: Array[Button] = []  ## One per Maps.ALL entry, same order; meta
 var tickets_slider: HSlider
 var respawn_slider: HSlider
 var friendly_fire_check: CheckButton
+var bots_slider: HSlider
 var start_button: Button
 var back_button: Button  ## The Play panel's Back
 var link_buttons: Array[Button] = []  ## One per CommunityLinks.ALL entry, same order; meta "url"
@@ -120,6 +121,7 @@ func get_match_settings() -> MatchSettings:
 	s.tickets = int(tickets_slider.value)
 	s.respawn_time = respawn_slider.value
 	s.friendly_fire = friendly_fire_check.button_pressed
+	s.bots_per_team = roundi(bots_slider.value)
 	s.allow_pause = true
 	s.deploy_on_join = true
 	return s
@@ -160,7 +162,7 @@ func get_status() -> String:
 
 
 ## The value shown next to a Play-panel option ("300", "10 s", "Off"); `control` is
-## tickets_slider, respawn_slider or friendly_fire_check.
+## tickets_slider, respawn_slider, friendly_fire_check or bots_slider.
 func get_option_text(control: Control) -> String:
 	var slot := control.get_parent() as HBoxContainer
 	return SettingsMenu.value_label_of(slot).text if slot else ""
@@ -359,6 +361,13 @@ func _build_play_page() -> Control:
 	friendly_fire_check.toggled.connect(func(on: bool) -> void: ff_value.text = SettingsMenu.format_switch(on))
 	slot.add_child(friendly_fire_check)
 
+	slot = SettingsMenu.add_row(box, "Bots per team")
+	bots_slider = SettingsMenu.make_slider(MatchSettings.BOTS_MIN, MatchSettings.BOTS_MAX, 1.0)
+	bots_slider.value = defaults.bots_per_team
+	bots_slider.tooltip_text = "AI soldiers each team is filled up to; you count towards your own team. 0 for none"
+	_bind_value(bots_slider, SettingsMenu.value_label_of(slot), func(v: float) -> String: return "%d" % roundi(v))
+	slot.add_child(bots_slider)
+
 	box.add_child(SettingsMenu.spacer(12))
 	_status_label = UiStyle.make_label("", UiStyle.FONT_BODY, UiStyle.STATUS)
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -409,18 +418,18 @@ static func step_tickets(value: float, direction: int) -> float:
 
 
 ## Up / down through the Play panel in reading order: maps, tickets, respawn, friendly fire,
-## then START (Back is beside it). Geometry alone would skip the narrow switch.
+## bots per team, then START (Back is beside it). Geometry alone would skip the narrow switch.
 func _wire_play_focus() -> void:
 	var column: Array[Control] = []
 	column.assign(map_buttons)
-	column.append_array([tickets_slider, respawn_slider, friendly_fire_check, start_button] as Array[Control])
+	column.append_array([tickets_slider, respawn_slider, friendly_fire_check, bots_slider, start_button] as Array[Control])
 	for i in range(column.size()):
 		var c := column[i]
 		if i > 0:
 			c.focus_neighbor_top = c.get_path_to(column[i - 1])
 		if i < column.size() - 1:
 			c.focus_neighbor_bottom = c.get_path_to(column[i + 1])
-	back_button.focus_neighbor_top = back_button.get_path_to(friendly_fire_check)
+	back_button.focus_neighbor_top = back_button.get_path_to(bots_slider)
 	back_button.focus_neighbor_right = back_button.get_path_to(start_button)
 	start_button.focus_neighbor_left = start_button.get_path_to(back_button)
 
