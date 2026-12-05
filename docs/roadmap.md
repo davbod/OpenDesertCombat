@@ -235,6 +235,7 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 - [ ] Standalone Linux binary export
 
 ## Sprint 7: Atmosphere & Air Defence
+- [x] Night match option: Time of day switch in Match Options darkens the sky on Test Desert and Desert Outpost (`EnvironmentTimeOfDay`)
 - [ ] Mobile AA vehicle + fixed AA emplacements, guided SAM projectile
 - [ ] Full particle pass beyond the Community-track basics (rotor downwash, vehicle dust trails, burning wrecks)
 - [ ] Full audio pass (rotor loop, engine spool, distance/doppler, ambient desert wind)
