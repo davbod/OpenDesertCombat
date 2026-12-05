@@ -208,3 +208,16 @@ italic note says which milestone fixes it.*
 ### Before going public
 - [x] **`tools/odc-converter` and the Refractor format notes** — an extractor for *Battlefield 1942* archives contradicted the original-content policy. Removed, with the root `CMakeLists.txt` and the converter's `.gitignore` entries. *Done in Hardening*
 - [x] **Real product names in game** — real vehicle and weapon designations went against the "original vehicle and weapon designs" pillar. Replaced with generic names in game, docs and comments. *Done in Hardening*
+
+## Versioning & Playtest Release Pipeline
+- [ ] **SemVer + Alpha Tagging**: Follow `vMAJOR.MINOR.PATCH-alpha.N` scheme with in-game HUD version watermark
+- [ ] **Linux Tester Distribution Packaging**:
+  - Self-contained `.tar.gz` bundle (`OpenDesertCombat.x86_64` + `.pck` + `start.sh` permissions wrapper)
+  - `README_TESTERS.txt` with hardware/controls guide and Vulkan/OpenGL fallback commands
+- [ ] **GitHub Releases & CI/CD Export Pipeline**:
+  - GitHub Actions workflow triggering on `v*` tags to compile and package headless Linux release binaries
+  - Automatic GitHub Pre-release draft creation with changelog templates
+- [ ] **Playtester Feedback Loop**:
+  - In-game crash log instructions (`~/.local/share/godot/app_userdata/OpenDesertCombat/logs/godot.log`)
+  - GitHub Issue Template for playtest feedback (hardware, distro, steps to reproduce, targeted focus questions)
+  - Optional: Itch.io restricted/password-protected channel for friends using the Itch app (delta patch auto-updates)
