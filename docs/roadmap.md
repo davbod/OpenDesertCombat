@@ -1,9 +1,9 @@
 # OpenDesertCombat — Development Roadmap
 
 > Sprints are prioritised against the pillars in [Design Goals](design_goals.md).
-> *Last updated 2026-12-04 — Sprints 1–3, 4.1, 4.2, Hardening (except deleting the merged
-> branches and the old worktree), the Godot 4.7.2 upgrade and the Jolt switch with the two
-> vehicle fixes done (its play-test is still open). **Next:** 4.3 (menus).*
+> *Last updated 2026-12-05 — Sprints 1–3, 4.1, 4.2, Hardening (except deleting the merged
+> branches and the old worktree), the Godot 4.7.2 upgrade and the Jolt switch with the vehicle
+> fixes done and play-tested. **Next:** 4.3 (menus).*
 > Known problems are tracked under [Known issues](#known-issues), each with the milestone
 > that fixes it.
 >
@@ -16,7 +16,7 @@
 
 1. **Hardening** (Sprint 4) — combat fixes, ticket bleed, CI, repo hygiene, pre-public clean-up
 2. **Godot 4.7.2 upgrade** — its own PR, with CI green
-3. **Physics: Jolt + vehicle fixes** — its own PR, alongside 4.3; needs a play-test
+3. **Physics: Jolt + vehicle fixes** — its own PR, alongside 4.3; play-tested
 4. **4.3 Menus** — then the first devlog, once the visual baseline (C1) is in
 5. **4.4 Large maps** — graybox on flat ground first, then Terrain3D
 6. **Sprint 5** — starts with 5.0 (controls & soldier split), then bots and kit loadouts
@@ -138,11 +138,11 @@ From the 2026-11-27 review; fixes the [Known issues](#known-issues) marked *Hard
 - [x] Found while upgrading: **the game never ran on Jolt.** `3d/physics_engine="JoltPhysics3D"` isn't a registered name, so Godot silently used Godot Physics. The setting now says `GodotPhysics3D` explicitly (no behaviour change); the switch is the next milestone
 - [x] New warnings as errors: `missing_await`, `confusable_temporary_modification`
 
-### Physics: Jolt + vehicle fixes — alongside 4.3, needs a play-test
+### Physics: Jolt + vehicle fixes — alongside 4.3
 - [x] Switch `3d/physics_engine` to `"Jolt Physics"` (checked: a body launched at 1,000 m/s is clamped to Jolt's 500 m/s); rework the jet's crash check (Jolt spreads an impact's speed loss over several ticks, so the one-tick `crash_speed_loss` never fired): now the velocity change within 0.15 s while touching something, with no-damage checks for the hard turn, the stall and a gentle landing; re-measure `handling_test.gd` and re-pin its bands on purpose (soldier, helicopter and jet unchanged; see [Gameplay Systems](gameplay_systems.md) for the vehicles)
 - [x] Fix the tank so it drives: frictionless hull, and the controller applies the tracks as forces (power-limited drive, brakes that hold on slopes, sideways grip, commanded turn rate). 17 m/s top speed, 30°/s pivot, 15°/s at full speed; speed, turn, braking, tilt and a 20° slope hold are pinned
 - [x] Fix the utility vehicle's direction so `W` drives it nose first (negative engine force; `A` / `D` steer the natural way), pinned in `handling_test.gd`
-- [ ] Play-test checklist: utility vehicle, tank, helicopter, jet take-off and crash, soldier on slopes and stepping onto vehicles
+- [x] Play-test checklist: utility vehicle, tank, helicopter, jet take-off and crash, soldier on slopes and stepping onto vehicles. Four rounds, 2026-12-04/05: the utility vehicle's boat-like rocking and then its hard roll edge on hills were fixed (suspension force, then dampers 1.5 / 5.5); the tank camera now follows the turret, which is stabilised; everything else passed
 
 ### 4.3 Menus
 - [ ] Main menu: Play (map select) / Settings / Quit, plus community links (Discord, GitHub, devlog) — game no longer boots straight into the test map
