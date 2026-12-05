@@ -18,8 +18,10 @@ This is the one rule that's never bent. ODC is GPL-3.0 and must stay free to red
 - **No assets, map layouts, sounds, text or data from any commercial game**, including games
   that inspired ODC, even from copies you legally own. No extracting, tracing or "re-creating"
   them.
-- **Generic names in game:** "Attack Helicopter", "Main Battle Tank", "Assault Rifle". No real
-  product designations, manufacturer names, logos or trademarks.
+- **Era-true military designations, no brands:** weapons and vehicles are those of the 1991
+  Gulf War, named by their military designation (M16A2, M249, M1A1, T-72, AKM, RPG-7, HMMWV).
+  No manufacturer or brand names (Colt, Beretta, "Humvee"), trade names, logos or
+  trademarks, and every model is our own.
 - **Third-party assets** must be CC0, CC-BY or GPL-3.0-compatible. Add every one to
   `ASSETS.md` (author, licence, source link) in the same pull request.
 - **No secrets** (API keys, tokens, passwords) and no personal data in code, tests or commits.

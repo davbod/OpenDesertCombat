@@ -38,7 +38,7 @@ Every milestone should end with something people can watch, play or talk about.
 - [x] Name check — **keeping OpenDesertCombat**; "Open" means open terrain and open battle (it also happens to be open source). The only "DESERT COMBAT" trademark found was DICE's US-only class 9 registration, dead since 2013–14. Describe the game as *inspired by* Desert Combat and never use EA/DICE/Desert Combat logos or assets
 - [ ] Before an itch.io/Steam release: check the EU, UK and Swedish registers by hand on TMview (automated search couldn't reach them)
 - [x] Remove `tools/odc-converter`, the root `CMakeLists.txt` and the Refractor format notes from this repo — an extractor for *Battlefield 1942* archives contradicts the original-content policy. Removed in Hardening; they stay in git history if ever wanted for a separate repo
-- [x] Generic or invented in-game names instead of real vehicle and weapon designations — vehicle makers have taken shooters to court over this before. Done in Hardening: "Attack Helicopter", "Multirole Fighter", "Utility Vehicle", "Main Battle Tank", and kit weapons such as "Assault Rifle" and "SMG"; docs and comments use the same generic terms
+- [x] Generic or invented in-game names instead of real vehicle and weapon designations — vehicle makers have taken shooters to court over this before. Done in Hardening: "Attack Helicopter", "Multirole Fighter", "Utility Vehicle", "Main Battle Tank", and kit weapons such as "Assault Rifle" and "SMG"; docs and comments use the same generic terms. *Revised 2026-12-05 (owner decision): the game is set in the 1991 Gulf War and uses real military designations (M16A2, M1A1, T-72…); manufacturer and brand names (Colt, Beretta, "Humvee") stay out — see [CONTRIBUTING](../CONTRIBUTING.md)*
 - [x] CI: headless import + all test suites on every pull request (`.github/workflows/ci.yml`)
 - [ ] Repo storefront: description, topics, social preview image, README hero GIF, "follow development" links
 - [x] Contributor guide: `CONTRIBUTING.md` (setup, tests, style, PR rules), bug and feature issue forms, PR template
@@ -180,6 +180,7 @@ From the 2026-11-27 review; fixes the [Known issues](#known-issues) marked *Hard
 - [ ] Infantry bots: pick a flag your team doesn't hold, path there (Terrain3D navmesh), shoot visible enemies
 - [ ] Bots use the same deploy/spawn rules as humans; fill teams to a configurable size
 - [ ] Kit loadouts: real weapons and gadgets per kit (sniper rifle, LMG, SMG, AT mines, C4, medkits, grenades), so kits — and bots — play different roles
+- [ ] Faction-true equipment for the 1991 setting: per-team weapons per kit (USMC M16A2 / M249 / SMAW / M40A1 / M9; Iraqi Army AKM / RPK or PKM / RPG-7 / SVD / Tariq) and per-team vehicles (M998 HMMWV, M1A1, AH-1W, AV-8B against UAZ-469, T-72, Mi-24), renamed in game by designation
 - [ ] IFF: team-coloured name tags / markers for friendlies, crosshair name on enemies
 - [ ] Simple vehicle use (drive a utility vehicle or tank to a flag) — stretch
 
@@ -228,7 +229,7 @@ italic note says which milestone fixes it.*
 
 ### Before going public
 - [x] **`tools/odc-converter` and the Refractor format notes** — an extractor for *Battlefield 1942* archives contradicted the original-content policy. Removed, with the root `CMakeLists.txt` and the converter's `.gitignore` entries. *Done in Hardening*
-- [x] **Real product names in game** — real vehicle and weapon designations went against the "original vehicle and weapon designs" pillar. Replaced with generic names in game, docs and comments. *Done in Hardening*
+- [x] **Real product names in game** — real vehicle and weapon designations went against the "original vehicle and weapon designs" pillar. Replaced with generic names in game, docs and comments. *Done in Hardening*. *Revised 2026-12-05: military designations of the 1991 Gulf War are back by owner decision; brand names stay out*
 
 ## Versioning & Playtest Release Pipeline
 - [ ] **SemVer + Alpha Tagging**: Follow `vMAJOR.MINOR.PATCH-alpha.N` scheme with in-game HUD version watermark
