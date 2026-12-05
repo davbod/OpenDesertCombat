@@ -722,8 +722,15 @@ Loud sounds are tamed by a limiter on the SFX bus.
 **Buses and sliders.** Master, SFX, UI, Ambience and Music all feed Master. Settings has a slider for
 each (Master, Effects, Interface, Ambience, Music), stored as `master_volume`, `sfx_volume`,
 `ui_volume`, `ambience_volume` and `music_volume` (0 to 1) in the `[audio]` section. Defaults:
-1.0, 1.0, 1.0, 0.7, 0.7. A slider at 0 mutes its bus. The Music bus is empty until a licensed track is
-added.
+1.0, 1.0, 1.0, 0.7, 0.7. A slider at 0 mutes its bus. The Music bus carries the menu track.
+
+**Menu music.** `MusicPlayer` (`scripts/audio/music_player.gd`) plays `the_ridge_at_noon.mp3` (looped)
+on the Music bus while the main menu is open: `MainMenu._ready` starts it with a 1.0 s fade in,
+`MainMenu._exit_tree` fades it out over 1.0 s and frees it. The player hangs off the SceneTree root
+so the fade outlives the menu when a match starts; one exists at a time, and coming back during the
+fade-out reuses it. The fade moves the player's own volume, so the Music slider (on the bus) is
+unaffected. `Music.enabled` is the kill-switch (off in `test_base`). The track's licence is still to
+be re-checked, see CREDITS.md. No in-match music yet.
 
 **Sound events.**
 
@@ -745,7 +752,7 @@ added.
 | Resupply complete | `resupply_complete` | UI | For the local player |
 | Desert wind | `loop_desert_wind` | Ambience | Flat, -10 dB, random start, plays during a match and stops at round end |
 
-Not done: vehicle enter and exit sounds (the drafts were clipped), music, far and close gun layers,
+Not done: vehicle enter and exit sounds (the drafts were clipped), in-match music, far and close gun layers,
 reverb zones, suppression whiz-by. See the [roadmap](roadmap.md).
 
 ---
