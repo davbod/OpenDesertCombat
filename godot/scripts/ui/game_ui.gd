@@ -291,7 +291,7 @@ func _on_round_ended(_winning_team: int) -> void:
 	pause_menu.close()
 	scoreboard.close()
 	# The winner banner and the round-end screen must not sit behind black; a dead player sees
-	# the battlefield behind them
+	# the fight behind them
 	_end_death_view()
 	if participant and not participant.alive and _match and not spectator.is_active():
 		spectator.activate(_match, participant)

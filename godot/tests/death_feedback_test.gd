@@ -522,4 +522,4 @@ func _test_round_end_while_spectating() -> void:
 	_check(match_mgr.round_over, "the round ended")
 	_check(overlay.get_state() == DamageOverlay.State.CLEAR and not overlay.visible, "the overlay is clear")
 	_check(deploy_layer.visible and ui.get_death_view() == GameUI.DeathView.NONE, "the deploy layer is visible again")
-	_check(get_first_camera() == spectator, "the battlefield stays on screen behind the banner")
+	_check(get_first_camera() == spectator, "the fight stays on screen behind the banner")

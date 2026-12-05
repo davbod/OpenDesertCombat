@@ -1,5 +1,5 @@
 ## SpectatorCamera — the view after the local soldier dies: it orbits slowly around the part of
-## the battlefield where both armies are thickest.
+## the fight where both armies are thickest.
 ##
 ## GameUI creates exactly one (bots and PlayerController never do) and calls activate() once the
 ## death fade is black. The camera keeps within ground + MIN_AGL .. ground + MAX_AGL (never more
