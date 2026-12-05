@@ -15,6 +15,7 @@ gives identical files.
 | `explosions/` | `heavy`, `rocket` | AI-generated drafts | AI-generated draft, model and licence to be confirmed by the owner |
 | `vehicles/` | `tank_cannon`, `heli_rocket_pod`, `jet_cannon`, `jet_bomb_drop`, `tank_engine_loop`, `hmmwv_engine_loop`, `heli_rotor_loop`, `jet_engine_loop` | AI-generated drafts | AI-generated draft, model and licence to be confirmed by the owner |
 | `impacts/` | `sand`, `metal` | AI-generated drafts | AI-generated draft, model and licence to be confirmed by the owner |
+| `impacts/whiz_01`, `whiz_02` | Near-miss whiz-by | Derived by `tools/process_audio.py --derive-only` from the processed `impacts/metal_01` and `metal_02` takes (pitched up, high-passed, reshaped), so from the AI drafts | AI-generated draft, model and licence to be confirmed by the owner |
 | `foley/` | `footstep_sand`, `soldier_hit` | AI-generated drafts | AI-generated draft, model and licence to be confirmed by the owner |
 | `ui/` | `click`, `flag_captured`, `resupply_complete` | AI-generated drafts | AI-generated draft, model and licence to be confirmed by the owner |
 | `ambience/` | `desert_wind_loop` | AI-generated draft | AI-generated draft, model and licence to be confirmed by the owner |
