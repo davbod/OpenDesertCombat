@@ -117,8 +117,9 @@ mesh = SubResource("runway_mesh")
 [node name="RunwayCollision" type="CollisionShape3D" parent="Runway" unique_id=1573165194]
 shape = SubResource("runway_shape")
 
-[node name="Bunker1" type="StaticBody3D" parent="." unique_id=916333553]
+[node name="Bunker1" type="StaticBody3D" parent="." unique_id=916333553 groups=["cover"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -30, 4, -20)
+metadata/cover_radius = 6.0
 
 [node name="Mesh" type="MeshInstance3D" parent="Bunker1" unique_id=703913569]
 mesh = SubResource("building_mesh")
@@ -126,8 +127,9 @@ mesh = SubResource("building_mesh")
 [node name="Collision" type="CollisionShape3D" parent="Bunker1" unique_id=2737230]
 shape = SubResource("building_shape")
 
-[node name="Bunker2" type="StaticBody3D" parent="." unique_id=1795495460]
+[node name="Bunker2" type="StaticBody3D" parent="." unique_id=1795495460 groups=["cover"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 45, 4, 30)
+metadata/cover_radius = 6.0
 
 [node name="Mesh" type="MeshInstance3D" parent="Bunker2" unique_id=1142275358]
 mesh = SubResource("building_mesh")
