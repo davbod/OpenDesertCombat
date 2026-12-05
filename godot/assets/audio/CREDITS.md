@@ -13,7 +13,7 @@ gives identical files.
 |---|---|---|---|
 | `weapons/` | `m16a2_fire`, `akm_fire`, `rpg7_launch`, `smaw_launch`, `dry_fire`, `reload`, `switch` | AI-generated drafts | AI-generated draft, model and licence to be confirmed by the owner |
 | `explosions/` | `heavy`, `rocket` | AI-generated drafts | AI-generated draft, model and licence to be confirmed by the owner |
-| `vehicles/` | `tank_cannon`, `heli_rocket_pod`, `jet_cannon`, `jet_bomb_drop`, `tank_engine_loop`, `humvee_engine_loop`, `heli_rotor_loop`, `jet_engine_loop` | AI-generated drafts | AI-generated draft, model and licence to be confirmed by the owner |
+| `vehicles/` | `tank_cannon`, `heli_rocket_pod`, `jet_cannon`, `jet_bomb_drop`, `tank_engine_loop`, `hmmwv_engine_loop`, `heli_rotor_loop`, `jet_engine_loop` | AI-generated drafts | AI-generated draft, model and licence to be confirmed by the owner |
 | `impacts/` | `sand`, `metal` | AI-generated drafts | AI-generated draft, model and licence to be confirmed by the owner |
 | `foley/` | `footstep_sand`, `soldier_hit` | AI-generated drafts | AI-generated draft, model and licence to be confirmed by the owner |
 | `ui/` | `click`, `flag_captured`, `resupply_complete` | AI-generated drafts | AI-generated draft, model and licence to be confirmed by the owner |

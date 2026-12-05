@@ -278,10 +278,10 @@ func _loop_count(vehicle: Node) -> int:
 func _test_engines() -> void:
 	print("\n-- Engine loops: occupancy, speed, range, destruction")
 	var tank := _find("Tank") as TankController
-	var humvee := _find("Humvee") as HumveeController
+	var utility_car := _find("Humvee") as HumveeController
 	var heli := _find("Helicopter") as HelicopterController
 	var jet := _find("Jet") as JetController
-	for v: Node in [tank, humvee, heli, jet]:
+	for v: Node in [tank, utility_car, heli, jet]:
 		_check(_engine_of(v) != null, "%s has an engine sound node" % v.name)
 
 	_teleport(tank, TANK_RANGE + Vector3(0, 1.5, 0))
@@ -319,18 +319,18 @@ func _test_engines() -> void:
 	_check(Sfx.count_of(Sfx.EXPLOSION_HEAVY) == 1, "and blows up once")
 	tank.exit_vehicle(enemy)
 
-	# Humvee: occupancy and speed
-	_teleport(humvee, TANK_RANGE + Vector3(30, 1.5, 0))
+	# Utility vehicle: occupancy and speed
+	_teleport(utility_car, TANK_RANGE + Vector3(30, 1.5, 0))
 	await _seconds(1.5)  # Let it drop and settle
-	_teleport(humvee, humvee.global_position)
+	_teleport(utility_car, utility_car.global_position)
 	await _ticks(5)
-	_check(not _engine_of(humvee).is_playing_loop(), "a parked humvee is silent")
-	humvee.enter_vehicle(enemy)
+	_check(not _engine_of(utility_car).is_playing_loop(), "a parked utility vehicle is silent")
+	utility_car.enter_vehicle(enemy)
 	await _ticks(5)
-	_check(_engine_of(humvee).is_playing_loop(), "a crewed humvee runs")
-	humvee.exit_vehicle(enemy)
+	_check(_engine_of(utility_car).is_playing_loop(), "a crewed utility vehicle runs")
+	utility_car.exit_vehicle(enemy)
 	await _seconds(1.0)
-	_check(not _engine_of(humvee).is_playing_loop() or humvee.linear_velocity.length() > 1.0, "an empty, stopped humvee goes quiet")
+	_check(not _engine_of(utility_car).is_playing_loop() or utility_car.linear_velocity.length() > 1.0, "an empty, stopped utility vehicle goes quiet")
 
 	# Helicopter rotor follows engine power
 	_teleport(heli, TANK_RANGE + Vector3(-30, 40, 0))
@@ -358,7 +358,7 @@ func _test_engines() -> void:
 	await _ticks(3)
 	_teleport(jet, RANGE + Vector3(3000, 200, 0))
 	_teleport(heli, RANGE + Vector3(3000, 300, 0))
-	_teleport(humvee, RANGE + Vector3(3000, 2, 100))
+	_teleport(utility_car, RANGE + Vector3(3000, 2, 100))
 	_teleport(tank, RANGE + Vector3(3000, 2, 200))
 
 

@@ -58,7 +58,7 @@ PICKS = [
     ("flag_captured", [1], "ui/flag_captured", "shot"),
     ("resupply_complete", [1], "ui/resupply_complete", "shot"),
     ("tank_engine_loop", [1], "vehicles/tank_engine_loop", "loop"),
-    ("humvee_engine_loop", [1], "vehicles/humvee_engine_loop", "loop"),
+    ("hmmwv_engine_loop", [1], "vehicles/hmmwv_engine_loop", "loop"),
     ("heli_rotor_loop", [1], "vehicles/heli_rotor_loop", "loop"),
     ("jet_engine_loop", [1], "vehicles/jet_engine_loop", "loop"),
     ("desert_wind_loop", [2], "ambience/desert_wind_loop", "loop"),

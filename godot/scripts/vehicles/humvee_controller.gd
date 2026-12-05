@@ -26,7 +26,7 @@ var current_steer: float = 0.0
 
 
 func _ready() -> void:
-	VehicleEngineAudio.attach(self, VehicleEngineAudio.Kind.HUMVEE)
+	VehicleEngineAudio.attach(self, VehicleEngineAudio.Kind.HMMWV)
 
 
 func _physics_process(delta: float) -> void:

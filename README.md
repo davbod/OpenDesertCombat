@@ -9,7 +9,7 @@ long-range battles — it also happens to be open source.
 > menus (main menu with match options, deploy screen with a map, pause, settings,
 > scoreboard, round end) all work. The attack helicopter, multirole fighter jet, utility vehicle and
 > main battle tank are driveable. Simple bots (Sprint 5.1) fill both teams and
-> hunt you from the first second, with poor aim at range; multiplayer arrives in Sprint 6. See the [roadmap](docs/roadmap.md).
+> hunt you from the first second, with poor aim at range. There is sound: positional gunfire, impacts, explosions, footsteps, engine loops, hit and death sounds, UI cues, desert wind and per-channel volume sliders (the sounds are AI-generated drafts of unconfirmed licence, see [audio credits](godot/assets/audio/CREDITS.md)); multiplayer arrives in Sprint 6. See the [roadmap](docs/roadmap.md).
 
 ODC is an independent, original game. It is not affiliated with or endorsed by Electronic
 Arts, DICE or the original *Desert Combat* team, and contains no assets from their games
@@ -98,6 +98,9 @@ up automatically: name them `*_test.gd` and extend `res://tests/test_base.gd` (s
 | `cover_test.gd` | Cover finding and the brain's take-cover and peek behaviour, orders from a squad |
 | `tracer_test.gd` | Tracers: one streak per shot, lifetime, the cap and reuse, team colours, no leaks |
 | `tactics_e2e_test.gd` | All of it together: a squad in formation, a pinned squad in cover, two squads fighting with bounding, suppression and tracers |
+| `audio_test.gd` | Sound bank ids, buses and limiter, volume settings, the Sfx pool and its voice cap, loops |
+| `gameplay_audio_test.gd` | Shot, impact, explosion, footstep, hit/death and engine sounds triggered from real gameplay |
+| `ui_audio_test.gd` | Volume sliders, UI clicks, flag and resupply cues, desert wind |
 | `time_of_day_test.gd` | Time of day option: settings round trip and clamping; Test Desert and Desert Outpost at night and back to day with no leak |
 | `death_feedback_test.gd` | Hit flash (2 frames), death fade to black with the killer's name, spectator camera (busiest mixed fight, at most 50 m up and 50 degrees), leaving the spectator, respawn mid-fade, round end |
 | `controls_test.gd` | Soldier controls object: Input map to controls, held and one-shot edges, a bot driven through the same path, bots never touch the human's input, camera or HUD |
@@ -220,9 +223,11 @@ Kits only change health and speed so far; every kit carries the rifle and RPG.
 OpenDesertCombat/
 ├── .github/workflows/ci.yml                # CI: headless import + all suites on Linux
 ├── .github/workflows/release.yml           # Linux/Windows/macOS exports → GitHub pre-release on v* tags
+├── tools/process_audio.py                  # Draft sounds to game WAVs (stdlib only)
 ├── godot/                                  # Godot project root
 │   ├── export_presets.cfg                  # Linux, Windows and macOS export presets
 │   ├── project.godot                       # Project config, input map, physics engine and layers
+│   ├── assets/audio/                       # Processed sounds by group (weapons, explosions, vehicles, impacts, foley, ui, ambience) + CREDITS.md
 │   ├── assets/materials/
 │   │   └── desert_terrain.gdshader         # Procedural desert dune & tactical grid shader
 │   ├── scenes/
@@ -248,6 +253,7 @@ OpenDesertCombat/
 │   │       ├── cannon_shell.tscn           # Visual tank-cannon tracer
 │   │       └── rocket_projectile.tscn      # Rocket / RPG / bomb projectile
 │   ├── scripts/
+│   │   ├── audio/                          # SoundBank, Sfx pool, GameplayAudio, VehicleEngineAudio
 │   │   ├── core/
 │   │   │   ├── user_settings.gd            # Autoload `Settings`: user preferences in user://settings.cfg
 │   │   │   └── game_flow.gd                # Autoload `Game`: start / restart / quit a match, scene changes
@@ -321,6 +327,12 @@ OpenDesertCombat/
 │       ├── cover_test.gd                   # Cover finder and the brain's cover behaviour
 │       ├── tracer_test.gd                  # Tracer pool
 │       ├── tactics_e2e_test.gd             # Formation, cover, bounding and tracers together
+│       ├── audio_test.gd                   # Sound bank, Sfx pool, buses, volume settings, loops
+│       ├── gameplay_audio_test.gd          # Shots, impacts, explosions, footsteps, hit/death, engine loops
+│       ├── ui_audio_test.gd                # Volume sliders, UI clicks, flag and resupply cues, wind
+│       ├── audio_test.gd                   # Sound bank, Sfx pool, buses, volume settings, loops
+│       ├── gameplay_audio_test.gd          # Shots, impacts, explosions, footsteps, hit/death, engine loops
+│       ├── ui_audio_test.gd                # Volume sliders, UI clicks, flag and resupply cues, wind
 │       └── visual/                         # Window-only: menus_shots, deploy_shots, scores_shots, graybox_shots
 └── docs/
     ├── design_goals.md                     # Pillars, reference match, gap analysis, asset policy
@@ -328,6 +340,16 @@ OpenDesertCombat/
     ├── gameplay_systems.md                 # Every system with its tuning numbers
     └── roadmap.md                          # Sprints, community track, known issues
 ```
+
+## Audio
+
+Sound is played through the `Sfx` pool (positional `play_3d`, flat `play_2d`, looping
+`make_loop_player`) from ids in `SoundBank`. Buses: Master, SFX, UI, Ambience, Music, each with a
+volume slider in Settings. The sound files are **AI-generated drafts whose model and licence are
+still to be confirmed by the owner**; no licence is claimed for them and they may be replaced
+(see [godot/assets/audio/CREDITS.md](godot/assets/audio/CREDITS.md)). There is no menu music yet,
+because the draft track's licence is unknown. See [Gameplay Systems](docs/gameplay_systems.md#8c-audio)
+and [Contributing](CONTRIBUTING.md#adding-a-sound).
 
 ## Documentation
 
@@ -337,7 +359,7 @@ OpenDesertCombat/
 | [Architecture](docs/architecture.md) | Engine and platforms, physics layers, scene tree, game-state layer, vehicle contract, testing |
 | [Gameplay Systems](docs/gameplay_systems.md) | Teams, match & spawning, flags & tickets, deploy menu, HUD, damage, infantry, every vehicle |
 | [Roadmap](docs/roadmap.md) | Community track, sprint progress, known issues |
-| [Contributing](CONTRIBUTING.md) | Original-content rule, setup, tests, pull requests |
+| [Contributing](CONTRIBUTING.md) | Original-content rule, setup, tests, adding a sound, pull requests |
 
 ## Tech Stack
 

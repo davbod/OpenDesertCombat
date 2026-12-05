@@ -40,7 +40,7 @@ const TABLE: Dictionary = {
 	&"flag_captured": ["ui/flag_captured", 1, &"UI", false, 1.0],
 	&"resupply_complete": ["ui/resupply_complete", 1, &"UI", false, 1.0],
 	&"loop_tank_engine": ["vehicles/tank_engine_loop", 0, &"SFX", true, 1.0],
-	&"loop_humvee_engine": ["vehicles/humvee_engine_loop", 0, &"SFX", true, 1.0],
+	&"loop_hmmwv_engine": ["vehicles/hmmwv_engine_loop", 0, &"SFX", true, 1.0],
 	&"loop_heli_rotor": ["vehicles/heli_rotor_loop", 0, &"SFX", true, 1.0],
 	&"loop_jet_engine": ["vehicles/jet_engine_loop", 0, &"SFX", true, 1.0],
 	&"loop_desert_wind": ["ambience/desert_wind_loop", 0, &"Ambience", true, 1.0],

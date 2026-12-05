@@ -205,7 +205,7 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 - [ ] Open: bots capture flags they walk through, because any `PlayerController` counts. Accepted for now
 - [ ] Open: bots use only the rifle, never a launcher, gadgets or vehicles, and pick a random kit
 - [ ] Open: no navmesh. Bots steer with whisker rays and an unstick routine, so they can get lost behind large obstacles on Desert Outpost
-- [ ] Open: **audio.** The game has no sound at all (no gunfire, steps, vehicles, UI). It needs CC0 or GPL-compatible assets, with the licence recorded per file; bots make this more noticeable
+- [x] Audio: see the Audio section below (phase 1 done). The open follow-ups are listed there
 - [ ] Open: tune the aim cone and reaction times by play-testing
 - [ ] Open: bot-aware difficulty options and flag-oriented roles (squads are done, see 5.2)
 - [ ] Kit loadouts: real weapons and gadgets per kit (sniper rifle, LMG, SMG, AT mines, C4, medkits, grenades), so kits — and bots — play different roles
@@ -222,7 +222,7 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 - [ ] Open: tune by play-test: bound length, formation spacing, how often pinned bots peek (they fire about two rounds in eight seconds), suppression gains, tracer look (checked only headless so far)
 - [ ] Open: **navmesh.** Squads and cover use straight lines and whisker steering, so a formation can snag on large obstacles
 - [ ] Open: **vehicles.** Bots and squads ignore vehicles, and neither dismount nor ride
-- [ ] Open: **player suppression** feedback: a screen vignette, muffled sound, blurred aim. The human's value is tracked but not shown. Needs audio first
+- [ ] Open: **player suppression** feedback: a screen vignette, muffled sound, blurred aim. The human's value is tracked but not shown. Audio exists now, so the muffling can be built (see Audio)
 - [ ] Open: **flanking.** A squad only advances along the line to the enemy; no side routes
 - [ ] Open: **grenades** (clearing a covered bot) and **medics** (reviving a squad mate)
 - [ ] Open: cover is only what is in the `cover` group (rocks, berms, bunkers on Desert Outpost) plus rings of open ground; crouching does not lower the capsule yet, so low cover does not count
@@ -234,7 +234,24 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 - [x] **Spectator.** At black the view moves to the densest mixed fight, at most 50 m up and 50 degrees of pitch (`SpectatorCamera`). The deploy screen is hidden meanwhile and returns on Space / Enter / click, when the timer ends, or from *Change team / kit*
 - [ ] Open: vehicle hull hits do not flash the screen
 - [ ] Open: the spectator cannot be moved or cycled by the player; no follow-a-teammate view (spectator controls to cycle targets)
-- [ ] Open: no audio for hits and deaths (a hit grunt, a death sting); needs the audio pass
+- [x] Hit and death sounds (a grunt on a hit, a lower-pitched one on death) are in; see Audio
+
+## Audio
+
+### Phase 1: plumbing and sounds - done (needs a play-test)
+- [x] Picked drafts processed into `godot/assets/audio/` by `tools/process_audio.py` (mono 16-bit 44.1 kHz, loops with a loop chunk)
+- [x] Buses Master, SFX (limiter), UI, Ambience, Music and a volume slider for each in Settings
+- [x] `Sfx` pool: positional shots, impacts and explosions, flat UI sounds, looping engines; 32-voice cap
+- [x] Gameplay: shots per weapon and team, dry fire, reload, switch, impacts by surface, explosions, footsteps, hit and death sounds, tank/helicopter/jet weapons, engine loops, vehicle destruction
+- [x] UI: button clicks, flag-captured and resupply cues, desert wind
+- [ ] Open: **music.** The draft track has no confirmed licence and is not in the repository. The Music bus and slider exist
+- [ ] Open: **vehicle enter and exit sounds.** All drafts were clipped and rejected; to be regenerated
+- [ ] Open: **far and close gun layers.** One shot sound per weapon, so distant fire does not sound distant
+- [ ] Open: **reverb zones** (town, bunkers, open desert)
+- [ ] Open: **suppression whiz-by** for near misses
+- [ ] Open: **player suppression effects** (muffling, ringing) on top of the vignette
+- [ ] Open: **proper licensing of the drafts.** Every sound is an AI-generated draft whose model and licence are to be confirmed by the owner; replace or license them before a public release (see `godot/assets/audio/CREDITS.md`)
+- [ ] Open: more surfaces (footsteps and impacts are sand only), a focus-change tick, enemy flag-capture cues
 
 ## Sprint 6: Multiplayer & Linux Release
 - [ ] Headless dedicated server mode (`--headless`)
@@ -247,7 +264,7 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 - [ ] Open: night flares, illumination rounds and night vision goggles; the night match has only the dim moon and the ambient floor
 - [ ] Mobile AA vehicle + fixed AA emplacements, guided SAM projectile
 - [ ] Full particle pass beyond the Community-track basics (rotor downwash, vehicle dust trails, burning wrecks)
-- [ ] Full audio pass (rotor loop, engine spool, distance/doppler, ambient desert wind)
+- [ ] Rest of the audio pass: doppler and the items under Audio (the rotor loop, engine loops and desert wind are in)
 
 ## Known issues
 
