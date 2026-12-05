@@ -119,7 +119,27 @@ func _test_fill_and_deploy() -> void:
 				near = near or flat.length() <= spawn.spread_radius + 1.0
 			at_spawn = at_spawn and near
 	_check(deployed == 8, "all 8 bots deployed (%d)" % deployed)
+	_check_squads(4)
 	_check(at_spawn, "each bot stands at one of its team's spawns")
+
+
+## Squads: one per team at `per_team` <= 4 bots, every bot in one, and the director ticks them.
+func _check_squads(per_team: int) -> void:
+	var expected := ceili(per_team / 4.0)
+	var counts := {Teams.USMC: 0, Teams.OPFOR: 0}
+	var members := 0
+	for squad in director.squads:
+		counts[squad.team] = (counts[squad.team] as int) + 1
+		members += squad.size()
+	_check(counts[Teams.USMC] == expected and counts[Teams.OPFOR] == expected, "%d bots a team: %d squad(s) a team (%s)" % [per_team, expected, counts])
+	var all_in := true
+	for bot in director.bots:
+		all_in = all_in and director.squad_of(bot) != null and bot.get_brain().squad == director.squad_of(bot)
+	_check(all_in and members == director.bots.size(), "every bot is in exactly one squad and its brain knows it (%d members)" % members)
+	var ticking := true
+	for squad in director.squads:
+		ticking = ticking and squad.clock > 0.0
+	_check(ticking, "the squads are being updated (no errors from the silent brains)")
 
 
 func _test_spawn_choice() -> void:
@@ -250,6 +270,7 @@ func _test_scoreboard_full() -> void:
 			director_ref = p.actor
 			break
 	_check(_bot_count() == 32, "16 a side fills with 32 bots (%d)" % _bot_count())
+	_check_squads(16)
 	_check(table.max_rows >= 17, "16 bots plus the human fit max_rows (%d)" % table.max_rows)
 	_check(table.get_hidden_count(Teams.USMC) == 0 and table.get_hidden_count(Teams.OPFOR) == 0, "no team shows a +more line")
 	var shown := 0

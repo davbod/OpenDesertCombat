@@ -49,6 +49,10 @@ var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _match: MatchManager = null
 var _team_material: StandardMaterial3D = null
 var _brain: BotBrain = null
+var suppression: Suppression = null  ## How pinned down this soldier is; bots read it, nothing shows it to humans yet
+
+## Every rifle shot, human or bot: where the muzzle ray started, where it ended, and what it hit (or null).
+signal rifle_shot(from: Vector3, to: Vector3, collider: Object)
 
 
 func _ready() -> void:
@@ -60,6 +64,10 @@ func _ready() -> void:
 	resupply = ResupplyTracker.new()
 	resupply.name = "Resupply"
 	add_child(resupply)
+	suppression = Suppression.new()
+	suppression.name = "Suppression"
+	add_child(suppression)
+	suppression.attach(self)
 
 	if not is_bot:
 		hud = get_tree().root.find_child("GameHUD", true, false) as GameHUD
@@ -232,6 +240,8 @@ func _consume_edges() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if not _is_dead:
+		suppression.tick(delta)
 	var round_over := _match != null and _match.round_over
 	if is_in_vehicle or _is_dead or (is_bot and round_over):
 		if is_bot:
@@ -318,6 +328,8 @@ func _fire_rifle() -> void:
 	var query := PhysicsRayQueryParameters3D.create(origin, origin + forward * reach, 7)  # World + Players + Vehicles
 	query.exclude = [get_rid()]
 	var result := space_state.intersect_ray(query)
+	var end: Vector3 = result.position if result else origin + forward * reach
+	var collider: Object = result.get("collider") if result else null
 	if result:
 		# Apply the rifle's damage to any HealthComponent on the hit body
 		var body: Object = result.get("collider")
@@ -340,6 +352,9 @@ func _fire_rifle() -> void:
 		scene_root.add_child(spark)
 		spark.global_position = result.position
 		get_tree().create_timer(0.18, false).timeout.connect(spark.queue_free)
+	TracerPool.emit(self, camera.global_transform, end, team)
+	Suppression.report_shot(self, origin, end, collider)
+	rifle_shot.emit(origin, end, collider)
 
 
 func _fire_rpg() -> void:
@@ -450,6 +465,10 @@ func _exit_vehicle() -> void:
 
 ## --- Health / Death / Respawn ---
 
+func get_brain() -> BotBrain:
+	return _brain
+
+
 func _find_health_component(node: Node) -> HealthComponent:
 	return node.find_child("HealthComponent", true, false) as HealthComponent if node else null
 
@@ -481,6 +500,7 @@ func despawn() -> void:
 
 func _take_out_of_world() -> void:
 	controls.clear_all()
+	suppression.reset()
 	if _brain:
 		_brain.reset()
 	if is_in_vehicle:
@@ -512,6 +532,7 @@ func spawn_at(xform: Transform3D, new_team: int, kit_id: int) -> void:
 	camera_pivot.rotation = Vector3.ZERO
 	velocity = Vector3.ZERO
 	controls.clear_all()
+	suppression.reset()
 	if _brain:
 		_brain.reset()
 
