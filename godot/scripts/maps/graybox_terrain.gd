@@ -26,6 +26,7 @@ class_name GrayboxTerrain
 
 const GROUP: StringName = &"graybox_terrain"
 const OUTER_THICKNESS: float = 1.0
+const CHUNK_CELLS: int = 128  ## Cells per side of one mesh chunk (culled separately)
 
 @export var grid_size: int = 1025  ## Vertices per side; 2^n + 1
 @export var spacing: float = 4.0  ## Metres between vertices (8 m facets jolted vehicles at every crease)
@@ -182,54 +183,86 @@ func vertex_position(i: int, j: int) -> Vector3:
 
 # --- Building ---
 
+## Builds the ground as square chunks of CHUNK_CELLS × CHUNK_CELLS cells (one MeshInstance3D
+## each, under a `TerrainMesh` node), so the renderer culls the chunks out of view instead of
+## drawing millions of triangles at once. Normals come from the whole grid, so chunk edges match.
 func _build_mesh() -> void:
 	var n := grid_size
-	var verts := PackedVector3Array()
-	var normals := PackedVector3Array()
-	verts.resize(n * n)
-	normals.resize(n * n)
 	var half := get_half_extent()
-	for j in range(n):
-		var z := j * spacing - half
-		var jm := maxi(j - 1, 0) * n
-		var jp := mini(j + 1, n - 1) * n
-		var row := j * n
-		for i in range(n):
-			var k := row + i
-			verts[k] = Vector3(i * spacing - half, heights[k], z)
-			var dx := heights[row + mini(i + 1, n - 1)] - heights[row + maxi(i - 1, 0)]
-			var dz := heights[jp + i] - heights[jm + i]
-			normals[k] = Vector3(-dx, 2.0 * spacing, -dz).normalized()
-	var indices := PackedInt32Array()
-	indices.resize((n - 1) * (n - 1) * 6)
-	var w := 0
-	for j in range(n - 1):
-		for i in range(n - 1):
-			var k00 := j * n + i
-			var k10 := k00 + 1
-			var k01 := k00 + n
-			var k11 := k01 + 1
-			# Same split as HeightMapShape3D: (p00, p10, p01) and (p10, p11, p01)
-			indices[w] = k00
-			indices[w + 1] = k10
-			indices[w + 2] = k01
-			indices[w + 3] = k10
-			indices[w + 4] = k11
-			indices[w + 5] = k01
-			w += 6
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	if material:
-		mesh.surface_set_material(0, material)
-	var mi := MeshInstance3D.new()
-	mi.name = "TerrainMesh"
-	mi.mesh = mesh
-	add_child(mi)
+	var root := Node3D.new()
+	root.name = "TerrainMesh"
+	add_child(root)
+	var cells := n - 1
+	var per := mini(CHUNK_CELLS, cells)
+	var chunks := ceili(float(cells) / per)
+	for cj in range(chunks):
+		for ci in range(chunks):
+			var i0 := ci * per
+			var j0 := cj * per
+			var wi := mini(per, cells - i0)  # cells across this chunk
+			var wj := mini(per, cells - j0)
+			var side := wi + 1
+			var verts := PackedVector3Array()
+			var normals := PackedVector3Array()
+			verts.resize(side * (wj + 1))
+			normals.resize(side * (wj + 1))
+			var k := 0
+			for j in range(j0, j0 + wj + 1):
+				var z := j * spacing - half
+				var jm := maxi(j - 1, 0) * n
+				var jp := mini(j + 1, n - 1) * n
+				var row := j * n
+				for i in range(i0, i0 + wi + 1):
+					verts[k] = Vector3(i * spacing - half, heights[row + i], z)
+					var dx := heights[row + mini(i + 1, n - 1)] - heights[row + maxi(i - 1, 0)]
+					var dz := heights[jp + i] - heights[jm + i]
+					normals[k] = Vector3(-dx, 2.0 * spacing, -dz).normalized()
+					k += 1
+			var indices := PackedInt32Array()
+			indices.resize(wi * wj * 6)
+			var w := 0
+			for j in range(wj):
+				for i in range(wi):
+					var k00 := j * side + i
+					var k10 := k00 + 1
+					var k01 := k00 + side
+					var k11 := k01 + 1
+					# Same split as HeightMapShape3D: (p00, p10, p01) and (p10, p11, p01)
+					indices[w] = k00
+					indices[w + 1] = k10
+					indices[w + 2] = k01
+					indices[w + 3] = k10
+					indices[w + 4] = k11
+					indices[w + 5] = k01
+					w += 6
+			var arrays := []
+			arrays.resize(Mesh.ARRAY_MAX)
+			arrays[Mesh.ARRAY_VERTEX] = verts
+			arrays[Mesh.ARRAY_NORMAL] = normals
+			arrays[Mesh.ARRAY_INDEX] = indices
+			var mesh := ArrayMesh.new()
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			if material:
+				mesh.surface_set_material(0, material)
+			var mi := MeshInstance3D.new()
+			mi.name = "Chunk_%d_%d" % [ci, cj]
+			mi.mesh = mesh
+			root.add_child(mi)
+
+
+## World position of grid vertex (i, j) as the generated mesh draws it (read back from its
+## chunk), so tests can compare the drawn ground with the collision.
+func mesh_vertex(i: int, j: int) -> Vector3:
+	var cells := grid_size - 1
+	var per := mini(CHUNK_CELLS, cells)
+	var ci := mini(i / per, ceili(float(cells) / per) - 1)
+	var cj := mini(j / per, ceili(float(cells) / per) - 1)
+	var mi := get_node_or_null("TerrainMesh/Chunk_%d_%d" % [ci, cj]) as MeshInstance3D
+	if mi == null or mi.mesh == null:
+		return Vector3(NAN, NAN, NAN)
+	var side := mini(per, cells - ci * per) + 1
+	var verts: PackedVector3Array = mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	return mi.global_transform * verts[(j - cj * per) * side + (i - ci * per)]
 
 
 func _build_collision() -> void:

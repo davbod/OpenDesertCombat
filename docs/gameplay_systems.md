@@ -656,7 +656,11 @@ drains 300 tickets in ≈ 17 min, all five flags (1.43 ticket/s) in ≈ 3.5 min.
 square), built at load (≈ 0.5 s) from the shape lists in the scene, then a flat frame out to
 8 km. The first cut was 8 m apart; in a play-test, the creases between its larger facets
 jolted the utility vehicle into roll on the hills (on the steepest mid hill, 4 m roughly
-halves the jolt). Mesh and `HeightMapShape3D` share the heights and the triangle split. Hills are capsules
+halves the jolt). Mesh and `HeightMapShape3D` share the heights and the triangle split. The mesh is cut into
+chunks of 128 × 128 cells so the renderer culls what is out of view; normals come from the
+whole grid, so chunk edges match. Going to 2 m (2049 × 2049, ≈ 8.4 M triangles, ≈ 1.9 s to
+build) works on Jolt; Godot Physics lets some vehicles fall through a heightfield that size, so
+it waits for the Jolt switch. Hills are capsules
 (a point, or a segment for a ridge) with profile `height × (1 − (d / radius)²)²`; the steepest
 slope is ≈ atan(1.54 × height / radius). Pads then flatten bases, flags and the runway.
 

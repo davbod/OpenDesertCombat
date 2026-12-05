@@ -229,12 +229,21 @@ func _test_map_area() -> void:
 
 func _test_terrain() -> void:
 	print("\n-- Terrain: collision matches the mesh; routes driveable; steep ridges; flat pads")
-	var mesh_instance := terrain.get_node_or_null("TerrainMesh") as MeshInstance3D
-	_check(mesh_instance != null and mesh_instance.mesh != null, "the terrain has a generated mesh")
-	if mesh_instance == null or mesh_instance.mesh == null:
+	var mesh_root := terrain.get_node_or_null("TerrainMesh")
+	var chunks: Array[Node] = mesh_root.get_children() if mesh_root else []
+	_check(not chunks.is_empty(), "the terrain has a generated mesh (%d chunks)" % chunks.size())
+	if chunks.is_empty():
 		return
-	var verts: PackedVector3Array = mesh_instance.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-	_check(verts.size() == terrain.grid_size * terrain.grid_size, "%d × %d vertices" % [terrain.grid_size, terrain.grid_size])
+	var cells := terrain.grid_size - 1
+	var per := mini(GrayboxTerrain.CHUNK_CELLS, cells)
+	var per_side := ceili(float(cells) / per)
+	var tris := 0
+	for c: Node in chunks:
+		var mi := c as MeshInstance3D
+		if mi and mi.mesh:
+			tris += (mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+	_check(chunks.size() == per_side * per_side and tris == cells * cells * 2,
+			"%d × %d chunks cover %d × %d cells (%d triangles)" % [per_side, per_side, cells, cells, tris])
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242
 	var worst_vertex := 0.0
@@ -245,7 +254,7 @@ func _test_terrain() -> void:
 		# A vertex inside the map area: the collision must pass through it exactly
 		var i := rng.randi_range(n >> 3, n - (n >> 3))
 		var j := rng.randi_range(n >> 3, n - (n >> 3))
-		var v := mesh_instance.global_transform * verts[j * n + i]
+		var v := terrain.mesh_vertex(i, j)
 		var hit := _terrain_ray(v.x, v.z)
 		if hit.is_empty():
 			misses += 1
@@ -261,9 +270,10 @@ func _test_terrain() -> void:
 		var y: float = cell_hit["position"].y
 		var lo := INF
 		var hi := -INF
-		for corner: int in [j * n + i, j * n + i + 1, (j + 1) * n + i, (j + 1) * n + i + 1]:
-			lo = minf(lo, verts[corner].y)
-			hi = maxf(hi, verts[corner].y)
+		for corner: Vector2i in [Vector2i(i, j), Vector2i(i + 1, j), Vector2i(i, j + 1), Vector2i(i + 1, j + 1)]:
+			var cy: float = terrain.mesh_vertex(corner.x, corner.y).y
+			lo = minf(lo, cy)
+			hi = maxf(hi, cy)
 		worst_cell = maxf(worst_cell, maxf(lo - y, y - hi))
 		worst_cell = maxf(worst_cell, absf(y - terrain.height_at(x, z)) - maxf(hi - lo, 0.0))
 	_check(misses == 0, "every downward ray hits the terrain collision (%d misses)" % misses)
