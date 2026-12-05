@@ -25,6 +25,7 @@ func _run() -> void:
 	_test_bad_values()
 	_test_changed_signal()
 	_test_look_delta()
+	_test_channel_volumes()
 	_test_real_file_untouched()
 	if FileAccess.file_exists(scratch_path):
 		DirAccess.remove_absolute(scratch_path)
@@ -170,6 +171,56 @@ func _test_look_delta() -> void:
 	s.invert_y = true
 	_check(s.look_delta(rel).is_equal_approx(Vector2(20.0, 8.0)), "invert_y flips only Y %s" % s.look_delta(rel))
 	s.free()
+
+
+func _test_channel_volumes() -> void:
+	print("\n-- Channel volumes: defaults, clamp, persistence, buses, changed")
+	var s := _fresh()
+	_check(is_equal_approx(s.sfx_volume, 1.0) and is_equal_approx(s.ui_volume, 1.0)
+			and is_equal_approx(s.ambience_volume, 0.7) and is_equal_approx(s.music_volume, 0.7),
+			"channel defaults are sfx 1.0, ui 1.0, ambience 0.7, music 0.7")
+	s.sfx_volume = 2.0
+	s.ui_volume = -1.0
+	_check(is_equal_approx(s.sfx_volume, 1.0) and is_equal_approx(s.ui_volume, 0.0), "setters clamp to 0..1")
+	s.sfx_volume = 0.5
+	s.ui_volume = 0.25
+	s.ambience_volume = 0.4
+	s.music_volume = 0.3
+	for pair: Array in [["SFX", 0.5], ["UI", 0.25], ["Ambience", 0.4], ["Music", 0.3]]:
+		var bus := AudioServer.get_bus_index(pair[0])
+		_check(bus >= 0 and is_equal_approx(AudioServer.get_bus_volume_linear(bus), pair[1]),
+				"%s bus follows its volume (%.2f)" % [pair[0], pair[1]])
+	s.ui_volume = 0.0
+	_check(AudioServer.is_bus_mute(AudioServer.get_bus_index("UI")), "volume 0 mutes the UI bus")
+	s.ui_volume = 0.25
+	_check(s.save_to_disk() == OK, "save with channel volumes")
+	var cfg := ConfigFile.new()
+	cfg.load(scratch_path)
+	_check(cfg.has_section_key("audio", "sfx_volume") and cfg.has_section_key("audio", "ui_volume")
+			and cfg.has_section_key("audio", "ambience_volume") and cfg.has_section_key("audio", "music_volume"),
+			"[audio] has all four channel volumes")
+	var t := _fresh()
+	var count := [0]
+	t.changed.connect(func() -> void: count[0] += 1)
+	t.load_from_disk()
+	_check(is_equal_approx(t.sfx_volume, 0.5) and is_equal_approx(t.ui_volume, 0.25)
+			and is_equal_approx(t.ambience_volume, 0.4) and is_equal_approx(t.music_volume, 0.3),
+			"channel volumes survive the round trip")
+	_check(count[0] == 1, "the load emits changed once (%d)" % count[0])
+	t.reset_to_defaults()
+	_check(is_equal_approx(t.sfx_volume, 1.0) and is_equal_approx(t.ambience_volume, 0.7)
+			and is_equal_approx(t.music_volume, 0.7), "reset_to_defaults() restores the channel defaults")
+	_check(is_equal_approx(AudioServer.get_bus_volume_linear(AudioServer.get_bus_index("SFX")), 1.0),
+			"reset applies the defaults to the buses")
+	_check(count[0] == 2, "the reset emits changed once more (%d)" % count[0])
+	var u := _fresh()
+	u.music_volume = 0.1
+	var before: int = count[0]
+	u.free()
+	s.free()
+	t.free()
+	_check(count[0] == before, "freeing a settings object emits nothing")
+	user_settings.reset_to_defaults()
 
 
 func _test_real_file_untouched() -> void:
