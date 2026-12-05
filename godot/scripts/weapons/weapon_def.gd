@@ -20,7 +20,8 @@ const MODE_NAMES: Dictionary = {FireMode.SEMI: "SEMI", FireMode.BURST: "BURST", 
 ## AUTO fires while the trigger is held, SEMI once per press, BURST `burst_count` rounds per press.
 @export var fire_modes: Array[int] = [FireMode.AUTO]
 @export var burst_count: int = 3
-@export var burst_interval: float = 0.07  ## Seconds between the rounds of a burst; `fire_interval` follows the last one
+@export var burst_interval: float = 0.07  ## Seconds between the rounds of a burst
+@export var burst_pause: float = -1.0  ## Seconds after the last round of a burst; negative = `fire_interval`
 @export var reload_time_tactical: float = 2.0  ## Reload with rounds still in the magazine
 @export var reload_time_empty: float = 2.6
 @export var range_m: float = 300.0
@@ -29,3 +30,13 @@ const MODE_NAMES: Dictionary = {FireMode.SEMI: "SEMI", FireMode.BURST: "BURST", 
 
 func mode_name(mode: int) -> String:
 	return MODE_NAMES.get(mode, "") as String
+
+
+## Gap after the last round of a burst.
+func burst_end_interval() -> float:
+	return fire_interval if burst_pause < 0.0 else burst_pause
+
+
+## Seconds from the first round of a burst to the first of the next.
+func burst_cycle() -> float:
+	return burst_interval * float(maxi(burst_count - 1, 0)) + burst_end_interval()

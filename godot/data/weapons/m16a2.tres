@@ -9,3 +9,4 @@ id = &"m16a2"
 display_name = "M16A2"
 ammo = ExtResource("1_s37ci")
 fire_modes = Array[int]([1, 0])
+burst_pause = 0.19

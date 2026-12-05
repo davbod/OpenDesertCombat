@@ -77,8 +77,10 @@ func _run() -> void:
 			hit_at = elapsed
 		if hit_at >= 0.0 and closest < CLOSE_ENOUGH:
 			break  # Both met; a long-range hit alone must not end the run before the bot closes in
-	# The loop above ends only when both are met or the cap runs out, and counts physics ticks, so
-	# load cannot cut it short: a miss here means the bots really stalled, and the line says where.
+	# The loop counts physics ticks, so load cannot cut it short. The original flake was seen
+	# once on a loaded machine and not reproduced; the seeding above removes the known random
+	# inputs but the root cause is NOT identified. If this check ever fails, the line below says
+	# whether the bots were alive and what state they were in, which is what to look at first.
 	var stall := ""
 	for bot in opfor:
 		stall += " [%s alive=%s state=%d]" % [bot.name, bot.is_alive(), bot._brain.state]

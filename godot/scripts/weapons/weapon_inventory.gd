@@ -71,7 +71,7 @@ func tick(delta: float, trigger: bool) -> void:
 	if state.is_bursting():
 		# A started burst runs to its end whatever the trigger does
 		if state.in_mag > 0 and state.cooldown_left <= 0.0:
-			_fire_round(state, state.def.burst_interval if state.burst_left > 1 else state.def.fire_interval)
+			_fire_round(state, state.def.burst_interval if state.burst_left > 1 else state.def.burst_end_interval())
 			state.burst_left -= 1
 		if state.in_mag <= 0:
 			state.burst_left = 0
@@ -84,7 +84,7 @@ func tick(delta: float, trigger: bool) -> void:
 		if wants_shot and state.cooldown_left <= 0.0:
 			if mode == WeaponDef.FireMode.BURST:
 				var rounds := mini(maxi(state.def.burst_count, 1), state.in_mag)
-				_fire_round(state, state.def.burst_interval if rounds > 1 else state.def.fire_interval)
+				_fire_round(state, state.def.burst_interval if rounds > 1 else state.def.burst_end_interval())
 				state.burst_left = rounds - 1
 			else:
 				_fire_round(state, state.def.fire_interval)
@@ -132,6 +132,12 @@ func request_reload() -> String:
 	state.reload_left = state.reload_total
 	reload_started.emit(active_slot, state.reload_total)
 	return ""
+
+
+## Ends a burst in progress (the soldier boarded a vehicle or the round ended). Loses no rounds.
+func cancel_burst() -> void:
+	for state in states:
+		state.burst_left = 0
 
 
 ## Stops any reload and any burst in progress (switching, dying, resupply). Loses no rounds.

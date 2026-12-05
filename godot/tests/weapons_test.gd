@@ -30,6 +30,7 @@ func _run() -> void:
 	_test_kit_loadouts()
 	_test_inventory_logic()
 	_test_burst()
+	await _test_burst_stops_in_vehicle()
 	_test_fire_mode_toggle()
 	await _test_mode_key_and_empty_slot()
 	await _test_fire_rate()
@@ -177,6 +178,22 @@ func _release(inv: WeaponInventory, ticks: int = 1) -> void:
 	_tick_n(inv, ticks, false)
 
 
+func _test_burst_stops_in_vehicle() -> void:
+	print("\n-- A burst stops when the soldier boards a vehicle")
+	_spawn_player(Teams.USMC, 0)
+	await _ticks(2)
+	var w := player.weapons
+	var shots := [0]
+	w.fired.connect(func(_slot: int) -> void: shots[0] += 1)
+	w.tick(DT, true)  # First round of the burst
+	_check(shots[0] == 1 and w.current().is_bursting(), "a burst has started (%d fired)" % shots[0])
+	player.is_in_vehicle = true
+	await _ticks(30)
+	player.is_in_vehicle = false
+	_check(shots[0] == 1 and not w.current().is_bursting(), "boarding ends it: no further rounds (%d fired)" % shots[0])
+	await _ticks(2)
+
+
 func _test_burst() -> void:
 	print("\n-- M16A2 three-round burst")
 	var rifle := WeaponCatalog.M16A2
@@ -225,7 +242,29 @@ func _test_burst() -> void:
 		t[0] += DT
 		inv.tick(DT, (i % 2) == 0)
 	var cycle: float = burst_starts[1] - burst_starts[0]
-	_check(cycle >= rifle.burst_interval * 2.0 + rifle.fire_interval - DT * 1.5, "mashing the trigger cannot beat the burst cycle (%.3f s)" % cycle)
+	_check(cycle >= rifle.burst_cycle() - DT * 1.5, "mashing the trigger cannot beat the burst cycle (%.3f s)" % cycle)
+
+	# Spawn-mode rate: a held trigger (bots) must not out-fire the old AUTO rate of 1 / fire_interval
+	inv = _make_inventory()
+	inv.held_trigger_repeats = true
+	_count(inv)
+	inv.states[0].in_mag = 1000
+	var bursts_ticks := int(10.0 / DT)
+	_tick_n(inv, bursts_ticks, true)
+	var auto_rate := 1.0 / rifle.fire_interval
+	var burst_rate := float(counts["fired"]) / 10.0
+	_check(burst_rate <= auto_rate * 1.02, "a held bot trigger in burst mode keeps to the old auto rate (%.2f vs %.2f rounds/s)" % [burst_rate, auto_rate])
+	_check(absf(rifle.burst_cycle() - rifle.fire_interval * float(rifle.burst_count)) < 0.001, "the burst cycle equals burst_count x fire_interval")
+
+	# cancel_burst: a burst under way stops, rounds already fired stay fired
+	inv = _make_inventory()
+	_count(inv)
+	_hold(inv)
+	_release(inv, 2)
+	var mid: int = counts["fired"]
+	inv.cancel_burst()
+	_release(inv, 30)
+	_check(mid < 3 and counts["fired"] == mid and not inv.states[0].is_bursting(), "cancel_burst stops the rest of the burst (%d fired)" % counts["fired"])
 
 	# Release mid-burst: the burst still finishes
 	inv = _make_inventory()
@@ -298,7 +337,7 @@ func _test_burst() -> void:
 	inv.held_trigger_repeats = true
 	_count(inv)
 	_tick_n(inv, 60, true)
-	_check(counts["fired"] >= 12, "with held_trigger_repeats a held trigger keeps bursting (%d rounds in 1 s)" % counts["fired"])
+	_check(counts["fired"] >= 9, "with held_trigger_repeats a held trigger keeps bursting (%d rounds in 1 s)" % counts["fired"])
 	inv.free()
 
 

@@ -193,15 +193,16 @@ Test: [`deploy_screen_test.gd`](../godot/tests/deploy_screen_test.gd)
 
 **Kits** (`Kits.ALL`, shared by the screen, `MatchManager` and `PlayerController`):
 
-| ID | Name | Listed weapon | Health | Speed |
+| ID | Name | Weapons (USMC / OPFOR) | Health | Speed |
 |---|---|---|---|---|
-| 0 | Assault | Assault Rifle + Grenades | 100 | 1.0× |
-| 1 | Engineer | SMG + AT Mines | 85 | 1.05× |
-| 2 | Medic | LMG + Medkits | 110 | 0.9× |
-| 3 | Sniper | Sniper Rifle + C4 | 75 | 1.1× |
+| 0 | Assault | M16A2 / AKM | 100 | 1.0× |
+| 1 | Engineer | M16A2 + SMAW / AKM + RPG-7 | 85 | 1.05× |
+| 2 | Medic | M16A2 / AKM | 110 | 0.9× |
+| 3 | Sniper | M16A2 / AKM | 75 | 1.1× |
 
-⚠ Kits only change health and movement speed so far. Every kit carries the same rifle and
-RPG; the listed weapons and gadgets are placeholders.
+⚠ Kits change health and movement speed; the weapons come from the team (`Kits.weapon_names`
+is what the cards show). Only the Engineer carries a launcher (SMAW for USMC, RPG-7 for OPFOR);
+every other kit has the rifle only. Grenades, mines, medkits and C4 do not exist yet.
 
 **Screen:** full screen over the dimmed game. On top, the title in your team's colour
 ("DEPLOY — USMC", or "CHANGE TEAM / KIT — USMC") and the two team buttons with their player
@@ -463,7 +464,7 @@ no repacking and no chambered extra round.
 
 | Weapon | Slot | Magazine | Reserve | Fire | Reload (tactical / empty) | Damage |
 |---|---|---|---|---|---|---|
-| M16A2 (5.56 mm) | 1 | 30 | 150 | 3-round burst (0.07 s between rounds, 0.11 s after the last) or single | 2.0 s / 2.6 s | 25 to soldiers, 0 to vehicles |
+| M16A2 (5.56 mm) | 1 | 30 | 150 | 3-round burst (0.07 s between rounds, 0.19 s after the last, so 9 rounds a second like the AKM) or single | 2.0 s / 2.6 s | 25 to soldiers, 0 to vehicles |
 | AKM (7.62x39 mm) | 1 | 30 | 150 | automatic (0.11 s between shots) or single | 2.0 s / 2.6 s | 25 to soldiers, 0 to vehicles |
 | SMAW / RPG-7 (83 mm / PG-7), Engineer only | 2 | 1 | 3 | one shot per press, 1.1 s cooldown | 3.5 s / 3.5 s | in the rocket (see below) |
 
@@ -481,6 +482,9 @@ Engineer and `AKM` for the OPFOR Medic.
   the rest of a burst (no rounds lost), the mode cannot change mid-burst, and a magazine that
   runs out ends the burst without a dry click. Bots set `held_trigger_repeats`, so a held
   trigger starts the next burst by itself and their burst/pause brain logic is unchanged.
+  `WeaponDef.burst_pause` sets the gap after the last round (default `fire_interval`); the M16A2
+  uses 0.19 s, so a 3-round burst cycle (0.33 s) matches the 0.11 s auto rate. Boarding a
+  vehicle, dying or the round ending also stops a burst (`cancel_burst`).
 - **Empty slot 2.** Kits without a launcher have one `WeaponState`; key `2` does nothing (no
   sound) and the HUD keeps showing the rifle. The weapon panel shows the mode (`BURST  [B]`,
   the launcher just `SEMI`).
@@ -670,7 +674,7 @@ The soldier is **suppressed** from 0.5 and recovers below 0.2. The value and the
 position are remembered for 8 s. In cover means a ray from the shooter to the chest is blocked
 by the world. Near misses are worked out by geometry, with no physics query. They skip the
 shooter's own team, the soldier who was hit, the dead and anyone in a vehicle. The value resets
-on spawn and despawn. For humans the value is tracked but nothing shows it yet.
+on spawn and despawn. For the local human the HUD vignette shows it and near misses play a whiz-by.
 
 **Less return fire.** A bot reads its value and turns it into worse shooting. At value *v*:
 aim cone times (1 + 1.5 v); pause between bursts times (1 + 3 v); burst length cut by up to 50 %

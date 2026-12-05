@@ -30,6 +30,27 @@ func _open_menu() -> MainMenu:
 	return menu
 
 
+## Waits (process frames, wall clock) until `cond` holds while watching the level of `sp`.
+## Returns {ok, secs, steady}: whether `cond` came true within `timeout`, the wall seconds
+## it took, and whether the level only ever moved in the expected direction (rising or falling).
+func _watch_fade(sp: AudioStreamPlayer, cond: Callable, rising: bool, timeout: float = 5.0) -> Dictionary:
+	var t0 := Time.get_ticks_msec()
+	var last := sp.volume_db
+	var steady := true
+	var ok := true
+	while not cond.call():
+		if Time.get_ticks_msec() - t0 >= int(timeout * 1000.0):
+			ok = false
+			break
+		await process_frame
+		if is_instance_valid(sp):
+			var now := sp.volume_db
+			if (rising and now < last - 0.01) or (not rising and now > last + 0.01):
+				steady = false
+			last = now
+	return {"ok": ok, "secs": float(Time.get_ticks_msec() - t0) / 1000.0, "steady": steady}
+
+
 # --- Cases ---
 
 func _test_track() -> void:
@@ -70,10 +91,11 @@ func _test_menu_cycle() -> void:
 	_check(sp.stream is AudioStreamMP3 and (sp.stream as AudioStreamMP3).loop, "the stream loops")
 	_check(sp.volume_db < -6.0, "fade-in starts quiet (%.1f dB)" % sp.volume_db)
 	# The fade runs on the process clock, so wait for the level, not for a number of physics ticks
-	await _wait_until(func() -> bool: return sp.volume_db > -30.0)
-	_check(sp.volume_db > -30.0 and sp.volume_db < 0.0, "half way through the fade-in (%.1f dB)" % sp.volume_db)
-	await _wait_until(func() -> bool: return absf(sp.volume_db) < 0.5)
-	_check(absf(sp.volume_db) < 0.5, "fade-in done at full level (%.2f dB)" % sp.volume_db)
+	var fade_in: Dictionary = await _watch_fade(sp, func() -> bool: return absf(sp.volume_db) < 0.5, true)
+	_check(fade_in.ok, "fade-in reaches full level within the timeout (%.2f dB)" % sp.volume_db)
+	_check(fade_in.steady, "the fade-in only ever rises")
+	# Designed length is Music.FADE_SECONDS from -40 dB; the lower bound catches a jump to full level
+	_check(fade_in.secs > Music.FADE_SECONDS * 0.5 and fade_in.secs < Music.FADE_SECONDS * 2.5, "fade-in takes about the designed %.1f s (%.2f s)" % [Music.FADE_SECONDS, fade_in.secs])
 
 	# The slider moves the bus, not the player
 	var bus := AudioServer.get_bus_index(Music.BUS)
@@ -88,9 +110,10 @@ func _test_menu_cycle() -> void:
 	_unload_current_scene()
 	await _frames(2)
 	_check(is_instance_valid(player) and player.fading_out, "leaving the menu starts the fade-out")
-	await _wait_until(func() -> bool: return not is_instance_valid(player) or sp.volume_db < -3.0)
-	_check(is_instance_valid(player) and sp.playing and sp.volume_db < -3.0, "half way through the fade-out (%.1f dB)" % sp.volume_db)
-	await _wait_until(func() -> bool: return not is_instance_valid(player))
+	var fade_out: Dictionary = await _watch_fade(sp, func() -> bool: return not is_instance_valid(player), false)
+	_check(fade_out.ok, "the fade-out ends with the player freed within the timeout")
+	_check(fade_out.steady, "the fade-out only ever falls")
+	_check(fade_out.secs > Music.FADE_SECONDS * 0.4 and fade_out.secs < Music.FADE_SECONDS * 2.5, "fade-out takes about the designed %.1f s (%.2f s)" % [Music.FADE_SECONDS, fade_out.secs])
 	_check(not is_instance_valid(player), "the player is freed after the fade-out")
 	_check(_players().is_empty(), "no music player node is left")
 	_check(MusicPlayer.current == null, "current is cleared")
@@ -105,17 +128,17 @@ func _test_return_during_fade() -> void:
 	_check(first != null, "a music player is there")
 	if first == null:
 		return
-	await _wait_until(func() -> bool: return absf(first.stream_player.volume_db) < 0.5)
+	_check(await _wait_until(func() -> bool: return absf(first.stream_player.volume_db) < 0.5), "the first fade-in completes")
 	_unload_current_scene()
-	await _wait_until(func() -> bool: return first.stream_player.volume_db < -3.0)  # Part way down
+	_check(await _wait_until(func() -> bool: return first.stream_player.volume_db < -3.0), "the fade-out gets part way down")
 	_open_menu()
 	await _frames(3)
 	_check(MusicPlayer.current == first and _players().size() == 1, "coming back during a fade-out reuses the one player")
 	_check(first != null and not first.fading_out, "the fade-out is cancelled")
-	await _wait_until(func() -> bool: return absf(first.stream_player.volume_db) < 0.5)
+	_check(await _wait_until(func() -> bool: return absf(first.stream_player.volume_db) < 0.5), "the level returns to full within the timeout")
 	_check(first.stream_player.playing and absf(first.stream_player.volume_db) < 0.5, "back at full level")
 	_unload_current_scene()
-	await _wait_until(func() -> bool: return _players().is_empty())
+	_check(await _wait_until(func() -> bool: return _players().is_empty()), "the second fade-out ends within the timeout")
 	_check(_players().is_empty(), "no player left after the second exit")
 
 
@@ -128,7 +151,7 @@ func _test_match_start_leaves_none() -> void:
 	var match_scene := await _await_scene_change()
 	_check(match_scene != null, "the match scene arrives")
 	_check(MusicPlayer.current != null and MusicPlayer.current.fading_out, "the music keeps fading out over the match start")
-	await _wait_until(func() -> bool: return _players().is_empty())
+	_check(await _wait_until(func() -> bool: return _players().is_empty()), "the fade over the match start ends within the timeout")
 	_check(_players().is_empty(), "no music player once the match has started and the fade ended")
 	_check(MusicPlayer.current == null, "current is cleared after the match start")
 	_unload_current_scene()

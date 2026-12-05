@@ -257,6 +257,7 @@ func _physics_process(delta: float) -> void:
 	if is_in_vehicle or _is_dead or (is_bot and round_over):
 		if is_bot:
 			controls.clear_all()
+		weapons.cancel_burst()  # A burst started before boarding, dying or the round end stops here
 		weapons.tick(delta, false)  # Timers keep running; nothing fires
 		return
 

@@ -36,6 +36,7 @@ func _run() -> void:
 
 	_test_structure()
 	await _test_whiz()
+	await _test_live_whiz()
 	await _test_vignette()
 	await _test_clears()
 	await _test_bots_and_leaks()
@@ -84,6 +85,28 @@ func _test_whiz() -> void:
 	enemy.queue_free()
 	mate.queue_free()
 	player.suppression.reset()
+
+
+func _test_live_whiz() -> void:
+	print("\n-- Whiz-by through the live shot path")
+	# An OPFOR bot 40 m west fires east along a line 2 m off the player's: the real
+	# weapons.fired -> _fire_rifle -> Suppression.report_shot path, no direct report_shot call.
+	var bot := (load(PLAYER_SCENE) as PackedScene).instantiate() as PlayerController
+	bot.is_bot = true
+	bot.team = Teams.OPFOR
+	map.add_child(bot)
+	await _ticks(2)
+	bot.spawn_at(Transform3D(Basis(Vector3.UP, -PI / 2.0), FIELD + Vector3(-40.0, 1.0, 2.0)), Teams.OPFOR, 0)
+	bot._brain.body = null  # No AI: this test fires by hand
+	await _ticks(2)
+	Sfx.reset_record()
+	bot.weapons.fired.emit(0)
+	await _ticks(2)
+	_check(Sfx.count_of(Sfx.BULLET_WHIZ) == 1, "a bot's live rifle shot past the player plays the whiz (%d)" % Sfx.count_of(Sfx.BULLET_WHIZ))
+	_check(player.suppression.value > 0.0, "and suppresses the player")
+	player.suppression.reset()
+	bot.despawn()
+	bot.queue_free()
 
 
 func _test_vignette() -> void:
