@@ -118,6 +118,10 @@ def fade_one_shot(x):
     return x
 
 
+# Draft folder names that differ from the repo sound names
+SRC_NAMES = {"hmmwv_engine_loop": "humvee_engine_loop"}
+
+
 def make_loop(x):
     """Equal-power crossfade of the last C samples into the first C; length drops by C.
     The result's last sample is followed by its first one without a jump."""
@@ -152,7 +156,7 @@ def write_wav(path, x, loop):
         chunks += b"\x00"
     if loop:
         # One forward loop over the whole file: cue id 0, type 0, start 0, end last sample
-        smpl = struct.pack("<IIIIIIIII", 0, 0, int(1e9 / RATE), 60, 0, 0, 0, 0, 1)
+        smpl = struct.pack("<IIIIIIIII", 0, 0, int(1e9 / RATE), 60, 0, 0, 0, 1, 0)
         smpl += struct.pack("<IIIIII", 0, 0, 0, len(x) - 1, 0, 0)
         chunks += b"smpl" + struct.pack("<I", len(smpl)) + smpl
     blob = b"WAVE" + chunks
@@ -170,7 +174,8 @@ def main():
     total = 0
     for sound, takes, target, kind in PICKS:
         for idx, take in enumerate(takes):
-            src = os.path.join(args.src, sound, "%s_v%d.wav" % (sound, take))
+            sname = SRC_NAMES.get(sound, sound)
+            src = os.path.join(args.src, sname, "%s_v%d.wav" % (sname, take))
             if not os.path.isfile(src):
                 raise SystemExit("missing source: " + src)
             x = read_mono(src)

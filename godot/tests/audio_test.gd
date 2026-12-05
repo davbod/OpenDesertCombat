@@ -55,6 +55,19 @@ func _raw_peak(path: String) -> float:
 	return -1.0
 
 
+## Number of loops declared in the file's own smpl chunk (-1 if there is none).
+func _raw_loop_count(path: String) -> int:
+	var bytes := FileAccess.get_file_as_bytes(path)
+	var pos := 12
+	while pos + 8 <= bytes.size():
+		var tag := bytes.slice(pos, pos + 4).get_string_from_ascii()
+		var size := bytes.decode_u32(pos + 4)
+		if tag == "smpl":
+			return bytes.decode_u32(pos + 8 + 28)
+		pos += 8 + size + (size % 2)
+	return -1
+
+
 func _test_files() -> void:
 	print("\n-- Every sound id loads, is audible, does not clip, and loops only when it should")
 	var ids := SoundBank.all_ids()
@@ -85,6 +98,19 @@ func _test_files() -> void:
 	_check(bad_len.is_empty(), "every stream has a duration above 0 %s" % [bad_len])
 	_check(bad_peak.is_empty(), "no processed file reaches 0 dBFS %s" % [bad_peak])
 	_check(bad_loop.is_empty(), "loop ids have a forward loop set, one-shots do not %s" % [bad_loop])
+	var bad_smpl: PackedStringArray = []
+	var bad_import: PackedStringArray = []
+	for id: StringName in ids:
+		if not SoundBank.is_loop(id):
+			continue
+		for path in SoundBank.paths_of(id):
+			if _raw_loop_count(path) != 1:
+				bad_smpl.append(path)
+			var fresh := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as AudioStreamWAV
+			if fresh == null or fresh.loop_mode != AudioStreamWAV.LOOP_FORWARD or fresh.loop_begin != 0 or fresh.loop_end <= 0:
+				bad_import.append(path)
+	_check(bad_smpl.is_empty(), "every loop file declares one loop in its smpl chunk %s" % [bad_smpl])
+	_check(bad_import.is_empty(), "the importer reads a forward loop from every loop file without SoundBank's fallback %s" % [bad_import])
 	var tank := SoundBank.streams(Sfx.LOOP_TANK_ENGINE)
 	var wav := tank[0] as AudioStreamWAV if not tank.is_empty() else null
 	_check(wav != null and wav.loop_mode == AudioStreamWAV.LOOP_FORWARD and wav.loop_begin == 0

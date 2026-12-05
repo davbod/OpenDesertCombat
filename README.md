@@ -330,9 +330,6 @@ OpenDesertCombat/
 │       ├── audio_test.gd                   # Sound bank, Sfx pool, buses, volume settings, loops
 │       ├── gameplay_audio_test.gd          # Shots, impacts, explosions, footsteps, hit/death, engine loops
 │       ├── ui_audio_test.gd                # Volume sliders, UI clicks, flag and resupply cues, wind
-│       ├── audio_test.gd                   # Sound bank, Sfx pool, buses, volume settings, loops
-│       ├── gameplay_audio_test.gd          # Shots, impacts, explosions, footsteps, hit/death, engine loops
-│       ├── ui_audio_test.gd                # Volume sliders, UI clicks, flag and resupply cues, wind
 │       └── visual/                         # Window-only: menus_shots, deploy_shots, scores_shots, graybox_shots
 └── docs/
     ├── design_goals.md                     # Pillars, reference match, gap analysis, asset policy

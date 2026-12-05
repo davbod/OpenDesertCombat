@@ -4,7 +4,7 @@ Every sound in this folder is an **AI-generated draft. The model and the licence
 confirmed by the owner.** No licence is claimed for any of these files until that is done;
 treat them as placeholders that may need replacing.
 
-The drafts were generated from short text prompts (three takes per sound). They were then
+Three takes per sound were supplied. The picked takes were then
 processed by `tools/process_audio.py` (mono mixdown, trim, fades, loop crossfade,
 normalisation) and nothing else was changed. Re-running the script from the same drafts
 gives identical files.
