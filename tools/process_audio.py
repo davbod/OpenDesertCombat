@@ -165,12 +165,78 @@ def write_wav(path, x, loop):
         f.write(b"RIFF" + struct.pack("<I", len(blob)) + blob)
 
 
+# Near-miss whiz-by: derived from the already processed impact takes (no drafts needed).
+# (source file under the output folder, playback speed, high-pass cutoff in Hz, slice start s,
+# slice length s, output)
+WHIZ_PICKS = [
+    ("impacts/metal_01.wav", 2.2, 2500.0, 0.0, 0.30, "impacts/whiz_01.wav"),
+    ("impacts/metal_02.wav", 1.8, 3000.0, 0.0, 0.34, "impacts/whiz_02.wav"),
+]
+WHIZ_PEAK = 10 ** (-6.0 / 20.0)  # quiet next to a real impact; Sfx volume trims it further
+
+
+def resample(x, speed):
+    """Linear-interpolation speed change (pitch up by `speed`)."""
+    n = int((len(x) - 1) / speed)
+    out = []
+    for i in range(n):
+        pos = i * speed
+        k = int(pos)
+        f = pos - k
+        out.append(x[k] * (1.0 - f) + x[k + 1] * f)
+    return out
+
+
+def high_pass(x, cutoff):
+    """One-pole high-pass, run twice for a steeper slope."""
+    a = 1.0 / (1.0 + 2.0 * math.pi * cutoff / RATE)
+    for _ in range(2):
+        y = []
+        prev_x = 0.0
+        prev_y = 0.0
+        for v in x:
+            prev_y = a * (prev_y + v - prev_x)
+            prev_x = v
+            y.append(prev_y)
+        x = y
+    return x
+
+
+def whiz_envelope(x):
+    """Rises over the first third and falls over the rest, like a pass-by."""
+    n = len(x)
+    peak_at = max(1, n // 3)
+    for i in range(n):
+        g = i / peak_at if i < peak_at else (n - 1 - i) / (n - 1 - peak_at)
+        x[i] *= math.sin(g * math.pi / 2.0) ** 2
+    return x
+
+
+def derive_whiz(out_dir):
+    for src_rel, speed, cutoff, start, length, dest in WHIZ_PICKS:
+        src = os.path.join(out_dir, src_rel)
+        if not os.path.isfile(src):
+            raise SystemExit("missing source: " + src)
+        x = read_mono(src)
+        x = x[int(start * RATE):int((start + length * speed) * RATE)]
+        x = whiz_envelope(high_pass(resample(x, speed), cutoff))
+        x = normalise(x, WHIZ_PEAK)
+        out = os.path.normpath(os.path.join(out_dir, dest))
+        write_wav(out, x, False)
+        print("%-40s %6.2f s  %7d B" % (dest, len(x) / RATE, os.path.getsize(out)))
+
+
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--src", default="/Volumes/home/odc_drafts")
     ap.add_argument("--out", default=os.path.join(here, "..", "godot", "assets", "audio"))
+    ap.add_argument("--derive-only", action="store_true",
+                    help="only regenerate the derived sounds (whiz-by) from the processed files")
     args = ap.parse_args()
+    if args.derive_only:
+        derive_whiz(args.out)
+        return
     total = 0
     for sound, takes, target, kind in PICKS:
         for idx, take in enumerate(takes):
@@ -192,6 +258,7 @@ def main():
             print("%-40s %6.2f s  peak %5.1f dBFS  %7d B" % (
                 dest, len(x) / RATE, 20 * math.log10(max(peak_of(x), 1e-9)), size))
     print("total %.2f MB" % (total / 1e6))
+    derive_whiz(args.out)
 
 
 if __name__ == "__main__":

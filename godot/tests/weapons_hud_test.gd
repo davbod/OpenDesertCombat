@@ -41,12 +41,13 @@ func _run() -> void:
 	await _test_reload_bar()
 	await _test_low_ammo_hint()
 	await _test_resupply_bar()
+	await _test_fire_mode_label()
 	_test_controls_hint()
 	_finish()
 
 
 func _spawn(team: int) -> void:
-	player.spawn_at(Transform3D(Basis(), RANGE_POS + Vector3(0, 1.0, 0)), team, 0)
+	player.spawn_at(Transform3D(Basis(), RANGE_POS + Vector3(0, 1.0, 0)), team, Kits.ENGINEER)
 
 
 ## Sets the active weapon's rounds and lets the HUD draw a few frames.
@@ -208,3 +209,30 @@ func _test_controls_hint() -> void:
 	print("\n-- The controls hint")
 	var hint := hud.get_node("ControlsHint") as Label
 	_check(hint.text.contains("R: Reload"), "ControlsHint mentions R: Reload")
+	_check(hint.text.contains("B: Fire mode"), "ControlsHint mentions B: Fire mode")
+
+
+func _test_fire_mode_label() -> void:
+	print("\n-- The fire-mode indicator and the empty second slot")
+	_spawn(Teams.USMC)
+	await _frames(3)
+	_check(hud.fire_mode_label != null and hud.fire_mode_label.visible, "the weapon panel has a fire-mode label")
+	_check(hud.fire_mode_label.text == "BURST  [B]", "the M16A2 starts on BURST (got \"%s\")" % hud.fire_mode_label.text)
+	weapons.cycle_fire_mode()
+	await _frames(3)
+	_check(hud.fire_mode_label.text == "SEMI  [B]", "the label follows the key: SEMI (got \"%s\")" % hud.fire_mode_label.text)
+	weapons.switch_to(1)
+	await _frames(3)
+	_check(hud.fire_mode_label.text == "SEMI", "the launcher shows SEMI with no [B] (got \"%s\")" % hud.fire_mode_label.text)
+	_spawn(Teams.OPFOR)
+	await _frames(3)
+	_check(hud.fire_mode_label.text == "AUTO  [B]", "the AKM shows AUTO (got \"%s\")" % hud.fire_mode_label.text)
+	player.spawn_at(Transform3D(Basis(), RANGE_POS + Vector3(0, 1.0, 0)), Teams.USMC, 0)
+	await _frames(3)
+	_check(weapons.states.size() == 1 and hud.weapon_panel.visible and hud.weapon_name_label.text == "M16A2", "an Assault (no launcher) still shows the rifle panel")
+	player.controls.weapon_slot = 2
+	player._consume_edges()
+	await _frames(3)
+	_check(weapons.active_slot == 0 and hud.weapon_name_label.text == "M16A2" and hud.ammo_label.text.begins_with("30"), "key 2 with no launcher leaves the panel on the rifle")
+	_spawn(Teams.USMC)
+	await _frames(3)

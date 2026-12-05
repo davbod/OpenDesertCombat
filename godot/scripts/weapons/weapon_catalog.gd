@@ -1,5 +1,6 @@
-## WeaponCatalog — which weapons a soldier carries. Phase 1: every kit gets the team's rifle
-## and launcher.
+## WeaponCatalog — which weapons a soldier carries. Every kit has the team's rifle in slot 1;
+## only the Engineer also has the team's launcher (slot 2). Medic and Sniper keep the rifle
+## until their own weapons (M249 / RPK, M40A1 / SVD) are built.
 
 class_name WeaponCatalog
 extends RefCounted
@@ -18,7 +19,9 @@ static func launcher_for(team: int) -> WeaponDef:
 	return RPG7 if team == Teams.OPFOR else SMAW
 
 
-## [rifle, launcher] for every kit in phase 1.
-static func loadout(team: int, _kit_id: int) -> Array[WeaponDef]:
-	var result: Array[WeaponDef] = [rifle_for(team), launcher_for(team)]
+## [rifle] for every kit but the Engineer, [rifle, launcher] for the Engineer.
+static func loadout(team: int, kit_id: int) -> Array[WeaponDef]:
+	var result: Array[WeaponDef] = [rifle_for(team)]
+	if kit_id == Kits.ENGINEER:
+		result.append(launcher_for(team))
 	return result

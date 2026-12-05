@@ -9,6 +9,8 @@ var reserve: int = 0
 var cooldown_left: float = 0.0
 var reload_left: float = 0.0  ## > 0 while reloading
 var reload_total: float = 0.0
+var mode_index: int = 0  ## Index into def.fire_modes; kept across refills
+var burst_left: int = 0  ## Rounds still to fire in a burst that has started
 
 
 func _init(p_def: WeaponDef) -> void:
@@ -22,6 +24,22 @@ func refill() -> void:
 	reserve = def.reserve_start
 	reload_left = 0.0
 	reload_total = 0.0
+	burst_left = 0
+
+
+## The current fire mode (a WeaponDef.FireMode); AUTO if the def lists none.
+func fire_mode() -> int:
+	if def.fire_modes.is_empty():
+		return WeaponDef.FireMode.AUTO
+	return def.fire_modes[clampi(mode_index, 0, def.fire_modes.size() - 1)]
+
+
+func has_mode_choice() -> bool:
+	return def.fire_modes.size() > 1
+
+
+func is_bursting() -> bool:
+	return burst_left > 0
 
 
 func total_rounds() -> int:

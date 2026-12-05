@@ -48,7 +48,7 @@ func _release_all() -> void:
 func _stand_player() -> void:
 	_release_all()
 	player.input_enabled = true
-	player.spawn_at(Transform3D(Basis(), RANGE_POS + Vector3(0, 1.0, 0)), Teams.USMC, 0)
+	player.spawn_at(Transform3D(Basis(), RANGE_POS + Vector3(0, 1.0, 0)), Teams.USMC, Kits.ENGINEER)
 	player.camera_pivot.rotation.x = 0.0
 	player.rotation.y = 0.0
 

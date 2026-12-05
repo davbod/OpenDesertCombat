@@ -50,7 +50,7 @@ var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _match: MatchManager = null
 var _team_material: StandardMaterial3D = null
 var _brain: BotBrain = null
-var suppression: Suppression = null  ## How pinned down this soldier is; bots read it, nothing shows it to humans yet
+var suppression: Suppression = null  ## How pinned down this soldier is; bots read it; for the local human the HUD vignette shows it
 
 ## Every rifle shot, human or bot: where the muzzle ray started, where it ended, and what it hit (or null).
 signal rifle_shot(from: Vector3, to: Vector3, collider: Object)
@@ -63,6 +63,7 @@ func _ready() -> void:
 	weapons.fired.connect(_on_weapon_fired)
 	weapons.dry_fired.connect(_on_weapon_dry_fired)
 	weapons.reload_started.connect(_on_weapon_reload_started)
+	weapons.held_trigger_repeats = is_bot
 	weapons.setup(get_loadout())
 	resupply = ResupplyTracker.new()
 	resupply.name = "Resupply"
@@ -182,6 +183,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		controls.weapon_slot = 2
 	elif event.is_action_pressed("reload"):
 		controls.reload_pressed = true
+	elif event.is_action_pressed("fire_mode"):
+		controls.fire_mode_pressed = true
 
 	# Act at once, so an event takes effect without waiting for the next physics tick
 	_apply_look()
@@ -221,10 +224,12 @@ func _consume_edges() -> void:
 	var chase := controls.chase_toggle_pressed
 	var slot := controls.weapon_slot
 	var reload := controls.reload_pressed
+	var fire_mode := controls.fire_mode_pressed
 	controls.interact_pressed = false
 	controls.chase_toggle_pressed = false
 	controls.weapon_slot = 0
 	controls.reload_pressed = false
+	controls.fire_mode_pressed = false
 
 	if interact:
 		if is_in_vehicle:
@@ -238,9 +243,11 @@ func _consume_edges() -> void:
 		if slot == 1:
 			_play_switch_sound(weapons.switch_to(0))
 		elif slot == 2:
-			_play_switch_sound(weapons.switch_to(1))
+			_play_switch_sound(weapons.switch_to(1))  # False, and no sound, if the kit has no launcher
 		elif reload:
 			weapons.request_reload()
+		elif fire_mode:
+			weapons.cycle_fire_mode()
 
 
 func _physics_process(delta: float) -> void:
@@ -250,6 +257,7 @@ func _physics_process(delta: float) -> void:
 	if is_in_vehicle or _is_dead or (is_bot and round_over):
 		if is_bot:
 			controls.clear_all()
+		weapons.cancel_burst()  # A burst started before boarding, dying or the round end stops here
 		weapons.tick(delta, false)  # Timers keep running; nothing fires
 		return
 

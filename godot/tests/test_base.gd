@@ -111,6 +111,20 @@ func _frames(n: int) -> void:
 		await process_frame
 
 
+## Waits process frames until `cond` is true, for at most `timeout` seconds of wall time.
+## Use it for anything driven by the process loop (tweens, UI fades), whose clock does not
+## move with the physics ticks that _ticks() / _seconds() count: under load the two drift apart,
+## so a fixed number of ticks can land before or after the thing being waited for.
+## Returns whether `cond` became true.
+func _wait_until(cond: Callable, timeout: float = 5.0) -> bool:
+	var deadline := Time.get_ticks_msec() + int(timeout * 1000.0)
+	while not cond.call():
+		if Time.get_ticks_msec() >= deadline:
+			return false
+		await process_frame
+	return true
+
+
 ## Seconds of physics time waited so far (ticks_waited at the project's tick rate).
 func _elapsed() -> float:
 	return float(ticks_waited) / Engine.physics_ticks_per_second
