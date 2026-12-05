@@ -1,11 +1,11 @@
-[gd_scene load_steps=2 format=3 uid="uid://odc_game_hud"]
+[gd_scene format=3 uid="uid://bg5m8cmj4nak6"]
 
-[ext_resource type="Script" path="res://scripts/ui/game_hud.gd" id="1"]
+[ext_resource type="Script" uid="uid://dfun2xttga8hk" path="res://scripts/ui/game_hud.gd" id="1"]
 
-[node name="GameHUD" type="CanvasLayer"]
+[node name="GameHUD" type="CanvasLayer" unique_id=838716580]
 script = ExtResource("1")
 
-[node name="MarginContainer" type="MarginContainer" parent="."]
+[node name="MarginContainer" type="MarginContainer" parent="." unique_id=1814105743]
 anchors_preset = 10
 anchor_right = 1.0
 offset_bottom = 60.0
@@ -14,23 +14,23 @@ theme_override_constants/margin_left = 20
 theme_override_constants/margin_top = 16
 theme_override_constants/margin_right = 20
 
-[node name="TopBar" type="HBoxContainer" parent="MarginContainer"]
+[node name="TopBar" type="HBoxContainer" parent="MarginContainer" unique_id=1890971929]
 layout_mode = 2
 theme_override_constants/separation = 32
 
-[node name="USMCTickets" type="Label" parent="MarginContainer/TopBar"]
+[node name="USMCTickets" type="Label" parent="MarginContainer/TopBar" unique_id=1461860776]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.35, 0.65, 1, 1)
 theme_override_font_sizes/font_size = 24
 text = "USMC: 300"
 
-[node name="OPFORTickets" type="Label" parent="MarginContainer/TopBar"]
+[node name="OPFORTickets" type="Label" parent="MarginContainer/TopBar" unique_id=645732896]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.35, 0.35, 1)
 theme_override_font_sizes/font_size = 24
 text = "OPFOR: 300"
 
-[node name="CapturePanel" type="VBoxContainer" parent="."]
+[node name="CapturePanel" type="VBoxContainer" parent="." unique_id=1609489599]
 visible = false
 anchors_preset = 5
 anchor_left = 0.5
@@ -42,20 +42,20 @@ offset_bottom = 112.0
 grow_horizontal = 2
 theme_override_constants/separation = 4
 
-[node name="CaptureLabel" type="Label" parent="CapturePanel"]
+[node name="CaptureLabel" type="Label" parent="CapturePanel" unique_id=887145282]
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
 text = "ALPHA — CAPTURING"
 horizontal_alignment = 1
 
-[node name="CaptureBar" type="ProgressBar" parent="CapturePanel"]
+[node name="CaptureBar" type="ProgressBar" parent="CapturePanel" unique_id=720532939]
 custom_minimum_size = Vector2(0, 12)
 layout_mode = 2
 max_value = 1.0
 step = 0.0
 show_percentage = false
 
-[node name="CenterMessage" type="Label" parent="."]
+[node name="CenterMessage" type="Label" parent="." unique_id=1646308229]
 visible = false
 anchors_preset = 8
 anchor_left = 0.5
@@ -72,7 +72,7 @@ theme_override_font_sizes/font_size = 32
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Crosshair" type="Label" parent="."]
+[node name="Crosshair" type="Label" parent="." unique_id=1848329949]
 anchors_preset = 8
 anchor_left = 0.5
 anchor_top = 0.5
@@ -89,7 +89,7 @@ text = "+"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="InteractPrompt" type="Label" parent="."]
+[node name="InteractPrompt" type="Label" parent="." unique_id=315024849]
 visible = false
 anchors_preset = 8
 anchor_left = 0.5
@@ -105,7 +105,7 @@ grow_vertical = 2
 theme_override_font_sizes/font_size = 20
 horizontal_alignment = 1
 
-[node name="VehiclePanel" type="PanelContainer" parent="."]
+[node name="VehiclePanel" type="PanelContainer" parent="." unique_id=1768524821]
 visible = false
 anchors_preset = 3
 anchor_left = 1.0
@@ -119,32 +119,31 @@ offset_bottom = -20.0
 grow_horizontal = 0
 grow_vertical = 0
 
-[node name="VBox" type="VBoxContainer" parent="VehiclePanel"]
+[node name="VBox" type="VBoxContainer" parent="VehiclePanel" unique_id=711678483]
 layout_mode = 2
 
-[node name="VehicleIndicator" type="Label" parent="VehiclePanel/VBox"]
+[node name="VehicleIndicator" type="Label" parent="VehiclePanel/VBox" unique_id=2055647122]
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
 text = "Vehicle"
 
-[node name="AltitudeDisplay" type="Label" parent="VehiclePanel/VBox"]
+[node name="AltitudeDisplay" type="Label" parent="VehiclePanel/VBox" unique_id=1585538934]
 layout_mode = 2
 theme_override_font_sizes/font_size = 16
 text = "ALT: 0 m"
 
-[node name="SpeedDisplay" type="Label" parent="VehiclePanel/VBox"]
+[node name="SpeedDisplay" type="Label" parent="VehiclePanel/VBox" unique_id=511167526]
 layout_mode = 2
 theme_override_font_sizes/font_size = 16
 text = "SPD: 0 km/h"
 
-[node name="StatusDisplay" type="Label" parent="VehiclePanel/VBox"]
+[node name="StatusDisplay" type="Label" parent="VehiclePanel/VBox" unique_id=1570977010]
 visible = false
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.75, 0.3, 1)
 theme_override_font_sizes/font_size = 16
-text = ""
 
-[node name="ControlsHint" type="Label" parent="."]
+[node name="ControlsHint" type="Label" parent="." unique_id=105522114]
 anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0

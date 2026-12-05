@@ -1,4 +1,4 @@
-## TankController — Tracks-based tank using RigidBody3D + Jolt physics.
+## TankController — Tracks-based tank using RigidBody3D.
 ## Turret yaw is driven by mouse X; barrel pitch by mouse Y (clamped).
 ## Left-click fires the main cannon (hitscan HE shell: direct hit + splash via Explosion);
 ## passengers supported via enter/exit contract.
