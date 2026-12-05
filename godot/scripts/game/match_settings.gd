@@ -11,10 +11,13 @@ extends Resource
 const TICKETS_MIN: int = 10
 const TICKETS_MAX: int = 5000
 const RESPAWN_TIME_MAX: float = 60.0
+const RESUPPLY_TIME_MIN: float = 0.1
+const RESUPPLY_TIME_MAX: float = 60.0
 
 @export var map_path: String = ""  ## Filled from the map's scene path when a map is loaded directly
 @export_range(10, 5000, 10) var tickets: int = 300  ## Starting tickets per team
 @export_range(0, 60, 1) var respawn_time: float = 10.0  ## Seconds after death before a soldier may deploy again
+@export_range(0.1, 60, 0.1) var resupply_time: float = 10.0  ## Seconds a soldier stands in an owned flag zone to resupply
 @export var friendly_fire: bool = false  ## Damage between teammates applies
 @export var allow_pause: bool = true  ## Single-player: menus pause the SceneTree. Multiplayer sets it to false
 @export var deploy_on_join: bool = false  ## Soldiers join on the deploy screen, not at the map's Player position
@@ -25,6 +28,7 @@ func to_dict() -> Dictionary:
 		"map_path": map_path,
 		"tickets": tickets,
 		"respawn_time": respawn_time,
+		"resupply_time": resupply_time,
 		"friendly_fire": friendly_fire,
 		"allow_pause": allow_pause,
 		"deploy_on_join": deploy_on_join,
@@ -44,6 +48,9 @@ static func from_dict(d: Dictionary) -> MatchSettings:
 	var respawn_value: Variant = d.get("respawn_time")
 	if (respawn_value is int or respawn_value is float) and not is_nan(float(respawn_value)):
 		s.respawn_time = clampf(float(respawn_value), 0.0, RESPAWN_TIME_MAX)
+	var resupply_value: Variant = d.get("resupply_time")
+	if (resupply_value is int or resupply_value is float) and not is_nan(float(resupply_value)):
+		s.resupply_time = clampf(float(resupply_value), RESUPPLY_TIME_MIN, RESUPPLY_TIME_MAX)
 	var ff_value: Variant = d.get("friendly_fire")
 	if ff_value is bool:
 		s.friendly_fire = ff_value
