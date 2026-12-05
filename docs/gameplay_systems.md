@@ -3,7 +3,7 @@
 How each system works today, with the numbers that matter for tuning. Values are code
 defaults unless noted; the test map can override them per node.
 
-> Last reviewed 2026-12-05 (Sprint 4.3 menus; the switch to Jolt and the vehicle fixes). Known gaps are
+> Last reviewed 2026-12-05 (Sprint 4.3 menus; the switch to Jolt and the vehicle fixes; the 4.4 Desert Outpost graybox in § 14). Known gaps are
 > listed in the [roadmap](roadmap.md#known-issues) and flagged ⚠ below.
 
 ## Contents
@@ -21,6 +21,7 @@ defaults unless noted; the test map can override them per node.
 11. [Utility vehicle](#11-utility-vehicle)
 12. [Tank](#12-tank)
 13. [Jet](#13-jet)
+14. [Maps](#14-maps)
 
 ---
 
@@ -166,7 +167,8 @@ players and empty vehicles don't count.
   | 2 (every capturable flag) | 1 ticket/s | ≈ 5 min |
 
   Each flag of lead is worth `bleed_rate / total_flags` tickets per second, so maps with
-  more flags bleed more slowly per flag. Tune `bleed_rate` per map toward the 20–40 minute
+  more flags bleed more slowly per flag (Desert Outpost: 7 flags, so 0.29 ticket/s per flag
+  of lead; see [§ 14](#14-maps)). Tune `bleed_rate` per map toward the 20–40 minute
   match the [design goals](design_goals.md) ask for.
 - **Deaths:** `MatchManager` calls `on_player_killed(team)` for every death
   (`kill_ticket_cost = 1`).
@@ -207,7 +209,9 @@ when the screen opens, so `Enter` deploys; the arrow keys move between every but
 
 **Map overview:** top-down, north (−Z) up, framed by the map's `MapArea` node (one per map,
 group `map_area`; the test desert's is 1000 × 1000 m centred on x = 130), with a 100 m grid
-and the runway, helipad and bunkers as footprints. Flags show in the owner's colour with a
+and the runway, helipads, bunkers and buildings as footprints (direct children of the map
+named `Runway*`, `Helipad*`, `Bunker*` or `Building*`; every mesh inside counts, so a
+`GrayboxBuildings` node named `BuildingsTown` draws its whole town). Flags show in the owner's colour with a
 capture-progress ring, and main bases as *HQ* squares. Each flag you can deploy at has a white
 ring, and the chosen one a double amber ring. Click a flag (or pick it from the list; the two
 stay in sync) and hover for its name. In *CHANGE* mode an arrow shows where you are. A map
@@ -646,3 +650,104 @@ threshold, charged once as the change grows. Measured on Jolt: a 45° dive into 
 flat 30 m/s sink is ≈ 30 m/s (≈ 225 damage); landings at 2 / 8 / 12 m/s sink are 0.7 / 6.8 /
 11.5 m/s (no damage). On death the jet loses thrust and controls; any occupant is killed and
 ejected.
+
+---
+
+## 14. Maps
+
+Maps are listed in [`maps.gd`](../godot/scripts/game/maps.gd) (`Maps.ALL`: id, name, scene,
+description); the main menu's *Play* panel shows them in that order, the first is the default.
+
+| Id | Name | Scene | What it is |
+|---|---|---|---|
+| `test_desert` | Test Desert | `test_desert.tscn` | Flat 8 km box, bases 430 m apart, two neutral flags; what most suites run on, so its layout is pinned by the tests |
+| `graybox_desert` | Desert Outpost | `graybox_desert.tscn` | The first real layout (Sprint 4.4 graybox), below |
+
+### Desert Outpost (graybox)
+
+Scripts: [`graybox_terrain.gd`](../godot/scripts/maps/graybox_terrain.gd),
+[`graybox_buildings.gd`](../godot/scripts/maps/graybox_buildings.gd),
+[`graybox_cover.gd`](../godot/scripts/maps/graybox_cover.gd) ·
+Test: [`graybox_map_test.gd`](../godot/tests/graybox_map_test.gd)
+
+North (−Z) is OPFOR, south (+Z) USMC. The layout is point-symmetric about the town (turned
+180° it maps onto itself), except that USMC has the airfield and OPFOR a second tank, the
+Quarry flag sits in a 5 m pit where Oasis is flat, and the hills next to them differ slightly.
+`MapArea`: 2600 × 4000 m centred on the origin. It is sized to play on foot while there are no
+bots: bases 2.8 km apart, every flag within 1 km of its neighbours.
+
+| Flag | Position (x, z) | Ground | At start | Around it | Vehicles |
+|---|---|---|---|---|---|
+| USMC Base | (0, 1400) | 0 m | USMC, uncapturable | 5 base buildings, helipad, runway 450 m east (z 1000–1900) | Helicopter, Jet, Tank, 2 utility vehicles |
+| Depot | (−150, 700) | +6 m | **USMC** | Walled compound 80 × 80 m, gates north and south | Utility vehicle |
+| Quarry | (−650, −100) | −5 m (pit) | neutral | Sheds | Utility vehicle |
+| Town | (0, 0) | 0 m | neutral | Town of 6 × 6 lots (≈ 20 buildings) around a 34 m square | — |
+| Oasis | (650, 100) | 0 m | neutral | Hamlet | Utility vehicle |
+| Ridge | (150, −700) | +6 m | **OPFOR** | Walled compound 80 × 80 m, gates north and south | Utility vehicle |
+| OPFOR Base | (0, −1400) | 0 m | OPFOR, uncapturable | 5 base buildings, helipad | Helicopter, 2 Tanks, 2 utility vehicles |
+
+Every flag and base has one spawn point 12–18 m from the flag. Vehicles at a flag spawn for
+whoever holds it, so at the start USMC also has the Depot's and OPFOR the Ridge's.
+
+**Distances** (the routes cover is scattered along; both bases are 1,400 m from the Town):
+
+| Route | m | Route | m |
+|---|---|---|---|
+| USMC Base – Depot | 716 | Town – Quarry / Oasis | 658 |
+| Depot – Town | 716 | Town – Ridge | 716 |
+| Depot – Quarry | 943 | Quarry – Ridge | 1,000 |
+| Depot – Oasis | 1,000 | Oasis – Ridge | 943 |
+| Ridge – OPFOR Base | 716 | Base – Base | 2,800 |
+
+**Tickets:** 7 flags (bases included) at `bleed_rate = 2.0`: 0.29 ticket/s per flag of lead.
+At the start each team holds two (base + forward flag), so nothing bleeds. A one-flag lead
+drains 300 tickets in ≈ 17 min, all five flags (1.43 ticket/s) in ≈ 3.5 min.
+
+**Terrain** (`GrayboxTerrain`, the `Terrain` node): a 2049 × 2049 grid, 2 m apart (4,096 m
+square, ≈ 8.4 M triangles), built at load (≈ 1.9 s headless; unnoticeable in play) from the
+shape lists in the scene, then a flat frame out to 8 km. Mesh and `HeightMapShape3D` share the
+heights and the triangle split. The mesh is cut into chunks of 128 × 128 cells so the renderer
+culls what is out of view; normals come from the whole grid, so chunk edges match. History:
+the first cut was 8 m apart, and in a play-test the creases between its facets jolted the
+utility vehicle into roll on the hills (4 m roughly halved the jolt); 2 m then played smoothly.
+It needs Jolt: on Godot Physics some vehicles fell through a heightfield this size. Hills are capsules
+(a point, or a segment for a ridge) with profile `height × (1 − (d / radius)²)²`; the steepest
+slope is ≈ atan(1.54 × height / radius). Pads then flatten bases, flags and the runway.
+
+| Shapes (each also mirrored through the town) | Radius | Height | Steepest |
+|---|---|---|---|
+| Broad hills at (−600, 650), (900, 800), (−750, 1500) | 320, 260, 250 m | 30, 35, 40 m | 8–14° |
+| Mid hills at (350, 400), (−350, 300) | 140, 110 m | 22, 20 m | 14–16° |
+| Knolls by the Quarry (14 m, 10 m) and the Oasis (12 m, 8 m) | 60–70 m | 8–14 m | 12–17° |
+| Steep ridges: (−380, 1100)–(−250, 900), (120, 330)–(260, 180), (−600, 330)–(−800, 520) | 28–35 m | 12–16 m | 33–36° (cover, not for driving) |
+| Wadis: (−1150, 350)–(−800, 200)–(−450, 220), (−450, 480)–(100, 450) | 35–40 m | −5, −6 m | 12–13° |
+
+| Pad | Radius + blend | Height |
+|---|---|---|
+| Bases | 150 + 100 m | 0 |
+| Runway (450, 1000)–(450, 1900) | 45 + 80 m | 0 |
+| Depot, Ridge | 60 + 50 m | +6 m |
+| Town | 120 + 70 m | 0 |
+| Quarry / Oasis | 55 + 40 m | −5 m / 0 |
+
+Measured: every straight route above stays ≤ 16.3° (the test allows 25°, about what the
+utility vehicle and tank should climb); where shapes overlap the ground reaches ≈ 41°; heights
+run from −12 m (two wadi segments meet) to +40 m.
+
+**Buildings** (`GrayboxBuildings`, nodes named `Buildings…`): a grid of lots around the
+node; each lot gets a box building (45–75 % of the lot, 1–3 floors of 3.5 m) from a fixed seed,
+some of them hollow one-room shells with a 2.2 × 2.6 m door. No building within the
+`clear_radius` square, within 8 m of a flag, spawn point or vehicle spawn, or on ground that
+varies more than 2.5 m. A compound adds a 2.6 m perimeter wall with 10 m gates. In all ≈ 60
+buildings, a third of them enterable.
+
+**Cover** (`GrayboxCover`, the `Cover` node): along every route of ≤ 1.1 km, one candidate
+every 40 m, up to 70 m to either side: rocks (45 %), earth berms (25 %, 12–22 m long, across
+the route), sandbag walls (18 %) and concrete bunkers (12 %). Nothing on a pad, within 25 m of
+a flag or spawn, inside a town or compound, or within 12 m of other cover: ≈ 130 pieces,
+tilted to the slope and sunk into the ground.
+
+To retune, edit the lists and numbers in `graybox_desert.tscn` (or the inspector); the
+markers sit on pads at known heights, so move a flag together with its pad, spawns and
+vehicle spawns. `graybox_map_test.gd` checks the result.
+

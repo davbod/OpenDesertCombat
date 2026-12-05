@@ -34,6 +34,7 @@ export GODOT=/Applications/Godot.app/Contents/MacOS/Godot   # macOS
 
 "$GODOT" --path godot/                   # play (opens the main menu)
 "$GODOT" --path godot/ res://scenes/maps/test_desert.tscn   # skip the menus: default options, spawned in
+"$GODOT" --path godot/ res://scenes/maps/graybox_desert.tscn   # same for the Desert Outpost graybox map
 "$GODOT" --editor --path godot/          # open in the editor
 "$GODOT" --headless --path godot/ --import --quit   # import once after pulling
 ```
@@ -56,7 +57,7 @@ example `"$GODOT" --headless --path godot/ --export-release Linux ../build/linux
 
 ### Tests
 
-Headless test suites, run in real time (about 3 min in total). The runner does the import,
+Headless test suites, run in real time (about 3.5 min in total). The runner does the import,
 runs every suite, prints a pass/fail table and exits non-zero if anything failed. It works
 from any directory; [CI](.github/workflows/ci.yml) runs the same script on every pull
 request and push to `master`.
@@ -86,6 +87,7 @@ up automatically: name them `*_test.gd` and extend `res://tests/test_base.gd` (s
 | `look_settings_test.gd` | Mouse sensitivity, invert Y and FOV in the soldier and every vehicle |
 | `deploy_screen_test.gd` | Deploy screen and map overview: team/kit/spawn picking, map clicks, captured and lost flags, queued deploy, change mode, minimap mode |
 | `scoreboard_test.gd` | Scoreboard sorting, highlighting and live updates; round-end screen, restart and back to menu |
+| `graybox_map_test.gd` | Desert Outpost from the main menu: bases and flags with their owners and distances, spawns and vehicles on the ground and clear of buildings, map area, terrain collision vs mesh, driveable routes and steep ridges, buildings and cover, deploy spawns per team, soldiers landing at each base, ticket bleed with five flags |
 
 Every suite gets its own throw-away settings file, so tests never read or change your real
 `user://settings.cfg`.
@@ -142,6 +144,12 @@ Scripts in `tests/visual/` open a window, so `run_all.sh` and CI skip them.
 
 ## How a Match Works
 
+- **Maps:** *Test Desert* (flat, two neutral flags, every vehicle near the USMC base) and
+  *Desert Outpost*, the first real layout, still a graybox: main bases 2.8 km apart at the
+  south (USMC, with the airfield) and north (OPFOR, with the armour) ends, a forward flag
+  each (Depot, Ridge) and three neutral flags in the middle (Quarry, Town, Oasis), with hills,
+  ridges, wadis, a town, walled compounds and cover between the flags. Layout and numbers:
+  [Gameplay Systems § 14](docs/gameplay_systems.md#14-maps).
 - **Starting:** the game opens on the main menu. *Play* lists the maps and the match options
   — tickets (default 300), respawn time (default 10 s) and friendly fire (default off) —
   then drops you on the deploy screen. *Settings* (also in the pause menu) holds mouse
@@ -155,7 +163,8 @@ Scripts in `tests/visual/` open a window, so `run_all.sh` and CI skip them.
   guaranteed spawn.
 - **Tickets:** the team holding fewer flags bleeds tickets, faster the bigger the lead, and
   every death costs a ticket. First to 0 loses. On the test map, holding both middle flags
-  drains the enemy's 300 tickets in about 5 minutes; a one-flag lead takes about 10.
+  drains the enemy's 300 tickets in about 5 minutes; a one-flag lead takes about 10. On
+  Desert Outpost (seven flags) a one-flag lead takes about 17 minutes, all five flags about 3.5.
 - **Respawn:** after the respawn timer (10 s by default), pick a team, a kit and a spawn
   point — your main base or any flag your team holds. Capturing a flag also gives your team
   the vehicles parked there. *Change team / kit* in the pause menu applies at your next
@@ -190,6 +199,7 @@ OpenDesertCombat/
 │   │   ├── game/capture_point.tscn         # Flag zone + flagpole/banner (also main bases)
 │   │   ├── infantry/player.tscn            # FPS soldier (CharacterBody3D + HealthComponent)
 │   │   ├── maps/test_desert.tscn           # Test map: two bases, Alpha/Bravo, vehicle spawns
+│   │   ├── maps/graybox_desert.tscn        # Desert Outpost graybox: 2 bases, 5 flags, terrain, town, cover
 │   │   ├── ui/
 │   │   │   ├── main_menu.tscn              # Boot scene: Play (maps + match options), Settings, Quit, links
 │   │   │   ├── game_ui.tscn                # In-match UI: HUD + deploy, scoreboard, pause, round-end layers
@@ -224,7 +234,11 @@ OpenDesertCombat/
 │   │   │   ├── spawn_point.gd              # Infantry spawn owned by a flag
 │   │   │   ├── teams.gd                    # Team ids, names, colours, friendly-fire rule
 │   │   │   └── vehicle_spawn.gd            # One vehicle per spot: flag ownership, wreck, abandon, respawn
-│   │   ├── maps/test_desert.gd             # Map startup script
+│   │   ├── maps/
+│   │   │   ├── test_desert.gd, graybox_desert.gd   # Map startup scripts
+│   │   │   ├── graybox_terrain.gd          # Ground from a list of hills, ridges, wadis and flat pads (mesh + heightfield)
+│   │   │   ├── graybox_buildings.gd        # Seeded town blocks and walled compounds of box buildings
+│   │   │   └── graybox_cover.gd            # Seeded rocks, berms, sandbags and bunkers along the routes between flags
 │   │   ├── player/player_controller.gd     # Movement, weapons, vehicles, death and respawn
 │   │   ├── ui/
 │   │   │   ├── game_ui.gd                  # Local-player UI coordinator: screens, pause, mouse, Esc/Tab
@@ -258,7 +272,8 @@ OpenDesertCombat/
 │       ├── look_settings_test.gd           # Sensitivity, invert Y and FOV in the soldier and every vehicle
 │       ├── deploy_screen_test.gd           # Deploy screen and map overview: picking, flags, fallbacks, minimap mode
 │       ├── scoreboard_test.gd              # Scoreboard and round-end screen
-│       └── visual/                         # Window-only: menus_shots, deploy_shots, scores_shots
+│       ├── graybox_map_test.gd             # Desert Outpost: layout, ground, terrain, buildings, spawns, bleed
+│       └── visual/                         # Window-only: menus_shots, deploy_shots, scores_shots, graybox_shots
 └── docs/
     ├── design_goals.md                     # Pillars, reference match, gap analysis, asset policy
     ├── architecture.md                     # Engine, physics layers, scene tree, game-state layer, testing

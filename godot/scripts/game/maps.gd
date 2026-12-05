@@ -11,6 +11,12 @@ const ALL: Array[Dictionary] = [
 		"scene": "res://scenes/maps/test_desert.tscn",
 		"description": "Flat 8 km desert: two main bases, two neutral flags, a runway and every vehicle.",
 	},
+	{
+		"id": "graybox_desert",
+		"name": "Desert Outpost",
+		"scene": "res://scenes/maps/graybox_desert.tscn",
+		"description": "Graybox: bases 2.8 km apart, five flags (one forward flag each), hills, a town and walled compounds.",
+	},
 ]
 
 
