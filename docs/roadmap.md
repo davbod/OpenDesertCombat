@@ -228,6 +228,14 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 - [ ] Open: cover is only what is in the `cover` group (rocks, berms, bunkers on Desert Outpost) plus rings of open ground; crouching does not lower the capsule yet, so low cover does not count
 - [ ] Open: a tracer setting in the options menu (only the static kill-switch `TracerPool.enabled` exists)
 
+### Death view & spectator — done (needs a play-test)
+- [x] **Hit flash.** A non-lethal hit flashes the screen red for 2 frames (`DamageOverlay`)
+- [x] **Death fade.** On death the red fades to black over 1 s with `YOU DIED` and `KILLED BY <name>` (`death_feedback_test`)
+- [x] **Spectator.** At black the view moves to the densest mixed fight, at most 50 m up and 50 degrees of pitch (`SpectatorCamera`). The deploy screen is hidden meanwhile and returns on Space / Enter / click, when the timer ends, or from *Change team / kit*
+- [ ] Open: vehicle hull hits do not flash the screen
+- [ ] Open: the spectator cannot be moved or cycled by the player; no follow-a-teammate view (spectator controls to cycle targets)
+- [ ] Open: no audio for hits and deaths (a hit grunt, a death sting); needs the audio pass
+
 ## Sprint 6: Multiplayer & Linux Release
 - [ ] Headless dedicated server mode (`--headless`)
 - [ ] Server-authoritative vehicle ownership, hit registration (damage applied by the server, not the shooter), and `MultiplayerSynchronizer` replication
@@ -235,6 +243,8 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 - [ ] Standalone Linux binary export
 
 ## Sprint 7: Atmosphere & Air Defence
+- [x] Night match option: Time of day switch in Match Options darkens the sky on Test Desert and Desert Outpost (`EnvironmentTimeOfDay`)
+- [ ] Open: night flares, illumination rounds and night vision goggles; the night match has only the dim moon and the ambient floor
 - [ ] Mobile AA vehicle + fixed AA emplacements, guided SAM projectile
 - [ ] Full particle pass beyond the Community-track basics (rotor downwash, vehicle dust trails, burning wrecks)
 - [ ] Full audio pass (rotor loop, engine spool, distance/doppler, ambient desert wind)

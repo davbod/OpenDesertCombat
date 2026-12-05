@@ -9,6 +9,11 @@
 ##
 ## Layers: HUD 1, deploy 10, scoreboard 20, pause 30, round end 40 (higher draws on top).
 ## Esc (`menu`) and Tab (`scoreboard`) are read in _input(), so they work while paused.
+##
+## Death view: when the local soldier dies the deploy screen is opened as before but its layer is
+## hidden; the HUD's DamageOverlay fades red to black with the killer's name, then a
+## SpectatorCamera shows the busiest fight. Space, Enter / controller A, a left click, the end of
+## the respawn timer or "Change team / kit" bring the deploy layer back (show_deploy_screen).
 
 extends Node
 class_name GameUI
@@ -17,9 +22,14 @@ const GROUP: StringName = &"game_ui"
 
 @export var round_end_delay: float = 3.0  ## Winner banner first, then the round-end screen
 
+enum DeathView { NONE, FADING, SPECTATING, DEPLOY }
+
 var participant: Participant = null  ## The first is_local participant
+var spectator: SpectatorCamera = null  ## Created in _ready; the view after a death
 
 var _match: MatchManager = null
+var _death_view: DeathView = DeathView.NONE
+var _killer_name: String = ""
 
 @onready var hud: GameHUD = %GameHUD
 @onready var deploy_screen: DeployScreen = %DeployScreen
@@ -27,6 +37,7 @@ var _match: MatchManager = null
 @onready var pause_menu: PauseMenu = %PauseMenu
 @onready var round_end_screen: RoundEndScreen = %RoundEndScreen
 @onready var _round_end_timer: Timer = $RoundEndTimer
+@onready var _deploy_layer: CanvasLayer = $DeployLayer
 
 
 func _enter_tree() -> void:
@@ -43,6 +54,15 @@ func _ready() -> void:
 	round_end_screen.restart_pressed.connect(_on_restart_pressed)
 	round_end_screen.menu_pressed.connect(_quit_to_menu)
 	_round_end_timer.timeout.connect(_show_round_end)
+
+	spectator = SpectatorCamera.new()
+	spectator.name = "SpectatorCamera"
+	spectator.process_mode = Node.PROCESS_MODE_PAUSABLE  # GameUI itself is ALWAYS
+	spectator.current = false
+	add_child(spectator)
+	var overlay := hud.get_damage_overlay()
+	if overlay:
+		overlay.faded_out.connect(_on_death_faded_out)
 
 	_match = _find_match()
 	if _match:
@@ -102,11 +122,32 @@ func close_pause_menu() -> void:
 func open_change_team_kit() -> void:
 	pause_menu.close()
 	if _match and participant and not _is_round_over():
+		if not participant.alive:
+			show_deploy_screen()
 		if participant.alive:
 			deploy_screen.open(_match, participant, DeployScreen.Mode.CHANGE)
 		elif not deploy_screen.is_open():
 			deploy_screen.open(_match, participant, DeployScreen.Mode.DEPLOY)
 	_refresh()
+
+
+## Brings the deploy screen back in front of the death fade or the spectator view. The
+## spectator camera stays current behind it.
+func show_deploy_screen() -> void:
+	if _death_view != DeathView.FADING and _death_view != DeathView.SPECTATING:
+		return
+	hud.clear_death_view()
+	_deploy_layer.visible = true
+	_death_view = DeathView.DEPLOY
+	if deploy_screen.is_open():
+		(func() -> void:
+			if is_instance_valid(deploy_screen.confirm_button) and deploy_screen.confirm_button.is_visible_in_tree():
+				deploy_screen.confirm_button.grab_focus()
+		).call_deferred()
+
+
+func get_death_view() -> DeathView:
+	return _death_view
 
 
 ## The soldier is deployed and no deploy, pause or round-end screen is open.
@@ -136,6 +177,12 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _death_view == DeathView.SPECTATING and not pause_menu.is_open() and not round_end_screen.is_open():
+		if event.is_action_pressed("jump") or event.is_action_pressed("ui_accept") \
+				or event.is_action_pressed("fire"):
+			show_deploy_screen()
+			get_viewport().set_input_as_handled()
+			return
 	# A click back into the game window recaptures the mouse
 	if event is InputEventMouseButton and event.is_pressed() and wants_mouse_captured():
 		_apply_mouse()
@@ -164,15 +211,58 @@ func _on_participant_spawned(p: Participant) -> void:
 	if p != participant:
 		return
 	deploy_screen.close()
+	_end_death_view()
+	spectator.deactivate()
 	_refresh()
 
 
-func _on_participant_died(victim: Participant, _killer: Participant) -> void:
+func _on_participant_died(victim: Participant, killer: Participant) -> void:
 	if victim != participant or _is_round_over():
 		return
 	# From CHANGE mode this switches to DEPLOY and keeps the choices
 	deploy_screen.open(_match, participant, DeployScreen.Mode.DEPLOY)
+	# The screen stays open (countdown, queued deploy) but out of sight while the death view runs
+	_death_view = DeathView.FADING
+	_deploy_layer.visible = false
+	_killer_name = killer.display_name if killer and killer != victim else ""
+	hud.show_death(DamageOverlay.death_lines(victim, killer))
 	_refresh()
+
+
+## The fade reached black: switch to the spectator view, unless the player already deployed or
+## brought the deploy screen back.
+func _on_death_faded_out() -> void:
+	if _death_view != DeathView.FADING or participant == null or participant.alive:
+		return
+	spectator.activate(_match, participant)
+	hud.reveal_death()
+	_death_view = DeathView.SPECTATING
+
+
+## Leaves the death view: no overlay, deploy layer visible again.
+func _end_death_view() -> void:
+	hud.clear_death_view()
+	_deploy_layer.visible = true
+	_death_view = DeathView.NONE
+
+
+func _process(_delta: float) -> void:
+	if _death_view != DeathView.SPECTATING or _match == null or participant == null:
+		return
+	var overlay := hud.get_damage_overlay()
+	var wait := _match.time_until_spawn(participant)
+	var parts := PackedStringArray()
+	if not _killer_name.is_empty():
+		parts.append("KILLED BY %s" % _killer_name)
+	if wait > 0.0:
+		parts.append("Deploy in %d s" % ceili(wait))
+		parts.append("[SPACE] Choose deployment")
+	else:
+		parts.append("Ready to deploy")
+		parts.append("[SPACE] Choose deployment")
+	hud.set_spectate_hint("  \u00b7  ".join(parts))
+	if wait <= 0.0 and overlay and overlay.get_state() == DamageOverlay.State.SPECTATING:
+		show_deploy_screen()
 
 
 func _on_deploy_requested(team: int, kit_id: int, spawn: SpawnPoint) -> void:
@@ -200,6 +290,11 @@ func _on_round_ended(_winning_team: int) -> void:
 	deploy_screen.close()
 	pause_menu.close()
 	scoreboard.close()
+	# The winner banner and the round-end screen must not sit behind black; a dead player sees
+	# the fight behind them
+	_end_death_view()
+	if participant and not participant.alive and _match and not spectator.is_active():
+		spectator.activate(_match, participant)
 	if round_end_delay <= 0.0:
 		_show_round_end()
 	else:

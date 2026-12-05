@@ -98,6 +98,8 @@ up automatically: name them `*_test.gd` and extend `res://tests/test_base.gd` (s
 | `cover_test.gd` | Cover finding and the brain's take-cover and peek behaviour, orders from a squad |
 | `tracer_test.gd` | Tracers: one streak per shot, lifetime, the cap and reuse, team colours, no leaks |
 | `tactics_e2e_test.gd` | All of it together: a squad in formation, a pinned squad in cover, two squads fighting with bounding, suppression and tracers |
+| `time_of_day_test.gd` | Time of day option: settings round trip and clamping; Test Desert and Desert Outpost at night and back to day with no leak |
+| `death_feedback_test.gd` | Hit flash (2 frames), death fade to black with the killer's name, spectator camera (busiest mixed fight, at most 50 m up and 50 degrees), leaving the spectator, respawn mid-fade, round end |
 | `controls_test.gd` | Soldier controls object: Input map to controls, held and one-shot edges, a bot driven through the same path, bots never touch the human's input, camera or HUD |
 | `weapons_hud_test.gd` | Weapon panel, ammo colours, reload bar and prompt, low-ammo hint, dry-fire flash, RESUPPLYING / RESUPPLIED bar, controls hint |
 
@@ -164,7 +166,7 @@ Scripts in `tests/visual/` open a window, so `run_all.sh` and CI skip them.
   [Gameplay Systems § 14](docs/gameplay_systems.md#14-maps).
 - **Starting:** the game opens on the main menu. *Play* lists the maps and the match options
   — tickets (default 300), respawn time (default 10 s), bots per team (default 4, 0 to 16)
-  and friendly fire (default off) —
+  friendly fire (default off) and time of day (*Day* by default, or *Night*) —
   then drops you on the deploy screen. *Settings* (also in the pause menu) holds mouse
   sensitivity, invert Y, field of view, master volume and fullscreen, saved to
   `user://settings.cfg`.
@@ -187,6 +189,13 @@ Scripts in `tests/visual/` open a window, so `run_all.sh` and CI skip them.
 - **Round end:** when a team runs out of tickets, the winner is announced, then the
   round-end screen shows the final scores with *Restart* (same options) and *Back to menu*.
 - Friendly fire is off unless the match options turn it on.
+- **Hit and death feedback:** a hit that does not kill flashes the screen red for two frames. On
+  death the red stays and fades to black over one second with *YOU DIED* and the killer's name,
+  then the view moves to a spectator camera over the busiest mixed fight (never more than 50 m
+  above the ground, pitched no more than 50 degrees). Space, Enter or a click brings the deploy
+  screen back. Details: [Gameplay Systems](docs/gameplay_systems.md).
+- **Night:** pick *Night* under Play, Match Options, Time of day for a dark sky and a dim moon on
+  Test Desert and Desert Outpost.
 - **Bots:** each team is topped up with AI soldiers to *bots per team* (your own team counts
   you). They deploy through the same spawn rules as you and aim badly: they mostly miss at
   range and hit reliably up close. They move in squads of up to four, in formation, and when

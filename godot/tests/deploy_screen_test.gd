@@ -105,6 +105,7 @@ func _click(at: Vector2) -> void:
 func _kill() -> void:
 	player.health_component.take_damage(1000.0, _make_actor(Teams.enemy_of(player.team)))
 	await _frames(1)
+	ui.show_deploy_screen()  # the Space path: the death view hides the deploy layer until then
 
 
 ## Waits (in physics ticks) until `cond` holds, up to `timeout` seconds. Returns whether it did.
