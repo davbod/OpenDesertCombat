@@ -25,6 +25,10 @@ var occupant: Node3D = null  ## Driver/pilot while occupied
 var current_steer: float = 0.0
 
 
+func _ready() -> void:
+	VehicleEngineAudio.attach(self, VehicleEngineAudio.Kind.HUMVEE)
+
+
 func _physics_process(delta: float) -> void:
 	if not is_occupied:
 		engine_force = 0.0
