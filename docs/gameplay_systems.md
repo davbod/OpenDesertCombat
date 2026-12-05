@@ -315,6 +315,8 @@ into the next day match.
 | Tickets per team | 10–5000 | 300 | Slider; ← / → step 10 up to 100, 50 up to 1000, then 250 |
 | Respawn time | 0–60 s | 10 s | Slider, 1 s steps |
 | Friendly fire | on / off | off | Switch |
+| Bots per team | 0–16 | 4 | Slider, 1 step |
+| Time of day | Day / Night | Day | Switch |
 
 **Pause menu** (`Esc`): *Resume*, *Change team / kit*, *Suicide*, *Settings*, *Quit to menu*.
 The title reads *PAUSED* while the game is paused, or *MATCH MENU* when the match has pausing
