@@ -77,6 +77,21 @@ up automatically: name them `*_test.gd` and extend `res://tests/test_base.gd` (s
 | `combat_test.gd` | Rifle and RPG against soldiers, friendly fire, tank HE direct hit and splash, helicopter rocket and bomb credit after the pilot bails out, splash on a multi-shape vehicle, bomb direct hit, ticket bleed rate |
 | `handling_test.gd` | Handling baseline: soldier walk, sprint and jump; utility vehicle, tank and helicopter speeds, braking, turn rates, climb and tilt, each checked against a pass band measured on Godot 4.4.1 (unchanged on 4.7.2) |
 
+### Clips for devlogs
+
+`godot/tests/visual/capture_flyby.gd` flies a camera along a scripted shot over the test
+map with the HUD hidden (`flyover`, `orbit`, `runway`). Run under Godot's Movie Maker, it
+renders every frame at a fixed rate, so a milestone clip can be re-recorded identically:
+
+```bash
+"$GODOT" --path godot/ --resolution 1920x1080 --fixed-fps 60 \
+  --write-movie "$PWD/build/clips/flyover.avi" \
+  --script res://tests/visual/capture_flyby.gd -- flyover
+ffmpeg -i build/clips/flyover.avi -c:v libx264 -crf 18 -pix_fmt yuv420p flyover.mp4  # optional
+```
+
+Scripts in `tests/visual/` open a window, so `run_all.sh` and CI skip them.
+
 ## Controls
 
 | Context | Action | Key / Input |

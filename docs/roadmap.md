@@ -46,7 +46,7 @@ Every milestone should end with something people can watch, play or talk about.
 ### C1 — Shareable by default
 - [ ] Visual baseline before the first devlog: CC0 low-poly soldier and vehicle models (e.g. Kenney, Quaternius) with an `ASSETS.md` credits file — grey boxes don't travel
 - [ ] Minimum "juice" pulled forward from Sprint 7: explosion/impact particles, muzzle flash, smoke trails, core weapon/engine sounds — clips without them don't travel
-- [ ] Capture rig: scripted camera paths + Godot Movie Maker (`--write-movie`) → MP4/GIF clips of any milestone, no manual recording
+- [x] Capture rig: `tests/visual/capture_flyby.gd` flies scripted camera shots (`flyover`, `orbit`, `runway`) with the HUD hidden under Godot Movie Maker (`--write-movie`, `--fixed-fps 60`), so any milestone clip re-records identically; ffmpeg turns the AVI into MP4/GIF (README "Clips for devlogs")
 - [ ] Photo/spectator mode: free camera, hide HUD, screenshot key — so players make content too
 - [x] Release builds: CI exports Linux/Windows/macOS on `v*` tags → GitHub pre-release with checksums (`.github/workflows/release.yml`); dry-run builds on PRs that touch the export setup
 - [ ] itch.io upload from the same workflow, once the page exists (butler key in GitHub Actions secrets)
