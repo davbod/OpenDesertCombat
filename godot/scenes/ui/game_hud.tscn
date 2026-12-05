@@ -143,6 +143,85 @@ layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.75, 0.3, 1)
 theme_override_font_sizes/font_size = 16
 
+[node name="WeaponPanel" type="PanelContainer" parent="."]
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -280.0
+offset_top = -170.0
+offset_right = -20.0
+offset_bottom = -20.0
+grow_horizontal = 0
+grow_vertical = 0
+
+[node name="VBox" type="VBoxContainer" parent="WeaponPanel"]
+layout_mode = 2
+
+[node name="WeaponName" type="Label" parent="WeaponPanel/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "M16A2"
+horizontal_alignment = 2
+
+[node name="AmmoLabel" type="Label" parent="WeaponPanel/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 32
+text = "30 / 150"
+horizontal_alignment = 2
+
+[node name="ReloadBar" type="ProgressBar" parent="WeaponPanel/VBox"]
+visible = false
+custom_minimum_size = Vector2(0, 10)
+layout_mode = 2
+max_value = 1.0
+step = 0.0
+show_percentage = false
+
+[node name="ReloadPrompt" type="Label" parent="WeaponPanel/VBox"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.35, 0.35, 1)
+theme_override_font_sizes/font_size = 18
+text = "[R] RELOAD"
+horizontal_alignment = 2
+
+[node name="ResupplyBar" type="VBoxContainer" parent="WeaponPanel/VBox"]
+visible = false
+layout_mode = 2
+
+[node name="ResupplyLabel" type="Label" parent="WeaponPanel/VBox/ResupplyBar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "RESUPPLYING"
+horizontal_alignment = 2
+
+[node name="ResupplyProgress" type="ProgressBar" parent="WeaponPanel/VBox/ResupplyBar"]
+custom_minimum_size = Vector2(0, 10)
+layout_mode = 2
+max_value = 1.0
+step = 0.0
+show_percentage = false
+
+[node name="LowAmmoHint" type="Label" parent="."]
+visible = false
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -400.0
+offset_top = -204.0
+offset_right = -20.0
+offset_bottom = -176.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_colors/font_color = Color(1, 0.75, 0.3, 1)
+theme_override_font_sizes/font_size = 18
+text = "LOW AMMO: resupply at a flag"
+horizontal_alignment = 2
+
 [node name="ControlsHint" type="Label" parent="." unique_id=105522114]
 anchors_preset = 2
 anchor_top = 1.0
@@ -153,4 +232,4 @@ offset_right = 1200.0
 offset_bottom = -16.0
 grow_vertical = 0
 theme_override_font_sizes/font_size = 14
-text = "WASD: Move / Drive / Throttle | Mouse: Look / Stick | LMB/RMB: Fire / Bomb | E: Enter/Exit | V: Camera | Tab: Scores | Esc: Menu"
+text = "WASD: Move / Drive / Throttle | Mouse: Look / Stick | LMB/RMB: Fire / Bomb | R: Reload | 1/2: Weapon | E: Enter/Exit | V: Camera | Tab: Scores | Esc: Menu"
