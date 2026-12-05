@@ -222,7 +222,8 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 - [ ] Open: tune by play-test: bound length, formation spacing, how often pinned bots peek (they fire about two rounds in eight seconds), suppression gains, tracer look (checked only headless so far)
 - [ ] Open: **navmesh.** Squads and cover use straight lines and whisker steering, so a formation can snag on large obstacles
 - [ ] Open: **vehicles.** Bots and squads ignore vehicles, and neither dismount nor ride
-- [ ] Open: **player suppression** feedback: a screen vignette, muffled sound, blurred aim. The human's value is tracked but not shown. Audio exists now, so the muffling can be built (see Audio)
+- [x] **Player suppression feedback.** A dark vignette (alpha up to 0.6) follows the local player's value and a near miss plays a whiz-by (`SuppressionVignette`, `bullet_whiz`, `suppress_feedback_test`). Visual and audio only, no aim effect
+- [ ] Open: muffled sound or ringing under heavy suppression
 - [ ] Open: **flanking.** A squad only advances along the line to the enemy; no side routes
 - [ ] Open: **grenades** (clearing a covered bot) and **medics** (reviving a squad mate)
 - [ ] Open: cover is only what is in the `cover` group (rocks, berms, bunkers on Desert Outpost) plus rings of open ground; crouching does not lower the capsule yet, so low cover does not count
@@ -249,7 +250,7 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 - [ ] Open: **vehicle enter and exit sounds.** All drafts were clipped and rejected; to be regenerated
 - [ ] Open: **far and close gun layers.** One shot sound per weapon, so distant fire does not sound distant
 - [ ] Open: **reverb zones** (town, bunkers, open desert)
-- [ ] Open: **suppression whiz-by** for near misses
+- [x] **Suppression whiz-by** for near misses on the local player: `bullet_whiz`, `impacts/whiz_01..02`, derived from the metal impact takes by `process_audio.py --derive-only`
 - [ ] Open: **player suppression effects** (muffling, ringing) on top of the vignette
 - [ ] Open: **proper licensing of the drafts.** Every sound is an AI-generated draft whose model and licence are to be confirmed by the owner; replace or license them before a public release (see `godot/assets/audio/CREDITS.md`)
 - [ ] Open: more surfaces (footsteps and impacts are sand only), a focus-change tick, enemy flag-capture cues

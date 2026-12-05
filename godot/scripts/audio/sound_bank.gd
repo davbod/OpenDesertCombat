@@ -33,6 +33,7 @@ const TABLE: Dictionary = {
 	&"jet_bomb_drop": ["vehicles/jet_bomb_drop", 1, &"SFX", false, 1.0],
 	&"impact_sand": ["impacts/sand", 2, &"SFX", false, 1.0],
 	&"impact_metal": ["impacts/metal", 2, &"SFX", false, 1.0],
+	&"bullet_whiz": ["impacts/whiz", 2, &"SFX", false, 1.0],
 	&"footstep_sand": ["foley/footstep_sand", 3, &"SFX", false, 1.0],
 	&"soldier_hit": ["foley/soldier_hit", 2, &"SFX", false, 1.0],
 	&"soldier_death": ["foley/soldier_hit", 2, &"SFX", false, 0.8],  # Same takes, lower and slower

@@ -50,7 +50,7 @@ var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _match: MatchManager = null
 var _team_material: StandardMaterial3D = null
 var _brain: BotBrain = null
-var suppression: Suppression = null  ## How pinned down this soldier is; bots read it, nothing shows it to humans yet
+var suppression: Suppression = null  ## How pinned down this soldier is; bots read it; for the local human the HUD vignette shows it
 
 ## Every rifle shot, human or bot: where the muzzle ray started, where it ended, and what it hit (or null).
 signal rifle_shot(from: Vector3, to: Vector3, collider: Object)

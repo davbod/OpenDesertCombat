@@ -638,6 +638,10 @@ inside 35 m switches to the individual charge.
 
 ### Suppression and cover
 
+The local player sees it too: a dark vignette (alpha = value x 0.6, hidden at 0, in the HUD under
+the damage overlay) and a near miss plays `bullet_whiz` at the nearest point of the shot's path.
+Neither changes aim or look.
+
 Each soldier carries a `Suppression` value from 0 to 1.
 
 | Event | Effect |
