@@ -1,7 +1,7 @@
 # OpenDesertCombat — Development Roadmap
 
 > Sprints are prioritised against the pillars in [Design Goals](design_goals.md).
-> *Last updated 2026-12-05 — Weapons and ammo phase 1 done (see [Weapons & ammo](#weapons--ammo)). Sprints 1–3, 4.1, 4.2, Hardening (except deleting the merged
+> *Last updated 2026-12-05 — Weapons and ammo phase 1 built, awaiting a play-test (see [Weapons & ammo](#weapons--ammo)). Sprints 1–3, 4.1, 4.2, Hardening (except deleting the merged
 > branches and the old worktree), the Godot 4.7.2 upgrade, the Jolt switch with the vehicle
 > fixes and 4.3 (menus) done and play-tested. 4.4 started: the Desert Outpost graybox is in
 > and play-tested; more tuning comes with bots.*
@@ -174,7 +174,7 @@ From the 2026-11-27 review; fixes the [Known issues](#known-issues) marked *Hard
 Design: [Weapons & ammo design](weapons_ammo_design.md). Set in the 1991 Gulf War: USMC
 carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 
-### Phase 1: magazines, reload, HUD, flag resupply — ✅ Complete
+### Phase 1: magazines, reload, HUD, flag resupply — built, awaiting a play-test
 - [x] `WeaponDef` / `AmmoDef` data, `WeaponInventory` with `in_mag` + reserve per weapon, `R` reload with tactical and empty times, dry fire, firing moved to `_physics_process`
 - [x] Per-team weapons: M16A2 / AKM and SMAW / RPG-7, full loadout on every spawn
 - [x] Flag resupply: 10 s in an owned flag zone (`resupply_time` match option), reset on leaving, contest, loss or death
@@ -200,7 +200,7 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 - [ ] Infantry bots: pick a flag your team doesn't hold, path there (Terrain3D navmesh), shoot visible enemies
 - [ ] Bots use the same deploy/spawn rules as humans; fill teams to a configurable size
 - [ ] Kit loadouts: real weapons and gadgets per kit (sniper rifle, LMG, SMG, AT mines, C4, medkits, grenades), so kits — and bots — play different roles
-- [ ] Faction-true equipment for the 1991 setting: per-team weapons per kit (USMC M16A2 / M249 / SMAW / M40A1 / M9; Iraqi Army AKM / RPK or PKM / RPG-7 / SVD / Tariq) and per-team vehicles (M998 HMMWV, M1A1, AH-1W, AV-8B against UAZ-469, T-72, Mi-24), renamed in game by designation
+- [ ] Faction-true equipment for the 1991 setting (started: each team's rifle and launcher in weapons phase 1): per-team weapons per kit (USMC M16A2 / M249 / SMAW / M40A1 / M9; Iraqi Army AKM / RPK or PKM / RPG-7 / SVD / Tariq) and per-team vehicles (M998 HMMWV, M1A1, AH-1W, AV-8B against UAZ-469, T-72, Mi-24), renamed in game by designation
 - [ ] IFF: team-coloured name tags / markers for friendlies, crosshair name on enemies
 - [ ] Simple vehicle use (drive a utility vehicle or tank to a flag) — stretch
 

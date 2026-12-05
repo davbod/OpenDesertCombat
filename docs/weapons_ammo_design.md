@@ -45,7 +45,7 @@ Proposed vehicle ammunition for D10 (to tune in play-tests):
 | Tank cannon | 40 shells (HE only today; HE / AP split later) |
 | Helicopter rockets | 28 (2 x 14) |
 | Jet 20 mm cannon | 450 rounds |
-| Jet bombs | 4, no more 10 s trickle |
+| Jet bombs | 4, refilled at friendly flags like the rest (the 10 s trickle goes) |
 
 ## 3. Setting: Iraq, Gulf War 1991
 
