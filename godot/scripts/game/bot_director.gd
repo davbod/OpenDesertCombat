@@ -5,6 +5,10 @@
 ## `is_bot` set, so it takes part in the match like anyone else (registry, tickets, score,
 ## spawn rules). The director deploys a dead bot as soon as its respawn timer allows, through
 ## the same request_spawn() a human uses. The hunting itself is the bot's BotBrain.
+##
+## Bots are grouped into BotSquads of up to four per team. A bot keeps its squad and slot for
+## life (also while dead); the director ticks every squad before the bots think, so the orders
+## are fresh.
 
 class_name BotDirector
 extends Node
@@ -17,13 +21,27 @@ static var enabled: bool = true
 
 var match_manager: MatchManager
 var bots: Array[PlayerController] = []
+var squads: Array[BotSquad] = []
 ## Picks kits. Tests may seed it.
 var rng := RandomNumberGenerator.new()
 
 var _next_number: int = 1
+var _next_squad_id: int = 1
 
 
-func _physics_process(_delta: float) -> void:
+func _ready() -> void:
+	process_physics_priority = -10  # Orders are set before the bots think
+
+
+## The squad a bot belongs to, or null.
+func squad_of(bot: PlayerController) -> BotSquad:
+	for squad in squads:
+		if squad.slot_of(bot) >= 0:
+			return squad
+	return null
+
+
+func _physics_process(delta: float) -> void:
 	if match_manager == null or match_manager.round_over:
 		return
 	for bot in bots:
@@ -35,6 +53,8 @@ func _physics_process(_delta: float) -> void:
 		var spawn := choose_spawn(p)
 		if spawn:
 			match_manager.request_spawn(p, p.team, choose_kit(p.team), spawn)
+	for squad in squads:
+		squad.update(delta)
 
 
 ## Gives each playable team settings.bots_per_team bots. Humans are not counted: which team a
@@ -42,7 +62,11 @@ func _physics_process(_delta: float) -> void:
 func fill_teams() -> void:
 	if match_manager == null:
 		return
+	var per_squad := float(BotSquad.MAX_MEMBERS)
 	for team: int in Teams.PLAYABLE:
+		var wanted := ceili(match_manager.settings.bots_per_team / per_squad)
+		while _squads_of(team).size() < wanted:
+			_new_squad(team)
 		var have := 0
 		for p in match_manager.get_team_participants(team):
 			if p.is_bot:
@@ -69,7 +93,40 @@ func spawn_bot(team: int) -> PlayerController:
 		p.alive = false
 		p.death_time = -INF
 	bots.append(bot)
+	var squad := _join_squad(bot)
+	var brain := bot.get_brain()
+	if brain:
+		brain.squad = squad
 	return bot
+
+
+## The team's non-full squad with the fewest members (lowest id on ties), else a new one.
+func _join_squad(bot: PlayerController) -> BotSquad:
+	var best: BotSquad = null
+	for squad in _squads_of(bot.team):
+		if not squad.is_full() and (best == null or squad.size() < best.size()):
+			best = squad
+	if best == null:
+		best = _new_squad(bot.team)
+	best.add_member(bot)
+	return best
+
+
+func _squads_of(team: int) -> Array[BotSquad]:
+	var out: Array[BotSquad] = []
+	for squad in squads:
+		if squad.team == team:
+			out.append(squad)
+	return out
+
+
+func _new_squad(team: int) -> BotSquad:
+	var squad := BotSquad.new(team, _next_squad_id)
+	_next_squad_id += 1
+	squad.rng.seed = rng.randi()
+	squad.match_manager = match_manager
+	squads.append(squad)
+	return squad
 
 
 ## The team's spawn closest to the fighting: nearest to any living enemy, else to the enemy's
