@@ -28,8 +28,8 @@ const GROUP: StringName = &"graybox_terrain"
 const OUTER_THICKNESS: float = 1.0
 const CHUNK_CELLS: int = 128  ## Cells per side of one mesh chunk (culled separately)
 
-@export var grid_size: int = 1025  ## Vertices per side; 2^n + 1
-@export var spacing: float = 4.0  ## Metres between vertices (8 m facets jolted vehicles at every crease)
+@export var grid_size: int = 2049  ## Vertices per side; 2^n + 1
+@export var spacing: float = 2.0  ## Metres between vertices (8 m facets jolted vehicles at every crease)
 @export var hills: Array[Dictionary] = []:  ## {"at": Vector2, "to": Vector2 (optional), "radius": float, "height": float}
 	set(value):
 		hills = value
