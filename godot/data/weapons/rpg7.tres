@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Resource" path="res://data/ammo/ammo_pg7.tres" id="1_pruxc"]
+[ext_resource type="Script" path="res://scripts/weapons/weapon_def.gd" id="2_ug223"]
+
+[resource]
+script = ExtResource("2_ug223")
+id = &"rpg7"
+display_name = "RPG-7"
+kind = 1
+ammo = ExtResource("1_pruxc")
+mag_size = 1
+reserve_start = 3
+fire_interval = 1.1
+automatic = false
+reload_time_tactical = 3.5
+reload_time_empty = 3.5

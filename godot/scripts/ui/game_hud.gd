@@ -18,12 +18,33 @@ class_name GameHUD
 @onready var capture_label: Label = $CapturePanel/CaptureLabel if has_node("CapturePanel/CaptureLabel") else null
 @onready var capture_bar: ProgressBar = $CapturePanel/CaptureBar if has_node("CapturePanel/CaptureBar") else null
 
+@onready var weapon_panel: Control = $WeaponPanel if has_node("WeaponPanel") else null
+@onready var weapon_name_label: Label = $WeaponPanel/VBox/WeaponName if has_node("WeaponPanel/VBox/WeaponName") else null
+@onready var ammo_label: Label = $WeaponPanel/VBox/AmmoLabel if has_node("WeaponPanel/VBox/AmmoLabel") else null
+@onready var reload_bar: ProgressBar = $WeaponPanel/VBox/ReloadBar if has_node("WeaponPanel/VBox/ReloadBar") else null
+@onready var reload_prompt: Label = $WeaponPanel/VBox/ReloadPrompt if has_node("WeaponPanel/VBox/ReloadPrompt") else null
+@onready var resupply_bar: Control = $WeaponPanel/VBox/ResupplyBar if has_node("WeaponPanel/VBox/ResupplyBar") else null
+@onready var resupply_label: Label = $WeaponPanel/VBox/ResupplyBar/ResupplyLabel if has_node("WeaponPanel/VBox/ResupplyBar/ResupplyLabel") else null
+@onready var resupply_progress: ProgressBar = $WeaponPanel/VBox/ResupplyBar/ResupplyProgress if has_node("WeaponPanel/VBox/ResupplyBar/ResupplyProgress") else null
+@onready var low_ammo_hint: Label = $LowAmmoHint if has_node("LowAmmoHint") else null
+
+const AMMO_COLOR_NORMAL := Color(1, 1, 1)
+const AMMO_COLOR_LOW := Color(1, 0.75, 0.3)
+const AMMO_COLOR_EMPTY := Color(1, 0.35, 0.35)
+const RESUPPLIED_SHOW_TIME := 2.0
+const DRY_FLASH_TIME := 0.3
+
 var conquest_manager: ConquestManager
 var local_player: PlayerController = null
 
 var _tickets: Dictionary = { Teams.USMC: 0, Teams.OPFOR: 0 }
 var _shown_local_team: int = -1
 var _capture_fill: StyleBoxFlat
+var _hint_left: float = 0.0
+var _was_low: bool = false
+var _flash_left: float = 0.0
+var _resupplied_left: float = 0.0
+var _last_resupply_state: StringName = &"idle"
 
 
 func _ready() -> void:
@@ -44,6 +65,8 @@ func _ready() -> void:
 	if capture_panel:
 		capture_panel.visible = false
 	_refresh_ticket_labels()
+	if weapon_panel:
+		weapon_panel.visible = false
 	hide_vehicle_hud()
 
 
@@ -51,6 +74,10 @@ func _ready() -> void:
 func set_local_player(player: PlayerController) -> void:
 	local_player = player
 	_shown_local_team = -1
+	_was_low = false
+	var weapons := player.get("weapons") as WeaponInventory
+	if weapons and not weapons.dry_fired.is_connected(_on_dry_fired):
+		weapons.dry_fired.connect(_on_dry_fired)
 
 
 func _get_local_team() -> int:
@@ -61,6 +88,98 @@ func _process(_delta: float) -> void:
 	if _get_local_team() != _shown_local_team:
 		_refresh_ticket_labels()
 	_update_capture_panel()
+	_update_weapon_panel(_delta)
+
+
+## --- Weapons ---
+
+func _on_dry_fired(_slot: int) -> void:
+	_flash_left = DRY_FLASH_TIME
+
+
+## Shows the low-ammo hint for `seconds` (counted in frames, so it pauses with the game).
+func show_low_ammo_hint(seconds: float = 3.0) -> void:
+	_hint_left = seconds
+	if low_ammo_hint:
+		low_ammo_hint.visible = true
+
+
+func _update_weapon_panel(delta: float = 0.0) -> void:
+	if _hint_left > 0.0:
+		_hint_left -= delta
+		if _hint_left <= 0.0 and low_ammo_hint:
+			low_ammo_hint.visible = false
+	if not weapon_panel:
+		return
+	var weapons: WeaponInventory = null
+	if local_player and is_instance_valid(local_player):
+		weapons = local_player.get("weapons") as WeaponInventory
+	var state: WeaponState = weapons.current() if weapons else null
+	var on_foot := state != null and not local_player.is_in_vehicle
+	weapon_panel.visible = on_foot
+	if not on_foot:
+		if low_ammo_hint:
+			low_ammo_hint.visible = false
+		_hint_left = 0.0
+		return
+
+	if weapon_name_label:
+		weapon_name_label.text = state.def.display_name
+	if ammo_label:
+		ammo_label.text = "%d / %d" % [state.in_mag, state.reserve]
+		var color := AMMO_COLOR_NORMAL
+		if state.in_mag == 0:
+			color = AMMO_COLOR_EMPTY
+		elif float(state.in_mag) < float(state.def.mag_size) / 3.0:
+			color = AMMO_COLOR_LOW
+		ammo_label.add_theme_color_override("font_color", color)
+		if _flash_left > 0.0:
+			_flash_left -= delta
+			ammo_label.modulate.a = 0.3 if int(_flash_left * 20.0) % 2 == 0 else 1.0
+		if _flash_left <= 0.0:
+			ammo_label.modulate.a = 1.0
+	var reloading := state.is_reloading()
+	if reload_bar:
+		reload_bar.visible = reloading
+		if reloading and state.reload_total > 0.0:
+			reload_bar.value = clampf(1.0 - state.reload_left / state.reload_total, 0.0, 1.0)
+	if reload_prompt:
+		reload_prompt.visible = state.in_mag == 0 and not reloading
+		reload_prompt.text = "[R] RELOAD" if state.reserve > 0 else "NO AMMO"
+
+	var low := weapons.is_low_ammo()
+	if low and not _was_low:
+		show_low_ammo_hint()
+	_was_low = low
+
+	_update_resupply_bar(delta)
+
+
+func _update_resupply_bar(delta: float) -> void:
+	if not resupply_bar:
+		return
+	var tracker := local_player.get("resupply") as ResupplyTracker
+	if tracker == null:
+		resupply_bar.visible = false
+		return
+	var st := tracker.state
+	if st != _last_resupply_state:
+		if st == ResupplyTracker.RESUPPLIED:
+			_resupplied_left = RESUPPLIED_SHOW_TIME
+		_last_resupply_state = st
+	if st == ResupplyTracker.RESUPPLYING:
+		resupply_bar.visible = true
+		if resupply_label:
+			resupply_label.text = "RESUPPLYING"
+	elif st == ResupplyTracker.RESUPPLIED and _resupplied_left > 0.0:
+		_resupplied_left -= delta
+		resupply_bar.visible = _resupplied_left > 0.0
+		if resupply_label:
+			resupply_label.text = "RESUPPLIED"
+	else:
+		resupply_bar.visible = false
+	if resupply_progress:
+		resupply_progress.value = tracker.get_progress()
 
 
 ## --- Tickets ---

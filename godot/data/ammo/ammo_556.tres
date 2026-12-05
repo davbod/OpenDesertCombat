@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="AmmoDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/ammo_def.gd" id="1_0s06b"]
+
+[resource]
+script = ExtResource("1_0s06b")
+id = &"ammo_556"
+display_name = "5.56 mm"

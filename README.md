@@ -57,7 +57,7 @@ example `"$GODOT" --headless --path godot/ --export-release Linux ../build/linux
 
 ### Tests
 
-Headless test suites, run in real time (about 3.5 min in total). The runner does the import,
+Headless test suites, run in real time (about 4 min in total). The runner does the import,
 runs every suite, prints a pass/fail table and exits non-zero if anything failed. It works
 from any directory; [CI](.github/workflows/ci.yml) runs the same script on every pull
 request and push to `master`.
@@ -88,6 +88,9 @@ up automatically: name them `*_test.gd` and extend `res://tests/test_base.gd` (s
 | `deploy_screen_test.gd` | Deploy screen and map overview: team/kit/spawn picking, map clicks, captured and lost flags, queued deploy, change mode, minimap mode |
 | `scoreboard_test.gd` | Scoreboard sorting, highlighting and live updates; round-end screen, restart and back to menu |
 | `graybox_map_test.gd` | Desert Outpost from the main menu: bases and flags with their owners and distances, spawns and vehicles on the ground and clear of buildings, map area, terrain collision vs mesh, driveable routes and steep ridges, buildings and cover, deploy spawns per team, soldiers landing at each base, ticket bleed with five flags |
+| `weapons_test.gd` | Weapon inventory: magazine and reserve, reload timing (tactical and empty), dry fire, fire rate, launcher, weapon switching, per-team loadouts (M16A2 / AKM, SMAW / RPG-7), input gating, respawn loadout |
+| `resupply_test.gd` | Flag resupply: 10 s in an owned flag zone, reset on leaving, contest, loss, death or a vehicle, no loop after completion, `resupply_time` option |
+| `weapons_hud_test.gd` | Weapon panel, ammo colours, reload bar and prompt, low-ammo hint, dry-fire flash, RESUPPLYING / RESUPPLIED bar, controls hint |
 
 Every suite gets its own throw-away settings file, so tests never read or change your real
 `user://settings.cfg`.

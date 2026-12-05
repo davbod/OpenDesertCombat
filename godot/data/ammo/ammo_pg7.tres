@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="AmmoDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/ammo_def.gd" id="1_kdyjd"]
+
+[resource]
+script = ExtResource("1_kdyjd")
+id = &"ammo_pg7"
+display_name = "PG-7"
+infantry_damage = 0.0

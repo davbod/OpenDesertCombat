@@ -206,12 +206,17 @@ The match rules live in a few small scripts with one job each:
 | `Kits` | static class | Kit definitions (health, speed, listed weapons) |
 | `ConquestManager` | node | Tickets: bleed, death cost, win condition |
 | `MatchManager` | node | Participants, spawn validation, respawn timer, kill credit, score; pause, suicide and restart requests; round end |
-| `MatchSettings` | data (`Resource`) | One match's options: map, tickets, respawn time, friendly fire, allow pause, deploy on join |
+| `MatchSettings` | data (`Resource`) | One match's options: map, tickets, respawn time, friendly fire, allow pause, deploy on join, resupply time |
 | `Participant` | data (`RefCounted`) | One soldier's match state |
 | `CapturePoint` | `Area3D` | Flag ownership and capture progress (also main bases) |
 | `SpawnPoint` | `Marker3D` | Infantry spawn owned by a flag |
 | `VehicleSpawn` | `Marker3D` | One vehicle per spot, owned by a flag; wreck, abandon, respawn |
 | `HealthComponent` | node | Health, damage, death; asks `MatchManager.allows_damage()` before a teammate's hit applies |
+| `WeaponDef`, `AmmoDef` | data (`Resource`) | One weapon's handling, magazine and reload numbers; one ammunition type's damage. `.tres` files under `res://data/weapons/` and `res://data/ammo/` |
+| `WeaponCatalog` | static class | Which weapons a soldier carries: `loadout(team, kit_id)`, `rifle_for(team)`, `launcher_for(team)` |
+| `WeaponState` | data (`RefCounted`) | One slot's runtime state: rounds in the magazine, reserve, cooldown, reload progress |
+| `WeaponInventory` | node (`Weapons` on the player) | Slots, trigger handling, reload, switching, resupply to loadout; signals for the HUD. Reads no input itself |
+| `ResupplyTracker` | node (`Resupply` on the player) | The flag resupply timer: `IDLE`, `RESUPPLYING`, `RESUPPLIED`; resets on leaving, contest, loss, death or boarding a vehicle |
 
 Ownership has one model: **everything belongs to a flag.** Main bases are flags that can't
 be captured, so a spawn point or vehicle spawn at a base works exactly like one at a
@@ -365,6 +370,9 @@ code alone.
 | `scoreboard_test.gd` | Score table sorting, local highlight, dead marker, row limit, no mouse or focus; live refresh (also over the deploy screen); round-end victory/defeat, final table, status line, restart with the same options, back to menu | 59 | ≈ 1 s |
 | `deploy_screen_test.gd` | `MapArea` bounds and the fallback box, overview geometry (view rect, markers, fanned spawns, picking, follow mode), team at join, kit/spawn selection (only the chosen button selected), map clicks and list in sync, captured and lost flags, queued deploy, CHANGE mode, minimap follow mode, drawing runs headless | 97 | ≈ 8 s |
 | `graybox_map_test.gd` | Desert Outpost started from the main menu: Maps entry, 2 bases + 5 flags with their owners and distances, a spawn point per flag and base, spawn points and vehicle spawns on the ground and clear of buildings, a fair vehicle mix, vehicles resting after spawning, MapArea, terrain collision vs mesh, driveable routes and steep ridges, flat pads, buildings and cover (World layer, grounded, deterministic), overview footprints, deploy spawns per team, a soldier landing at each base, bleed with five flags | 62 | ≈ 9 s |
+| `weapons_test.gd` | Magazine and reserve, tactical and empty reload timing, dry fire (latched per press), fire rate (about 10 rounds in the first second), launcher one shot per press, reload cancelled by a switch or death, per-team loadouts, input gating, loadout restored on respawn | 57 | ≈ 9 s |
+| `resupply_test.gd` | `ResupplyTracker`: timer in an owned flag zone, `resupply_time` option, reset reasons (left, contested, lost, died, respawned), vehicle boarding, no loop once complete, refill to loadout | 48 | ≈ 17 s |
+| `weapons_hud_test.gd` | Weapon panel name, ammo and colours, reload bar and prompt, low-ammo hint, dry-fire flash, RESUPPLYING / RESUPPLIED bar, hidden in a vehicle, controls hint | 42 | ≈ 10 s |
 
 Tests run in real time (physics at 60 Hz).
 
