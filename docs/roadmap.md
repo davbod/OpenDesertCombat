@@ -1,9 +1,9 @@
 # OpenDesertCombat — Development Roadmap
 
 > Sprints are prioritised against the pillars in [Design Goals](design_goals.md).
-> *Last updated 2026-12-04 — Sprints 1–3, 4.1, 4.2, Hardening (except deleting the merged
-> branches and the old worktree) and the Godot 4.7.2 upgrade done; 4.3 (menus) built, awaiting
-> a play-test, with the Jolt switch and the two vehicle fixes alongside in their own PR. **Next:** 4.4 (large maps).*
+> *Last updated 2026-12-05 — Sprints 1–3, 4.1, 4.2, Hardening (except deleting the merged
+> branches and the old worktree), the Godot 4.7.2 upgrade and 4.3 (menus, play-tested) done,
+> with the Jolt switch and the vehicle fixes alongside in their own PR. **Next:** 4.4 (large maps).*
 > Known problems are tracked under [Known issues](#known-issues), each with the milestone
 > that fixes it.
 >
@@ -153,7 +153,7 @@ From the 2026-11-27 review; fixes the [Known issues](#known-issues) marked *Hard
 - [x] `Tab` scoreboard; end-of-round screen with restart / back to menu
 - [x] Gamepad buttons for the menus (A, B, Start, Back)
 - [x] Screens checked in a window at 1920×1080 and 1280×720 (screenshot scripts in `tests/visual/`); layout fixes from that run are in
-- [ ] Hands-on play-test of the menus: map hover tooltips, `Enter` to deploy, pause → Change team / kit → Suicide, round end → Restart, a controller
+- [x] Hands-on play-test of the menus (2026-12-04/05): map hover tooltips, `Enter` to deploy, pause → Change team / kit → Suicide, round end → Restart / Back to menu all pass. A controller is still untried
 
 ### 4.4 Large maps
 - [ ] Graybox first: lay out the first original map on the flat 8 km ground — two main bases (airfield/helipad + armour) 3–4 km apart, 3–5 neutral flags 600–1,200 m apart — and tune distances, flag count and vehicle mix in play-tests before any sculpting
