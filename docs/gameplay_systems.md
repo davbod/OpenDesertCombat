@@ -16,7 +16,7 @@ defaults unless noted; the test map can override them per node.
 6. [Menus & settings](#6-menus--settings)
 7. [Health & damage](#7-health--damage)
 8. [Infantry](#8-infantry)
-   (weapons, ammo and resupply: [8a](#8a-weapons-ammo--resupply))
+   (weapons, ammo and resupply: [8a](#8a-weapons-ammo--resupply); bots: [8b](#8b-bots))
 9. [Vehicle spawns](#9-vehicle-spawns)
 10. [Helicopter](#10-helicopter)
 11. [Utility vehicle](#11-utility-vehicle)
@@ -67,7 +67,7 @@ Test: [`match_test.gd`](../godot/tests/match_test.gd)
 
 `MatchManager` is the authority for who is in the match, where they may spawn, and the
 score. Clients *request*; it validates and acts. Today the only client is the local
-`PlayerController`; bots (Sprint 5) and network peers (Sprint 6) will use the same calls.
+`PlayerController`; bots (Sprint 5.1) and network peers (Sprint 6) use the same calls.
 
 **Participants** (`Participant`, plain data): `id`, `display_name`, `team`, `kit_id`,
 `actor`, `is_local`, `is_bot`, `alive`, `death_time`, `kills`, `deaths`, `score`.
@@ -95,6 +95,7 @@ Signals: `participant_joined`, `participant_spawned`, `participant_died(victim, 
 | `tickets` | 300 | 10–5000 per team |
 | `respawn_time` | 10 s | 0–60 s |
 | `friendly_fire` | off | |
+| `bots_per_team` | 4 | 0–16 (0 = no bots; see [8b](#8b-bots)) |
 | `allow_pause` | on | Single-player menus pause the game; multiplayer will turn it off |
 | `deploy_on_join` | off (on from the main menu) | Soldiers join on the deploy screen instead of at the map's `Player` position |
 
@@ -482,6 +483,57 @@ is empty and the reserve is not (`NO AMMO` when both are), and a 3 s `LOW AMMO: 
 at a flag` hint when total ammo falls below a quarter of the loadout. The ammo count flashes on a dry fire. Under it a bar shows `RESUPPLYING`
 with progress, then `RESUPPLIED` for 2 s. The panel hides in a vehicle. The controls hint
 lists `R: Reload` and `1/2: Weapon`.
+
+---
+
+## 8b. Bots
+
+Scripts: [`bot_brain.gd`](../godot/scripts/bots/bot_brain.gd),
+[`bot_director.gd`](../godot/scripts/game/bot_director.gd),
+[`soldier_controls.gd`](../godot/scripts/player/soldier_controls.gd) ·
+Tests: [`bots_test.gd`](../godot/tests/bots_test.gd),
+[`bot_match_test.gd`](../godot/tests/bot_match_test.gd),
+[`bots_e2e_test.gd`](../godot/tests/bots_e2e_test.gd),
+[`controls_test.gd`](../godot/tests/controls_test.gd)
+
+Bots are infantry only: the same `player.tscn` as a human, with `is_bot` set, so they are
+ordinary match participants (registry, tickets, score, spawn rules, scoreboard row).
+
+**What they do.** A bot picks the nearest living enemy straight away (re-checked every second)
+and runs at them, sprinting beyond 40 m. It turns at up to 120 °/s and shoots only with line of
+sight and within 150 m. After gaining sight it waits 0.6 to 1.0 s before firing, then fires
+bursts of 3 to 6 rounds with short pauses. Closer than 7 m it stops advancing and strafes. It
+steers round walls with three whisker rays, and if it has not moved half a metre in a second it
+runs an unstick routine (jump while pushing forward, sidestep, reverse, then a 70° detour). It
+reloads when empty, or when idle at a third of a magazine or less, and always carries the
+rifle. With no enemy alive it walks to the nearest flag its team does not own (never a main
+base), so it may capture flags on the way, as any soldier would. Enemies seated in a vehicle are
+targeted; bots never enter vehicles.
+
+**Poor aim.** Each burst gets one random aim offset inside a cone of 3.5° (half-angle), and
+the shot is a hit only if it passes within 0.35 m of the chest. The chance of a hit on a still
+target is therefore about 100 % at 3 m, 51 % at 8 m, 33 % at 10 m and 0.2 % at 120 m. Bots
+miss almost everything at range and become dangerous close up. `aim_cone_deg` is an export on
+`BotBrain` if the feel needs changing.
+
+**Spawning and respawn.** `BotDirector` is added by `MatchManager` when `bots_per_team` is
+above 0. It gives each team `bots_per_team` bots on top of any humans (the human picks a team only
+at deploy, so they are not counted: 4 per team gives 4 bots a side), naming them `Bot 1`,
+`Bot 2` and so on. A dead bot is redeployed through `MatchManager.request_spawn()` as soon as
+the respawn timer allows, at the spawn its team holds nearest to a living enemy, with a random
+kit. Bots stop moving and firing once the round is over. Bot deaths cost tickets and give kill credit like anyone's. A living bot's name is dimmed on the
+scoreboard.
+
+**Option.** *Bots per team* in the Play options: 0 to 16, default 4. `BotDirector.enabled` is
+a static kill-switch that the test base turns off, so no suite gets bots unless it asks.
+
+**Controls object.** A soldier acts on a `SoldierControls`, not on `Input`: `move`
+(x strafe right, y negative for forward), `sprint`, `crouch`, `fire`, accumulated `look` in
+radians (yaw right is positive, pitch down is positive) and one-shot edges (`jump_pressed`,
+`interact_pressed`, `reload_pressed`, `chase_toggle_pressed`, `weapon_slot`). The local
+player's input fills it from the Input map; a bot's `BotBrain.think()` fills it from its
+decisions; the body applies it through one common path. Bots never read the Input map and
+never touch the human's camera, HUD or `is_local` state.
 
 ---
 

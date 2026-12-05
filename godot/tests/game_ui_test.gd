@@ -280,7 +280,7 @@ func _test_menu_loop() -> void:
 	menu.show_play()
 	var s := menu.get_match_settings()
 	_check(s.map_path == Maps.ALL[0]["scene"] and s.tickets == 300 and is_equal_approx(s.respawn_time, 10.0)
-			and not s.friendly_fire and s.deploy_on_join and s.allow_pause, "Play options: first map, 300 / 10 s / friendly fire off, deploy on join")
+			and not s.friendly_fire and s.deploy_on_join and s.allow_pause and s.bots_per_team == 4, "Play options: first map, 300 / 10 s / friendly fire off, 4 bots, deploy on join")
 	_check(menu.start_match() == OK, "Start accepted")
 	var started := await _await_scene_change()
 	_check(started != null and started.scene_file_path == TEST_DESERT, "the match map loads")

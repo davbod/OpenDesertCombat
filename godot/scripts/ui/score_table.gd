@@ -407,6 +407,8 @@ func _fill_row(column: TeamColumn, row: Row, p: Participant, rank: int, index: i
 	var text_color := DEAD_TEXT_COLOR if dead else (Color.WHITE if is_local else UiStyle.TEXT)
 	for label in cells:
 		label.add_theme_color_override("font_color", text_color)
+	if p.is_bot and not dead:
+		cells[Cell.NAME].add_theme_color_override("font_color", UiStyle.TEXT_DIM)  # bots read a shade quieter
 	cells[Cell.RANK].add_theme_color_override("font_color", UiStyle.ACCENT if is_local else UiStyle.TEXT_DIM)
 	cells[Cell.KIT].add_theme_color_override("font_color", DEAD_MARK_COLOR if dead else UiStyle.TEXT_DIM)
 

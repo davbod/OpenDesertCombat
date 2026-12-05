@@ -206,7 +206,7 @@ The match rules live in a few small scripts with one job each:
 | `Kits` | static class | Kit definitions (health, speed, listed weapons) |
 | `ConquestManager` | node | Tickets: bleed, death cost, win condition |
 | `MatchManager` | node | Participants, spawn validation, respawn timer, kill credit, score; pause, suicide and restart requests; round end |
-| `MatchSettings` | data (`Resource`) | One match's options: map, tickets, respawn time, friendly fire, allow pause, deploy on join, resupply time |
+| `MatchSettings` | data (`Resource`) | One match's options: map, tickets, respawn time, friendly fire, bots per team, allow pause, deploy on join, resupply time |
 | `Participant` | data (`RefCounted`) | One soldier's match state |
 | `CapturePoint` | `Area3D` | Flag ownership and capture progress (also main bases) |
 | `SpawnPoint` | `Marker3D` | Infantry spawn owned by a flag |
@@ -216,6 +216,9 @@ The match rules live in a few small scripts with one job each:
 | `WeaponCatalog` | static class | Which weapons a soldier carries: `loadout(team, kit_id)`, `rifle_for(team)`, `launcher_for(team)` |
 | `WeaponState` | data (`RefCounted`) | One slot's runtime state: rounds in the magazine, reserve, cooldown, reload progress |
 | `WeaponInventory` | node (`Weapons` on the player) | Slots, trigger handling, reload, switching, resupply to loadout; signals for the HUD. Reads no input itself |
+| `SoldierControls` | data (`RefCounted`, `controls` on the player) | What a soldier is told to do this tick: held `move`, `sprint`, `crouch`, `fire`, accumulated `look` (radians), one-shot edges. Filled by local input or a bot brain; `PlayerController` acts on it through one path |
+| `BotBrain` | node (`scripts/bots/`, on each bot) | A bot's decisions: hunt the nearest enemy, poor aim by a random cone per burst, whisker steering, unstick, patrol to a flag. Writes `controls` only |
+| `BotDirector` | node (added by `MatchManager` when `bots_per_team` > 0) | Fills teams with bots, redeploys them through `request_spawn()`; static kill-switch `enabled` (off in `test_base`) |
 | `ResupplyTracker` | node (`Resupply` on the player) | The flag resupply timer: `IDLE`, `RESUPPLYING`, `RESUPPLIED`; resets on leaving, contest, loss, death or boarding a vehicle |
 
 Ownership has one model: **everything belongs to a flag.** Main bases are flags that can't
@@ -223,7 +226,7 @@ be captured, so a spawn point or vehicle spawn at a base works exactly like one 
 captured flag.
 
 **Server-authoritative in shape.** The player's side only *requests*; `MatchManager`
-validates and acts. Bots (Sprint 5) and network peers (Sprint 6) will use the same calls.
+validates and acts. Bots (Sprint 5.1, done) and network peers (Sprint 6, planned) use the same calls.
 
 ```
 HealthComponent.died(attacker)
@@ -255,8 +258,8 @@ choices on the deploy screen for the next deploy.
 
 What is *not* authoritative yet: damage is applied by whoever fires (hitscan in the
 shooter's script, explosions in `Explosion.detonate()` called by the projectile or tank),
-and vehicles and the player read `Input` directly. Both need to change
-before bots and multiplayer — see the roadmap.
+and vehicles read `Input` directly (the soldier reads `SoldierControls`, so bots work on
+foot). Both need to change before multiplayer — see the roadmap.
 
 ---
 
@@ -363,9 +366,9 @@ code alone.
 | `handling_test.gd` | Handling baseline with pass bands: soldier walk, sprint and jump; utility vehicle acceleration, speed, handbrake distance, turn rate, tilt, roll in the full-lock turn (leans out, at most 5°, all four wheels down) and how the roll settles after it (at most one overshoot); tank speed, turn at speed, braking distance, pivot turn and tilt; helicopter climb, hands-off drift, yaw and forward flight. Also: `W` drives the utility vehicle and tank nose first, `A` turns them left, an empty tank holds on a 20° ramp, and crossing a diagonal ground crease at 15 m/s jolts the utility vehicle's roll by at most 300 °/s² | 43 | ≈ 75 s |
 | `vehicle_camera_test.gd` | The tank's chase camera follows the turret (turned by mouse motion) while the hull keeps its heading or pivots underneath (the stabiliser holds the gun's world heading through a hull pivot), keeps its pitch as the barrel elevates; the sight camera (`V`) looks along the gun; leaving and re-entering restore the soldier's camera and the turret camera | 28 | ≈ 7 s |
 | `settings_test.gd` | User settings: defaults, missing/corrupt file, save/load round trip, clamping, change signals, look delta, isolation from the real file | 42 | < 1 s |
-| `session_test.gd` | Direct vs injected match settings, no leaks between matches, deploy on join, pause, suicide, round end, restart, quit to menu, bad map path, `to_dict`/`from_dict` | 69 | ≈ 4 s |
+| `session_test.gd` | Direct vs injected match settings, no leaks between matches, deploy on join, pause, suicide, round end, restart, quit to menu, bad map path, `to_dict`/`from_dict` | 72 | ≈ 4 s |
 | `game_ui_test.gd` | `Esc`/`Tab` via real input events, controller bindings, screen stacking, pause rules, mouse capture and input gating, a refused restart, the whole menu loop, the unpaused overlay when pausing is off | 74 | ≈ 2 s |
-| `menus_test.gd` | Main menu pages and keyboard focus, map list and match options into a real match, ticket steps, community links (unknown URLs refused), settings panel live apply / save / reset, pause menu buttons, Back and status, no-pause mode | 96 | ≈ 1 s |
+| `menus_test.gd` | Main menu pages and keyboard focus, map list and match options into a real match, ticket steps, community links (unknown URLs refused), settings panel live apply / save / reset, pause menu buttons, Back and status, no-pause mode | 99 | ≈ 1 s |
 | `look_settings_test.gd` | Sensitivity multiplier and invert Y in the soldier, helicopter, tank turret and jet stick; FOV on the camera, clamped, carried into vehicles and following live changes; no look while input is off | 25 | < 1 s |
 | `scoreboard_test.gd` | Score table sorting, local highlight, dead marker, row limit, no mouse or focus; live refresh (also over the deploy screen); round-end victory/defeat, final table, status line, restart with the same options, back to menu | 59 | ≈ 1 s |
 | `deploy_screen_test.gd` | `MapArea` bounds and the fallback box, overview geometry (view rect, markers, fanned spawns, picking, follow mode), team at join, kit/spawn selection (only the chosen button selected), map clicks and list in sync, captured and lost flags, queued deploy, CHANGE mode, minimap follow mode, drawing runs headless | 97 | ≈ 8 s |
@@ -373,6 +376,10 @@ code alone.
 | `weapons_test.gd` | Magazine and reserve, tactical and empty reload timing, dry fire (latched per press), fire rate (about 10 rounds in the first second), launcher one shot per press, reload cancelled by a switch or death, per-team loadouts, input gating, loadout restored on respawn | 57 | ≈ 9 s |
 | `resupply_test.gd` | `ResupplyTracker`: timer in an owned flag zone, `resupply_time` option, reset reasons (left, contested, lost, died, respawned), vehicle boarding, no loop once complete, refill to loadout | 48 | ≈ 17 s |
 | `weapons_hud_test.gd` | Weapon panel name, ammo and colours, reload bar and prompt, low-ammo hint, dry-fire flash, RESUPPLYING / RESUPPLIED bar, hidden in a vehicle, controls hint | 42 | ≈ 10 s |
+| `controls_test.gd` | `SoldierControls`: Input map to move, look and edges, held keys and one-shot edges, a bot driven through the same path, the Input map has no effect on a bot, bots never take the human's camera, HUD or `is_local` | 49 | ≈ 7 s |
+| `bots_test.gd` | `BotBrain`: aim maths, picks a target at once, closes in, steers round a wall, unsticks over a low wall, fires only with line of sight, aim at 3, 10 and 120 m, reload, patrol to a flag, reset on death, camera and HUD untouched | 43 | ≈ 52 s |
+| `bot_match_test.gd` | `BotDirector`: kill-switch, zero bots, fill (3 and 4 bots, names, flags), deploy at team spawns, spawn and kit choice, respawn timing, kill credit and ticket cost, a round-over stop, a 16-per-team scoreboard with dimmed living-bot names | 31 | ≈ 3 s |
+| `bots_e2e_test.gd` | Director on, Test Desert, 2 bots per team: an enemy bot closes in on a standing human, fires and lands a hit (fixed seeds); the human's camera and HUD are unchanged | 7 | ≈ 3 s |
 
 Tests run in real time (physics at 60 Hz).
 

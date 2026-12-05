@@ -1,0 +1,121 @@
+## BotDirector — fills both teams with AI soldiers and keeps them deploying.
+##
+## MatchManager adds one when `BotDirector.enabled` and `settings.bots_per_team > 0`, and
+## fill_teams() runs once the humans have registered. Each bot is a PlayerController with
+## `is_bot` set, so it takes part in the match like anyone else (registry, tickets, score,
+## spawn rules). The director deploys a dead bot as soon as its respawn timer allows, through
+## the same request_spawn() a human uses. The hunting itself is the bot's BotBrain.
+
+class_name BotDirector
+extends Node
+
+const PLAYER_SCENE: PackedScene = preload("res://scenes/infantry/player.tscn")
+
+## Global kill-switch. tests/test_base.gd sets it false so no suite gets bots unasked; the
+## suites that want them turn it on and reset it in their teardown.
+static var enabled: bool = true
+
+var match_manager: MatchManager
+var bots: Array[PlayerController] = []
+## Picks kits. Tests may seed it.
+var rng := RandomNumberGenerator.new()
+
+var _next_number: int = 1
+
+
+func _physics_process(_delta: float) -> void:
+	if match_manager == null or match_manager.round_over:
+		return
+	for bot in bots:
+		if not is_instance_valid(bot):
+			continue
+		var p := bot.participant
+		if p == null or p.alive or match_manager.time_until_spawn(p) > 0.0:
+			continue
+		var spawn := choose_spawn(p)
+		if spawn:
+			match_manager.request_spawn(p, p.team, choose_kit(p.team), spawn)
+
+
+## Gives each playable team settings.bots_per_team bots. Humans are not counted: which team a
+## human deploys on is only decided later, so counting them would leave the teams lopsided.
+func fill_teams() -> void:
+	if match_manager == null:
+		return
+	for team: int in Teams.PLAYABLE:
+		var have := 0
+		for p in match_manager.get_team_participants(team):
+			if p.is_bot:
+				have += 1
+		var need := match_manager.settings.bots_per_team - have
+		for i in range(maxi(need, 0)):
+			spawn_bot(team)
+
+
+## Creates one bot on `team`. It starts out of the world; the respawn loop deploys it.
+func spawn_bot(team: int) -> PlayerController:
+	var bot := PLAYER_SCENE.instantiate() as PlayerController
+	if bot == null:
+		return null
+	bot.is_bot = true
+	bot.display_name = "Bot %d" % _next_number
+	bot.name = "Bot_%d" % _next_number
+	bot.team = team
+	_next_number += 1
+	_world().add_child(bot)  # _ready registers the participant and takes it out of the world
+	var p := bot.participant
+	if p and p.alive and not bot.is_alive():
+		# Not deployed yet, so no respawn wait: it may deploy on the next tick
+		p.alive = false
+		p.death_time = -INF
+	bots.append(bot)
+	return bot
+
+
+## The team's spawn closest to the fighting: nearest to any living enemy, else to the enemy's
+## spawns. Only spawns the team holds count; null when it has none.
+func choose_spawn(p: Participant) -> SpawnPoint:
+	var spawns := match_manager.get_spawn_points(p.team)
+	if spawns.is_empty():
+		return null
+	var anchors: Array[Vector3] = []
+	for other in match_manager.get_participants():
+		if other.alive and other.team != p.team and other.team in Teams.PLAYABLE:
+			var actor := other.actor
+			if actor and is_instance_valid(actor) and actor.is_inside_tree():
+				anchors.append(actor.global_position)
+	if anchors.is_empty():
+		for spawn in match_manager.get_spawn_points(Teams.enemy_of(p.team)):
+			anchors.append(spawn.global_position)
+	if anchors.is_empty():
+		return spawns[0]
+	var best: SpawnPoint = spawns[0]
+	var best_dist := INF
+	for spawn in spawns:
+		for anchor in anchors:
+			var d := spawn.global_position.distance_squared_to(anchor)
+			if d < best_dist:
+				best_dist = d
+				best = spawn
+	return best
+
+
+## A random kit whose slot 1 is a rifle (the brain only fires slot 1). Any kit if none is.
+func choose_kit(team: int = Teams.USMC) -> int:
+	var ids: Array[int] = []
+	for kit in Kits.ALL:
+		var kit_id := kit["id"] as int
+		var loadout := WeaponCatalog.loadout(team, kit_id)
+		if not loadout.is_empty() and loadout[0].kind == WeaponDef.Kind.HITSCAN:
+			ids.append(kit_id)
+	if ids.is_empty():
+		return rng.randi_range(0, Kits.ALL.size() - 1)
+	return ids[rng.randi_range(0, ids.size() - 1)]
+
+
+## Where bots live: the map the match runs in.
+func _world() -> Node:
+	if match_manager.owner:
+		return match_manager.owner
+	var parent := match_manager.get_parent()
+	return parent if parent else match_manager

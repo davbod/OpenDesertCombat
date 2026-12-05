@@ -32,6 +32,9 @@ var rocket_scene: PackedScene = preload("res://scenes/weapons/rocket_projectile.
 var active_kit_id: int = 0  # 0=Assault, 1=Engineer, 2=Medic, 3=Sniper
 var speed_multiplier: float = 1.0  ## From the kit
 var participant: Participant = null  ## This soldier's entry in the MatchManager registry
+@export var is_bot: bool = false  ## Driven by a BotBrain instead of the Input map; set before the node enters the tree
+var display_name: String = "Player"  ## Shown on the scoreboard; set before the node enters the tree
+var controls: SoldierControls = SoldierControls.new()  ## What this soldier is told to do; filled by local input or the brain
 var input_enabled: bool = true  ## Look, move, jump, fire and interact; GameUI turns it off while a screen is up
 var _is_dead: bool = false
 
@@ -45,6 +48,7 @@ var _is_dead: bool = false
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _match: MatchManager = null
 var _team_material: StandardMaterial3D = null
+var _brain: BotBrain = null
 
 
 func _ready() -> void:
@@ -57,10 +61,12 @@ func _ready() -> void:
 	resupply.name = "Resupply"
 	add_child(resupply)
 
-	hud = get_tree().root.find_child("GameHUD", true, false) as GameHUD
+	if not is_bot:
+		hud = get_tree().root.find_child("GameHUD", true, false) as GameHUD
 	_match = get_tree().root.find_child("MatchManager", true, false) as MatchManager
 	if _match:
-		participant = _match.register(self, "Player", team, true)
+		participant = _match.register(self, display_name, team, not is_bot)
+		participant.is_bot = is_bot
 
 	if health_component:
 		health_component.died.connect(_on_player_died)
@@ -70,6 +76,20 @@ func _ready() -> void:
 		hud.set_local_player(self)
 	_apply_team_visuals()
 
+	if is_bot:
+		# A bot never owns the view or the HUD, and takes no view settings
+		camera.clear_current()
+		_brain = BotBrain.new()
+		_brain.name = "BotBrain"
+		_brain.body = self
+		add_child(_brain)
+		_brain.set_physics_process(false)  # The body calls think() itself, ahead of the common path
+		# The director owns a bot's first spawn unless the match deploys everyone on join
+		if _match and not _match.settings.deploy_on_join:
+			despawn()
+		return
+
+	camera.make_current()
 	var user_settings := UserSettings.get_instance()
 	if user_settings and not user_settings.changed.is_connected(_apply_view_settings):
 		user_settings.changed.connect(_apply_view_settings)
@@ -125,7 +145,7 @@ func _get_fallback_spawn() -> SpawnPoint:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _is_dead or not input_enabled:
+	if is_bot or _is_dead or not input_enabled:
 		return
 
 	# Mouse look (only when on foot): the user's sensitivity multiplier and invert-Y on top of
@@ -134,41 +154,97 @@ func _unhandled_input(event: InputEvent) -> void:
 		var relative := (event as InputEventMouseMotion).relative
 		var user_settings := UserSettings.get_instance()
 		var d: Vector2 = user_settings.look_delta(relative) if user_settings else relative
-		rotate_y(-d.x * mouse_sensitivity)
-		camera_pivot.rotate_x(-d.y * mouse_sensitivity)
-		camera_pivot.rotation.x = clampf(
-			camera_pivot.rotation.x,
-			deg_to_rad(camera_pitch_min),
-			deg_to_rad(camera_pitch_max)
-		)
+		controls.add_look(d.x * mouse_sensitivity, d.y * mouse_sensitivity)
 
-	# Vehicle interact
 	if event.is_action_pressed("interact"):
+		controls.interact_pressed = true
+
+	# Toggle 1st-person / 3rd-person camera in vehicle (V key)
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_V:
+		controls.chase_toggle_pressed = true
+
+	# Weapon switch (1 = rifle, 2 = launcher) and reload
+	if event.is_action_pressed("weapon_1"):
+		controls.weapon_slot = 1
+	elif event.is_action_pressed("weapon_2"):
+		controls.weapon_slot = 2
+	elif event.is_action_pressed("reload"):
+		controls.reload_pressed = true
+
+	# Act at once, so an event takes effect without waiting for the next physics tick
+	_apply_look()
+	_consume_edges()
+
+
+## Local input that is polled, not event-driven (humans only). With input off, nothing is read.
+func _poll_local_input() -> void:
+	if not input_enabled:
+		controls.clear_all()
+		return
+	controls.move = Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
+	controls.sprint = Input.is_action_pressed("sprint")
+	controls.crouch = Input.is_action_pressed("crouch")
+	controls.fire = Input.is_action_pressed("fire")
+	controls.jump_pressed = Input.is_action_just_pressed("jump")
+
+
+## Turns the accumulated look into yaw on the body and pitch on the camera pivot. Look is
+## discarded while seated: vehicles read their own input.
+func _apply_look() -> void:
+	var delta_look := controls.consume_look()
+	if is_in_vehicle or delta_look == Vector2.ZERO:
+		return
+	rotate_y(-delta_look.x)
+	camera_pivot.rotate_x(-delta_look.y)
+	camera_pivot.rotation.x = clampf(
+		camera_pivot.rotation.x,
+		deg_to_rad(camera_pitch_min),
+		deg_to_rad(camera_pitch_max)
+	)
+
+
+## Acts once on the one-shot flags (jump is handled with the movement) and clears them.
+func _consume_edges() -> void:
+	var interact := controls.interact_pressed
+	var chase := controls.chase_toggle_pressed
+	var slot := controls.weapon_slot
+	var reload := controls.reload_pressed
+	controls.interact_pressed = false
+	controls.chase_toggle_pressed = false
+	controls.weapon_slot = 0
+	controls.reload_pressed = false
+
+	if interact:
 		if is_in_vehicle:
 			_exit_vehicle()
 		else:
 			_try_enter_vehicle()
-
-	# Toggle 1st-person / 3rd-person camera in vehicle (V key)
-	if is_in_vehicle and event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_V:
-			use_chase_camera = not use_chase_camera
-			_apply_vehicle_camera_offset()
-
-	# Weapon switch (1 = rifle, 2 = launcher) and reload
+	if chase and is_in_vehicle:
+		use_chase_camera = not use_chase_camera
+		_apply_vehicle_camera_offset()
 	if not is_in_vehicle:
-		if event.is_action_pressed("weapon_1"):
+		if slot == 1:
 			weapons.switch_to(0)
-		elif event.is_action_pressed("weapon_2"):
+		elif slot == 2:
 			weapons.switch_to(1)
-		elif event.is_action_pressed("reload"):
+		elif reload:
 			weapons.request_reload()
 
 
 func _physics_process(delta: float) -> void:
-	if is_in_vehicle or _is_dead:
+	var round_over := _match != null and _match.round_over
+	if is_in_vehicle or _is_dead or (is_bot and round_over):
+		if is_bot:
+			controls.clear_all()
 		weapons.tick(delta, false)  # Timers keep running; nothing fires
 		return
+
+	if is_bot:
+		_brain.think(delta)
+	else:
+		_poll_local_input()
+	_apply_look()
+	_consume_edges()
 
 	# Check interactable vehicle prompt
 	if hud and interaction_ray:
@@ -182,22 +258,18 @@ func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 
+	if controls.jump_pressed and is_on_floor():
+		velocity.y = jump_velocity
+	controls.jump_pressed = false
+
 	var speed := walk_speed
-	var input_dir := Vector2.ZERO
-	if input_enabled:
-		# Jump
-		if Input.is_action_just_pressed("jump") and is_on_floor():
-			velocity.y = jump_velocity
-		# Movement speed
-		if Input.is_action_pressed("sprint"):
-			speed = sprint_speed
-		elif Input.is_action_pressed("crouch"):
-			speed = crouch_speed
-		# Input direction
-		input_dir = Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
+	if controls.sprint:
+		speed = sprint_speed
+	elif controls.crouch:
+		speed = crouch_speed
 	speed *= speed_multiplier
 
-	var direction := (transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
+	var direction := (transform.basis * Vector3(controls.move.x, 0, controls.move.y)).normalized()
 
 	if direction:
 		velocity.x = direction.x * speed
@@ -208,7 +280,7 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
-	weapons.tick(delta, input_enabled and Input.is_action_pressed("fire"))
+	weapons.tick(delta, input_enabled and controls.fire)
 
 
 func _process(delta: float) -> void:
@@ -408,6 +480,9 @@ func despawn() -> void:
 
 
 func _take_out_of_world() -> void:
+	controls.clear_all()
+	if _brain:
+		_brain.reset()
 	if is_in_vehicle:
 		_exit_vehicle()
 	_is_dead = true
@@ -436,6 +511,9 @@ func spawn_at(xform: Transform3D, new_team: int, kit_id: int) -> void:
 	rotation = Vector3(0.0, xform.basis.get_euler().y, 0.0)
 	camera_pivot.rotation = Vector3.ZERO
 	velocity = Vector3.ZERO
+	controls.clear_all()
+	if _brain:
+		_brain.reset()
 
 
 func _on_health_changed(current: float, maximum: float) -> void:

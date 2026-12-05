@@ -10,7 +10,7 @@
 >
 > **Current focus:** the **Community track** (build excitement from now until launch)
 > runs alongside **Sprint 4**, the Conquest loop: large maps, red vs blue teams,
-> respawn and menus. Bots follow in Sprint 5, then multiplayer; the rest of
+> respawn and menus. Simple bots (Sprint 5.1) are in; multiplayer follows; the rest of
 > atmosphere and air defence after that.
 
 ## Order of Work
@@ -191,14 +191,23 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 
 ## Sprint 5: Bots
 
-### 5.0 Controls & soldier split — first
-- [ ] Vehicles and soldiers read a controls object (move, look, throttle, steer, fire…) filled by local input, a bot brain or, later, the network — instead of reading `Input` directly
-- [ ] Split `PlayerController` into a soldier body (movement, weapons, health, vehicles) and a local-player layer (camera, HUD, menus), wired per player by `MatchManager` instead of `find_child`
-- [ ] All suites stay green; a new test drives a soldier and a vehicle through the controls object
+### 5.0 Controls & soldier split — minimal version done
+- [x] Soldiers read a `SoldierControls` object (move, look, sprint, crouch, fire, one-shot edges) filled by local input or a bot brain, instead of reading `Input` directly. A new test drives a soldier and a bot through it (`controls_test`)
+- [x] A bot is a `PlayerController` with `is_bot` set: it never takes the camera, the HUD or `is_local`. This is the minimal split, not the full one
+- [ ] Vehicles still read `Input` directly (4 scripts), so bots and network clients cannot drive them yet
+- [ ] Full split of `PlayerController` into a soldier body and a local-player layer (camera, HUD, menus), wired per player by `MatchManager` instead of `find_child`
 
-### 5.1 Bots
-- [ ] Infantry bots: pick a flag your team doesn't hold, path there (Terrain3D navmesh), shoot visible enemies
-- [ ] Bots use the same deploy/spawn rules as humans; fill teams to a configurable size
+### 5.1 Simple bots — done
+- [x] Infantry bots hunt the nearest enemy at once, with poor aim: they mostly miss at range and hit reliably up close (`BotBrain`)
+- [x] Bots use the same deploy and spawn rules as humans; `BotDirector` fills each team to *bots per team* (0 to 16, default 4) and redeploys them after the respawn timer
+- [x] Bots show on the scoreboard, score kills and cost tickets like anyone
+- [ ] Open: humans who change team on the deploy screen after the fill can unbalance the teams (no trim or top-up yet)
+- [ ] Open: bots capture flags they walk through, because any `PlayerController` counts. Accepted for now
+- [ ] Open: bots use only the rifle, never a launcher, gadgets or vehicles, and pick a random kit
+- [ ] Open: no navmesh. Bots steer with whisker rays and an unstick routine, so they can get lost behind large obstacles on Desert Outpost
+- [ ] Open: **audio.** The game has no sound at all (no gunfire, steps, vehicles, UI). It needs CC0 or GPL-compatible assets, with the licence recorded per file; bots make this more noticeable
+- [ ] Open: tune the aim cone and reaction times by play-testing
+- [ ] Open: bot-aware difficulty options, flag-oriented roles and squads
 - [ ] Kit loadouts: real weapons and gadgets per kit (sniper rifle, LMG, SMG, AT mines, C4, medkits, grenades), so kits — and bots — play different roles
 - [ ] Faction-true equipment for the 1991 setting (started: each team's rifle and launcher in weapons phase 1): per-team weapons per kit (USMC M16A2 / M249 / SMAW / M40A1 / M9; Iraqi Army AKM / RPK or PKM / RPG-7 / SVD / Tariq) and per-team vehicles (M998 HMMWV, M1A1, AH-1W, AV-8B against UAZ-469, T-72, Mi-24), renamed in game by designation
 - [ ] IFF: team-coloured name tags / markers for friendlies, crosshair name on enemies
@@ -232,8 +241,8 @@ italic note says which milestone fixes it.*
 - [x] **The game runs on Godot Physics, not Jolt** — `"JoltPhysics3D"` was never a valid engine name, so every vehicle was tuned on Godot Physics. *Named explicitly in the 4.7.2 upgrade; switched to `"Jolt Physics"` in Physics: Jolt + vehicle fixes.*
 
 ### Architecture (blocks bots and multiplayer)
-- [ ] **Vehicles and the player read `Input` directly** (5 scripts), so only the local keyboard can drive anything. Bots and network clients need a controls abstraction that local input, a bot brain or the network can fill. *5.0*
-- [ ] **`PlayerController` is soldier and local player in one** — body, weapons and health are mixed with camera, HUD and menu wiring (found with `find_child`). A second soldier (bot) would take over the local HUD and menu. *5.0*
+- [ ] **Vehicles read `Input` directly** (4 scripts). The soldier now reads a `SoldierControls` object, so bots can walk and shoot, but only the local keyboard can drive a vehicle. *Next step of 5.0*
+- [ ] **`PlayerController` is still soldier and local player in one.** Bots work around it (`is_bot` skips camera, HUD and settings), but the full split is still to do. *5.0*
 - [ ] **Damage is applied by whoever fires** (hitscan in the shooter's script, blasts in `Explosion.detonate()` called by the projectile or tank) — fine single-player, not authoritative for multiplayer. *Sprint 6*
 - [x] `Teams.friendly_fire` was a static, global setting. *Fixed in 4.3: it is a `MatchSettings` option, applied through `MatchManager.allows_damage`.*
 - [x] Unused tank exports `linear_damping_ground` and `turret_turn_speed`. *Removed in Hardening.*

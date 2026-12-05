@@ -8,8 +8,8 @@ long-range battles — it also happens to be open source.
 > teams, flag capture, spawning at captured flags, vehicles that belong to flags, and the
 > menus (main menu with match options, deploy screen with a map, pause, settings,
 > scoreboard, round end) all work. The attack helicopter, multirole fighter jet, utility vehicle and
-> main battle tank are driveable. There are no opponents yet: bots arrive in Sprint 5,
-> multiplayer in Sprint 6. See the [roadmap](docs/roadmap.md).
+> main battle tank are driveable. Simple bots (Sprint 5.1) fill both teams and
+> hunt you from the first second, with poor aim at range; multiplayer arrives in Sprint 6. See the [roadmap](docs/roadmap.md).
 
 ODC is an independent, original game. It is not affiliated with or endorsed by Electronic
 Arts, DICE or the original *Desert Combat* team, and contains no assets from their games
@@ -57,7 +57,7 @@ example `"$GODOT" --headless --path godot/ --export-release Linux ../build/linux
 
 ### Tests
 
-Headless test suites, run in real time (about 4 min in total). The runner does the import,
+Headless test suites, run in real time (about 5 min in total). The runner does the import,
 runs every suite, prints a pass/fail table and exits non-zero if anything failed. It works
 from any directory; [CI](.github/workflows/ci.yml) runs the same script on every pull
 request and push to `master`.
@@ -90,6 +90,10 @@ up automatically: name them `*_test.gd` and extend `res://tests/test_base.gd` (s
 | `graybox_map_test.gd` | Desert Outpost from the main menu: bases and flags with their owners and distances, spawns and vehicles on the ground and clear of buildings, map area, terrain collision vs mesh, driveable routes and steep ridges, buildings and cover, deploy spawns per team, soldiers landing at each base, ticket bleed with five flags |
 | `weapons_test.gd` | Weapon inventory: magazine and reserve, reload timing (tactical and empty), dry fire, fire rate, launcher, weapon switching, per-team loadouts (M16A2 / AKM, SMAW / RPG-7), input gating, respawn loadout |
 | `resupply_test.gd` | Flag resupply: 10 s in an owned flag zone, reset on leaving, contest, loss, death or a vehicle, no loop after completion, `resupply_time` option |
+| `bots_test.gd` | Bot brain: picks a target at once, closes in, steers round a wall, gets unstuck, fires only with line of sight, poor aim at range and good aim up close, reloads, heads for a flag with nobody to fight, resets on death, leaves the camera and HUD alone |
+| `bot_match_test.gd` | Bot director: kill-switch, zero bots, filling both teams, deploying at team spawns, spawn and kit choice, respawn timing, kill credit and ticket cost, a full 16-a-team scoreboard |
+| `bots_e2e_test.gd` | End to end on Test Desert with the director on: an enemy bot closes in on a standing human, fires and lands a hit; the human's camera and HUD are unchanged |
+| `controls_test.gd` | Soldier controls object: Input map to controls, held and one-shot edges, a bot driven through the same path, bots never touch the human's input, camera or HUD |
 | `weapons_hud_test.gd` | Weapon panel, ammo colours, reload bar and prompt, low-ammo hint, dry-fire flash, RESUPPLYING / RESUPPLIED bar, controls hint |
 
 Every suite gets its own throw-away settings file, so tests never read or change your real
@@ -154,7 +158,8 @@ Scripts in `tests/visual/` open a window, so `run_all.sh` and CI skip them.
   ridges, wadis, a town, walled compounds and cover between the flags. Layout and numbers:
   [Gameplay Systems § 14](docs/gameplay_systems.md#14-maps).
 - **Starting:** the game opens on the main menu. *Play* lists the maps and the match options
-  — tickets (default 300), respawn time (default 10 s) and friendly fire (default off) —
+  — tickets (default 300), respawn time (default 10 s), bots per team (default 4, 0 to 16)
+  and friendly fire (default off) —
   then drops you on the deploy screen. *Settings* (also in the pause menu) holds mouse
   sensitivity, invert Y, field of view, master volume and fullscreen, saved to
   `user://settings.cfg`.
@@ -177,6 +182,11 @@ Scripts in `tests/visual/` open a window, so `run_all.sh` and CI skip them.
 - **Round end:** when a team runs out of tickets, the winner is announced, then the
   round-end screen shows the final scores with *Restart* (same options) and *Back to menu*.
 - Friendly fire is off unless the match options turn it on.
+- **Bots:** each team is topped up with AI soldiers to *bots per team* (your own team counts
+  you). They deploy through the same spawn rules as you, head for the nearest enemy at once
+  and shoot on sight, but aim badly: they mostly miss at range and hit reliably up close.
+  Set bots per team to 0 for an empty match. Details:
+  [Gameplay Systems § 8b](docs/gameplay_systems.md#8b-bots).
 
 | Kit | Listed weapon | Health | Speed |
 |---|---|---|---|
@@ -226,6 +236,7 @@ OpenDesertCombat/
 │   │   │   └── game_flow.gd                # Autoload `Game`: start / restart / quit a match, scene changes
 │   │   ├── game/
 │   │   │   ├── capture_point.gd            # Flag ownership, capture progress, banner
+│   │   │   ├── bot_director.gd             # Fills teams with bots, deploys and respawns them
 │   │   │   ├── conquest_manager.gd         # Tickets: bleed, death cost, win condition
 │   │   │   ├── health_component.gd         # Health, damage, death (+ friendly-fire rule)
 │   │   │   ├── kits.gd                     # Kit definitions
@@ -242,7 +253,10 @@ OpenDesertCombat/
 │   │   │   ├── graybox_terrain.gd          # Ground from a list of hills, ridges, wadis and flat pads (mesh + heightfield)
 │   │   │   ├── graybox_buildings.gd        # Seeded town blocks and walled compounds of box buildings
 │   │   │   └── graybox_cover.gd            # Seeded rocks, berms, sandbags and bunkers along the routes between flags
-│   │   ├── player/player_controller.gd     # Movement, weapons, vehicles, death and respawn
+│   │   ├── bots/bot_brain.gd               # Bot AI: hunt, aim badly, steer, unstick, patrol
+│   │   ├── player/
+│   │   │   ├── player_controller.gd        # Movement, weapons, vehicles, death and respawn (humans and bots)
+│   │   │   └── soldier_controls.gd         # Controls object a soldier is driven by (local input or a brain)
 │   │   ├── ui/
 │   │   │   ├── game_ui.gd                  # Local-player UI coordinator: screens, pause, mouse, Esc/Tab
 │   │   │   ├── game_hud.gd                 # HUD logic
@@ -276,6 +290,10 @@ OpenDesertCombat/
 │       ├── deploy_screen_test.gd           # Deploy screen and map overview: picking, flags, fallbacks, minimap mode
 │       ├── scoreboard_test.gd              # Scoreboard and round-end screen
 │       ├── graybox_map_test.gd             # Desert Outpost: layout, ground, terrain, buildings, spawns, bleed
+│       ├── controls_test.gd                # Soldier controls object, bots through the common path
+│       ├── bots_test.gd                    # Bot brain: hunting, steering, aim, line of sight
+│       ├── bot_match_test.gd               # Bot director: fill, deploy, respawn, scoring, scoreboard
+│       ├── bots_e2e_test.gd                # A bot hunts and hits a standing human on Test Desert
 │       └── visual/                         # Window-only: menus_shots, deploy_shots, scores_shots, graybox_shots
 └── docs/
     ├── design_goals.md                     # Pillars, reference match, gap analysis, asset policy
