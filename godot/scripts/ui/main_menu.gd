@@ -44,6 +44,7 @@ var tickets_slider: HSlider
 var respawn_slider: HSlider
 var friendly_fire_check: CheckButton
 var bots_slider: HSlider
+var time_of_day_switch: CheckButton  ## Pressed = night
 var start_button: Button
 var back_button: Button  ## The Play panel's Back
 var link_buttons: Array[Button] = []  ## One per CommunityLinks.ALL entry, same order; meta "url"
@@ -122,6 +123,7 @@ func get_match_settings() -> MatchSettings:
 	s.respawn_time = respawn_slider.value
 	s.friendly_fire = friendly_fire_check.button_pressed
 	s.bots_per_team = roundi(bots_slider.value)
+	s.time_of_day = MatchSettings.TimeOfDay.NIGHT if time_of_day_switch.button_pressed else MatchSettings.TimeOfDay.DAY
 	s.allow_pause = true
 	s.deploy_on_join = true
 	return s
@@ -162,7 +164,7 @@ func get_status() -> String:
 
 
 ## The value shown next to a Play-panel option ("300", "10 s", "Off"); `control` is
-## tickets_slider, respawn_slider, friendly_fire_check or bots_slider.
+## tickets_slider, respawn_slider, friendly_fire_check, bots_slider or time_of_day_switch.
 func get_option_text(control: Control) -> String:
 	var slot := control.get_parent() as HBoxContainer
 	return SettingsMenu.value_label_of(slot).text if slot else ""
@@ -368,6 +370,16 @@ func _build_play_page() -> Control:
 	_bind_value(bots_slider, SettingsMenu.value_label_of(slot), func(v: float) -> String: return "%d" % roundi(v))
 	slot.add_child(bots_slider)
 
+	slot = SettingsMenu.add_row(box, "Time of day")
+	time_of_day_switch = CheckButton.new()
+	time_of_day_switch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	time_of_day_switch.button_pressed = defaults.time_of_day == MatchSettings.TimeOfDay.NIGHT
+	time_of_day_switch.tooltip_text = "Night: dark sky and moonlight. Soldiers stay visible."
+	var tod_value := SettingsMenu.value_label_of(slot)
+	tod_value.text = format_time_of_day(time_of_day_switch.button_pressed)
+	time_of_day_switch.toggled.connect(func(on: bool) -> void: tod_value.text = format_time_of_day(on))
+	slot.add_child(time_of_day_switch)
+
 	box.add_child(SettingsMenu.spacer(12))
 	_status_label = UiStyle.make_label("", UiStyle.FONT_BODY, UiStyle.STATUS)
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -390,6 +402,10 @@ func _build_play_page() -> Control:
 	start_button.pressed.connect(func() -> void: start_match())
 	buttons.add_child(start_button)
 	return panel
+
+
+static func format_time_of_day(night: bool) -> String:
+	return "Night" if night else "Day"
 
 
 ## Left / right on the tickets slider: steps that grow with the value instead of a flat 10.
@@ -418,18 +434,18 @@ static func step_tickets(value: float, direction: int) -> float:
 
 
 ## Up / down through the Play panel in reading order: maps, tickets, respawn, friendly fire,
-## bots per team, then START (Back is beside it). Geometry alone would skip the narrow switch.
+## bots per team, time of day, then START (Back is beside it). Geometry alone would skip the narrow switch.
 func _wire_play_focus() -> void:
 	var column: Array[Control] = []
 	column.assign(map_buttons)
-	column.append_array([tickets_slider, respawn_slider, friendly_fire_check, bots_slider, start_button] as Array[Control])
+	column.append_array([tickets_slider, respawn_slider, friendly_fire_check, bots_slider, time_of_day_switch, start_button] as Array[Control])
 	for i in range(column.size()):
 		var c := column[i]
 		if i > 0:
 			c.focus_neighbor_top = c.get_path_to(column[i - 1])
 		if i < column.size() - 1:
 			c.focus_neighbor_bottom = c.get_path_to(column[i + 1])
-	back_button.focus_neighbor_top = back_button.get_path_to(bots_slider)
+	back_button.focus_neighbor_top = back_button.get_path_to(time_of_day_switch)
 	back_button.focus_neighbor_right = back_button.get_path_to(start_button)
 	start_button.focus_neighbor_left = start_button.get_path_to(back_button)
 

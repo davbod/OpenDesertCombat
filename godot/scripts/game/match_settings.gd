@@ -16,6 +16,8 @@ const RESUPPLY_TIME_MAX: float = 60.0
 const BOTS_MIN: int = 0
 const BOTS_MAX: int = 16
 
+enum TimeOfDay { DAY, NIGHT }
+
 @export var map_path: String = ""  ## Filled from the map's scene path when a map is loaded directly
 @export_range(10, 5000, 10) var tickets: int = 300  ## Starting tickets per team
 @export_range(0, 60, 1) var respawn_time: float = 10.0  ## Seconds after death before a soldier may deploy again
@@ -24,6 +26,8 @@ const BOTS_MAX: int = 16
 @export var allow_pause: bool = true  ## Single-player: menus pause the SceneTree. Multiplayer sets it to false
 @export var deploy_on_join: bool = false  ## Soldiers join on the deploy screen, not at the map's Player position
 @export_range(0, 16, 1) var bots_per_team: int = 4  ## AI soldiers on each team, on top of any humans; 0 = none
+## DAY or NIGHT (TimeOfDay). Kept an int: a typed enum var would raise INT_AS_ENUM_WITHOUT_CAST.
+@export_enum("Day", "Night") var time_of_day: int = TimeOfDay.DAY
 
 
 func to_dict() -> Dictionary:
@@ -36,6 +40,7 @@ func to_dict() -> Dictionary:
 		"allow_pause": allow_pause,
 		"deploy_on_join": deploy_on_join,
 		"bots_per_team": bots_per_team,
+		"time_of_day": time_of_day,
 	}
 
 
@@ -67,4 +72,7 @@ static func from_dict(d: Dictionary) -> MatchSettings:
 	var bots_value: Variant = d.get("bots_per_team")
 	if (bots_value is int or bots_value is float) and not is_nan(float(bots_value)):
 		s.bots_per_team = clampi(int(bots_value), BOTS_MIN, BOTS_MAX)
+	var tod_value: Variant = d.get("time_of_day")
+	if (tod_value is int or tod_value is float) and not is_nan(float(tod_value)):
+		s.time_of_day = clampi(int(tod_value), TimeOfDay.DAY, TimeOfDay.NIGHT)
 	return s

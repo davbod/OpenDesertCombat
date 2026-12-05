@@ -303,6 +303,13 @@ map scene directly skips the menus and uses the map's own match options.
 match options. *START* builds a `MatchSettings` with `deploy_on_join = true` and
 `GameFlow.start_match()` swaps to the map; you join on the deploy screen.
 
+**Time of day** (last Match Options row, a switch: *Day* / *Night*, default Day): *Night* gives
+Test Desert and Desert Outpost a dark sky, a dim moon as the sun and a cool ambient floor, so
+soldiers stay visible (no stars yet; bots see the same as by day). The owner picks it in
+Play → Match Options → Time of day. Maps loaded directly (dev runs, tests) are always day.
+`EnvironmentTimeOfDay.apply()` works on copies of the map's environment, so night never leaks
+into the next day match.
+
 | Option | Range | Default | Control |
 |---|---|---|---|
 | Tickets per team | 10–5000 | 300 | Slider; ← / → step 10 up to 100, 50 up to 1000, then 250 |
