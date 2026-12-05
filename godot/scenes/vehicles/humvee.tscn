@@ -58,9 +58,12 @@ use_as_traction = true
 use_as_steering = true
 wheel_radius = 0.46
 wheel_rest_length = 0.22
-suspension_stiffness = 45.0
-damping_compression = 4.0
-damping_relaxation = 4.5
+wheel_roll_influence = 1.0
+wheel_friction_slip = 1.2
+suspension_stiffness = 30.0
+suspension_max_force = 30000.0
+damping_compression = 1.5
+damping_relaxation = 5.5
 
 [node name="Mesh" type="MeshInstance3D" parent="WheelFL" unique_id=2029781457]
 transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0)
@@ -72,9 +75,12 @@ use_as_traction = true
 use_as_steering = true
 wheel_radius = 0.46
 wheel_rest_length = 0.22
-suspension_stiffness = 45.0
-damping_compression = 4.0
-damping_relaxation = 4.5
+wheel_roll_influence = 1.0
+wheel_friction_slip = 1.2
+suspension_stiffness = 30.0
+suspension_max_force = 30000.0
+damping_compression = 1.5
+damping_relaxation = 5.5
 
 [node name="Mesh" type="MeshInstance3D" parent="WheelFR" unique_id=375679752]
 transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0)
@@ -85,9 +91,12 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.05, -0.1, 1.45)
 use_as_traction = true
 wheel_radius = 0.46
 wheel_rest_length = 0.22
-suspension_stiffness = 45.0
-damping_compression = 4.0
-damping_relaxation = 4.5
+wheel_roll_influence = 1.0
+wheel_friction_slip = 1.2
+suspension_stiffness = 30.0
+suspension_max_force = 30000.0
+damping_compression = 1.5
+damping_relaxation = 5.5
 
 [node name="Mesh" type="MeshInstance3D" parent="WheelRL" unique_id=211972861]
 transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0)
@@ -98,9 +107,12 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.05, -0.1, 1.45)
 use_as_traction = true
 wheel_radius = 0.46
 wheel_rest_length = 0.22
-suspension_stiffness = 45.0
-damping_compression = 4.0
-damping_relaxation = 4.5
+wheel_roll_influence = 1.0
+wheel_friction_slip = 1.2
+suspension_stiffness = 30.0
+suspension_max_force = 30000.0
+damping_compression = 1.5
+damping_relaxation = 5.5
 
 [node name="Mesh" type="MeshInstance3D" parent="WheelRR" unique_id=550952180]
 transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0)

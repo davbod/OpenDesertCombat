@@ -3,6 +3,9 @@
 [ext_resource type="Script" uid="uid://c64yoy8nlp2q3" path="res://scripts/vehicles/tank_controller.gd" id="1_script"]
 [ext_resource type="Script" uid="uid://bf2bjpyx22nxc" path="res://scripts/game/health_component.gd" id="2_health"]
 
+[sub_resource type="PhysicsMaterial" id="6_tracks_phys"]
+friction = 0.0
+
 [sub_resource type="BoxShape3D" id="1_hull"]
 size = Vector3(3.6, 1.2, 6.5)
 
@@ -22,8 +25,7 @@ size = Vector3(2.6, 0.75, 2.8)
 collision_layer = 4
 collision_mask = 5
 mass = 62000.0
-linear_damp = 0.6
-angular_damp = 4.0
+physics_material_override = SubResource("6_tracks_phys")
 script = ExtResource("1_script")
 
 [node name="HealthComponent" type="Node" parent="." unique_id=1447975102]

@@ -288,8 +288,6 @@ func _enter_vehicle(vehicle: Node3D) -> void:
 	if collision_shape:
 		collision_shape.disabled = true
 
-	camera_pivot.get_parent().remove_child(camera_pivot)
-	vehicle.add_child(camera_pivot)
 	_apply_vehicle_camera_offset()
 
 	# If the vehicle is destroyed while we're inside, we go down with it
@@ -301,9 +299,21 @@ func _enter_vehicle(vehicle: Node3D) -> void:
 		hud.set_interact_prompt("")
 
 
+## Moves the camera onto the vehicle for the current view (chase or seat) and places it.
+## A vehicle can offer a mount per view with get_camera_mount(chase) (the tank's turret, so the
+## view turns with the gun); otherwise the camera rides on the vehicle body. The offsets are in
+## the vehicle's frame: a mount's frame matches it while the turret is centred.
 func _apply_vehicle_camera_offset() -> void:
 	if not current_vehicle:
 		return
+	var mount: Node3D = current_vehicle
+	if current_vehicle.has_method("get_camera_mount"):
+		var offered := current_vehicle.call("get_camera_mount", use_chase_camera) as Node3D
+		if offered:
+			mount = offered
+	if camera_pivot.get_parent() != mount:
+		camera_pivot.get_parent().remove_child(camera_pivot)
+		mount.add_child(camera_pivot)
 	if use_chase_camera and "chase_camera_offset" in current_vehicle:
 		camera_pivot.position = current_vehicle.chase_camera_offset
 		camera_pivot.rotation = Vector3(deg_to_rad(-10.0), 0.0, 0.0)

@@ -1,5 +1,12 @@
 ## Utility vehicle controller (wheeled 4×4).
-## Uses Godot's VehicleBody3D.
+## Uses Godot's VehicleBody3D. The front is -Z (front-wheel steering at -Z); positive steering
+## turns those wheels toward -X, i.e. left when driving forward.
+## Suspension and tyres are set on the wheels in humvee.tscn: suspension_max_force well above a
+## wheel's share of the weight (at the 6,000 N default the springs saturate at rest and the body
+## floats on them like a boat), wheel_roll_influence 1.0 so the tyre forces act at the contact
+## patch below the lowered centre of mass (the body leans out of a turn, not into it), and
+## wheel_friction_slip 1.2 (about 1 g of grip, so a hard throw slides), and dampers soft on
+## compression and firm on rebound (1.5 / 5.5) so ground creases don't jolt the body into roll.
 
 extends VehicleBody3D
 class_name HumveeController
@@ -45,7 +52,9 @@ func _physics_process(delta: float) -> void:
 		brake = max_brake_force
 	else:
 		brake = 0.0
-		engine_force = throttle * max_engine_force
+		# VehicleBody3D's engine pushes toward the body's +Z, but this vehicle's front (steering
+		# wheels, seat, chase camera) is -Z like every other vehicle: forward is a negative force.
+		engine_force = -throttle * max_engine_force
 
 
 func enter_vehicle(player: Node3D) -> int:
