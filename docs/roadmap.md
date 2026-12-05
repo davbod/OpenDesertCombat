@@ -207,11 +207,26 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 - [ ] Open: no navmesh. Bots steer with whisker rays and an unstick routine, so they can get lost behind large obstacles on Desert Outpost
 - [ ] Open: **audio.** The game has no sound at all (no gunfire, steps, vehicles, UI). It needs CC0 or GPL-compatible assets, with the licence recorded per file; bots make this more noticeable
 - [ ] Open: tune the aim cone and reaction times by play-testing
-- [ ] Open: bot-aware difficulty options, flag-oriented roles and squads
+- [ ] Open: bot-aware difficulty options and flag-oriented roles (squads are done, see 5.2)
 - [ ] Kit loadouts: real weapons and gadgets per kit (sniper rifle, LMG, SMG, AT mines, C4, medkits, grenades), so kits — and bots — play different roles
 - [ ] Faction-true equipment for the 1991 setting (started: each team's rifle and launcher in weapons phase 1): per-team weapons per kit (USMC M16A2 / M249 / SMAW / M40A1 / M9; Iraqi Army AKM / RPK or PKM / RPG-7 / SVD / Tariq) and per-team vehicles (M998 HMMWV, M1A1, AH-1W, AV-8B against UAZ-469, T-72, Mi-24), renamed in game by designation
 - [ ] IFF: team-coloured name tags / markers for friendlies, crosshair name on enemies
 - [ ] Simple vehicle use (drive a utility vehicle or tank to a flag) — stretch
+
+### 5.2 Bot tactics — done (needs a play-test)
+- [x] **Tracers.** Every rifle shot draws a red (USMC) or green (OPFOR) streak from the muzzle, from a pool of at most 96 (`TracerPool`, `tracer_test`)
+- [x] **Squads.** Bots form squads of up to four per team and move in formation (file, wedge, diamond) behind a leader (`BotSquad`, `squad_test`)
+- [x] **Fan out, bound and overwatch.** On contact the squad spreads into a line and advances by fire and manoeuvre: half bound to cover while the rest shoot, then swap. Inside 35 m everyone charges
+- [x] **Suppression.** Near misses and hits build a 0..1 value that decays, faster in cover. Suppressed bots aim worse, burst shorter and pause longer (`Suppression`, `suppression_test`)
+- [x] **Cover.** Suppressed bots run to the nearest covered spot, hold, peek to fire and go back until they recover (`CoverFinder`, `cover_test`). A squad whose members are all suppressed holds. `tactics_e2e_test` runs it all together
+- [ ] Open: tune by play-test: bound length, formation spacing, how often pinned bots peek (they fire about two rounds in eight seconds), suppression gains, tracer look (checked only headless so far)
+- [ ] Open: **navmesh.** Squads and cover use straight lines and whisker steering, so a formation can snag on large obstacles
+- [ ] Open: **vehicles.** Bots and squads ignore vehicles, and neither dismount nor ride
+- [ ] Open: **player suppression** feedback: a screen vignette, muffled sound, blurred aim. The human's value is tracked but not shown. Needs audio first
+- [ ] Open: **flanking.** A squad only advances along the line to the enemy; no side routes
+- [ ] Open: **grenades** (clearing a covered bot) and **medics** (reviving a squad mate)
+- [ ] Open: cover is only what is in the `cover` group (rocks, berms, bunkers on Desert Outpost) plus rings of open ground; crouching does not lower the capsule yet, so low cover does not count
+- [ ] Open: a tracer setting in the options menu (only the static kill-switch `TracerPool.enabled` exists)
 
 ## Sprint 6: Multiplayer & Linux Release
 - [ ] Headless dedicated server mode (`--headless`)

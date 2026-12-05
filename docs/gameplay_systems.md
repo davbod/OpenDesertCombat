@@ -489,17 +489,27 @@ lists `R: Reload` and `1/2: Weapon`.
 ## 8b. Bots
 
 Scripts: [`bot_brain.gd`](../godot/scripts/bots/bot_brain.gd),
+[`bot_squad.gd`](../godot/scripts/bots/bot_squad.gd),
+[`squad_order.gd`](../godot/scripts/bots/squad_order.gd),
+[`cover_finder.gd`](../godot/scripts/bots/cover_finder.gd),
+[`suppression.gd`](../godot/scripts/player/suppression.gd),
+[`tracer_pool.gd`](../godot/scripts/weapons/tracer_pool.gd),
 [`bot_director.gd`](../godot/scripts/game/bot_director.gd),
 [`soldier_controls.gd`](../godot/scripts/player/soldier_controls.gd) ·
 Tests: [`bots_test.gd`](../godot/tests/bots_test.gd),
 [`bot_match_test.gd`](../godot/tests/bot_match_test.gd),
 [`bots_e2e_test.gd`](../godot/tests/bots_e2e_test.gd),
+[`squad_test.gd`](../godot/tests/squad_test.gd),
+[`suppression_test.gd`](../godot/tests/suppression_test.gd),
+[`cover_test.gd`](../godot/tests/cover_test.gd),
+[`tracer_test.gd`](../godot/tests/tracer_test.gd),
+[`tactics_e2e_test.gd`](../godot/tests/tactics_e2e_test.gd),
 [`controls_test.gd`](../godot/tests/controls_test.gd)
 
 Bots are infantry only: the same `player.tscn` as a human, with `is_bot` set, so they are
 ordinary match participants (registry, tickets, score, spawn rules, scoreboard row).
 
-**What they do.** A bot picks the nearest living enemy straight away (re-checked every second)
+**What an individual bot does.** A bot picks the nearest living enemy straight away (re-checked every second)
 and runs at them, sprinting beyond 40 m. It turns at up to 120 °/s and shoots only with line of
 sight and within 150 m. After gaining sight it waits 0.6 to 1.0 s before firing, then fires
 bursts of 3 to 6 rounds with short pauses. Closer than 7 m it stops advancing and strafes. It
@@ -516,8 +526,143 @@ target is therefore about 100 % at 3 m, 51 % at 8 m, 33 % at 10 m and 0.2 % at 1
 miss almost everything at range and become dangerous close up. `aim_cone_deg` is an export on
 `BotBrain` if the feel needs changing.
 
+**How a bot behaves, in short.** It lives in a squad of up to four. With no enemy known, the
+squad walks to a flag in formation. When any member sees an enemy, the squad fans out and
+advances by fire and manoeuvre: half bound forward while the rest stand and fire. Inside 35 m
+everyone charges as an individual. Rounds that pass close, and hits, suppress a bot: it shoots
+less and worse, and runs for cover if it can find some, peeks out now and then and goes back
+until the suppression has worn off. Every rifle shot draws a tracer.
+
+### Tracers
+
+`TracerPool` (one per map, created on the first shot, a node in the group `tracer_pool`) draws
+a short bright streak for every rifle shot, human or bot. It is visual only (no physics, no
+damage). A streak grows out of the muzzle, flies at 750 m/s along the shot line and fades at
+the far end; the head is slightly wider than the tail. USMC tracers are red and OPFOR green,
+both unshaded and additive, lightened toward white for a hot core. At most 96 streaks exist: a
+ring buffer reuses the oldest, nothing is allocated while firing, and the pool stops processing
+when none is active. `TracerPool.enabled` is a static kill-switch (no setting in the UI yet).
+Vehicle guns already draw their own shells and are untouched.
+
+### Squads and formations
+
+`BotDirector` puts each team's bots into `BotSquad`s of at most four (`ceil(bots_per_team / 4)`
+a team, filled evenly) and ticks every squad before the bots think, so the orders are fresh. A
+bot keeps its squad and slot for life. A squad decides five times a second (`THINK_INTERVAL`
+0.2 s) and gives each living member a `SquadOrder` (`FREE`, `MOVE`, `HOLD`, `OVERWATCH` or
+`BOUND`). The brain obeys it. Without a squad, or on a `FREE` order, the brain keeps the old
+individual behaviour, which is why `bots_test` is unchanged.
+
+The leader is the lowest living slot. A member more than 80 m from the leader hunts alone
+(`FREE_DISTANCE`).
+
+| Mode | When | What the squad does |
+|---|---|---|
+| MOVE | no contact within 120 m | travel in formation toward the objective |
+| CONTACT | a contact between 35 m and 120 m from the leader | fan out into a line facing it and bound |
+| ASSAULT | a contact within 35 m (stays until 40 m) | everyone `FREE`: the old charge |
+
+**Objective.** The nearest capturable flag the team does not own; with none left, the nearest
+living enemy.
+
+**Formations.** Offsets are metres to the right and back of the leader:
+
+| Formation | Used when | Spacing | Slots 1 to 3 |
+|---|---|---|---|
+| FILE | the objective is over 150 m away, or both sides of the leader are blocked within 10 m | 6 m | straight behind: 6, 12, 18 m |
+| WEDGE | the default on the move | 8 m | back-left, back-right, further back-left |
+| LINE | in contact | 10 m | left, right, further left |
+| DIAMOND | within 40 m of a flag objective | 8 m | back-left, back-right, 16 m back |
+
+A switch needs two seconds since the last (`FORMATION_HOLD`), except into LINE on contact. The
+leader walks 25 m ahead of itself toward the objective and sprints when the objective is over
+60 m away and nobody lags more than 15 m. A follower sprints once it is more than 4 m from its
+slot. The leader holds if any follower is more than 30 m behind, so the squad never strings out.
+On Test Desert a squad of four keeps within about 7 m of its slots on average at speed.
+
+**Fan out.** On contact the squad takes the LINE formation across the threat axis. Members
+sorted by lateral position take the line slots centred on the squad, so a file spreads out
+sideways without anyone crossing another's path.
+
+### Fire and manoeuvre (bounding overwatch)
+
+In CONTACT the squad splits into a **manoeuvre team** and a **fire team**. `bound_size(n)` is
+`n / 2` rounded down, and at least one. Each bound:
+
+- the rearmost members that are not suppressed and did not just fail to arrive get a `BOUND`
+  order: sprint 15 to 30 m along the threat axis (5 m past the front man, never closer to the
+  enemy than 30 m), to the nearest covered spot within 8 m of that point when there is one
+  (the spot is claimed so no other bot takes it);
+- everyone else gets `OVERWATCH`: stand, face the threat, shoot what is seen, and otherwise
+  area-fire at the squad's last known contact (with a wider cone and longer pauses) while the
+  line is clear;
+- when every mover has arrived (or `BOUND_TIMEOUT` 6 s passes) the roles swap and the next
+  rearmost go. A mover that never arrives sits out the next 12 s;
+- bounding stops and the squad goes to ASSAULT when no one can advance without ending up inside
+  30 m of the threat.
+
+A lone survivor rests 2.5 to 4 s between bounds. A bot on `MOVE` or `BOUND` that sees an enemy
+inside 35 m switches to the individual charge.
+
+**Contacts** are shared: any member that sees an enemy, or is shot by one, tells the squad
+(`report_contact`). A contact is remembered for 5 s unless refreshed.
+
+### Suppression and cover
+
+Each soldier carries a `Suppression` value from 0 to 1.
+
+| Event | Effect |
+|---|---|
+| a round passes within 4 m of the chest of an enemy | + 0.03 (at 4 m) up to + 0.15 (at 0 m) |
+| an enemy rifle hit | + 0.3 |
+| nothing for 0.8 s | the value decays by 0.15 a second in the open, 0.4 a second in cover |
+
+The soldier is **suppressed** from 0.5 and recovers below 0.2. The value and the shooter's
+position are remembered for 8 s. In cover means a ray from the shooter to the chest is blocked
+by the world. Near misses are worked out by geometry, with no physics query. They skip the
+shooter's own team, the soldier who was hit, the dead and anyone in a vehicle. The value resets
+on spawn and despawn. For humans the value is tracked but nothing shows it yet.
+
+**Less return fire.** A bot reads its value and turns it into worse shooting. At value *v*:
+aim cone times (1 + 1.5 v); pause between bursts times (1 + 3 v); burst length cut by up to 50 %
+(never below one round); reaction delay after gaining sight times (1 + v). Rooted in the open
+30 m from its target, a bot at 0.9 fires about a quarter of what an unsuppressed one does.
+
+**Return to cover.** A suppressed bot with a known threat asks `CoverFinder` for the nearest
+spot within 20 m that hides it from the shooter. The finder takes candidates behind obstacles in
+the `cover` group (rocks, berms and bunkers; sandbags are too low) plus rings round the bot,
+tests at most 16 with a few rays each, and rejects a spot more than 2 m nearer the threat than
+the bot, so a bot hides sideways or back, never forward. There is a global search quota of one
+a physics tick and a 1.5 s retry per bot. The bot then:
+
+1. **TAKE_COVER**: sprints to the spot (short moves strafe, still facing the threat), crouches
+   and holds for 2.5 to 4 s (longer when more suppressed, up to 6 s);
+2. **PEEK**: steps to a peek point, fires one reduced burst at what it sees (or blind with a
+   wide cone if there is room ahead), and goes back, for 1.8 s;
+3. repeats until it recovers, or until it has been pinned for 12 s (`MAX_PINNED`), when it
+   leaves cover for good and will not hide again for 8 s (`COVER_COOLDOWN`).
+
+A pinned bot therefore fires sparsely: about two rounds in eight seconds from one peek. The
+knobs are `PEEK_MIN`, `PEEK_MAX`, `SUPP_PAUSE_GAIN` and `SUPP_BURST_CUT` in `BotBrain`. If the
+threat moves more than 10 m the bot looks for a new spot. A bot already in cover when it is
+suppressed holds where it stands.
+
+**How the three fit together.**
+
+- Cover wins over orders. A suppressed bot in TAKE_COVER or PEEK ignores `BOUND`, `MOVE` and
+  `OVERWATCH` until it has recovered, so a squad order never drags a pinned bot out of cover.
+- Suppressed members are ranked last as movers, and a suppressed mover counts as arrived, so a
+  bound does not wait for it.
+- A fire team that is suppressed cannot overwatch at full rate: its fire goes through the same
+  reductions, so the fire support falls as the suppression builds.
+- A squad whose members are all suppressed holds: no bound is ordered, claims are released, and
+  every member gets a `HOLD` facing the threat until one of them recovers.
+
+**Not done yet.** Flanking, grenades, medics, vehicles, a navmesh, and any sign of
+suppression on the human player's screen or in sound. See the [roadmap](roadmap.md).
+
 **Spawning and respawn.** `BotDirector` is added by `MatchManager` when `bots_per_team` is
-above 0. It gives each team `bots_per_team` bots on top of any humans (the human picks a team only
+above 0. It also groups the bots into squads (see above). It gives each team `bots_per_team` bots on top of any humans (the human picks a team only
 at deploy, so they are not counted: 4 per team gives 4 bots a side), naming them `Bot 1`,
 `Bot 2` and so on. A dead bot is redeployed through `MatchManager.request_spawn()` as soon as
 the respawn timer allows, at the spawn its team holds nearest to a living enemy, with a random

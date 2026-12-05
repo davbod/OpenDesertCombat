@@ -5,7 +5,8 @@
 ##   CONTACT fan out into a line facing the threat and advance by fire and manoeuvre: the rearmost
 ##           half bounds forward (to cover when there is some) while the rest halt and fire.
 ##   ASSAULT everyone is FREE: the individual charge.
-## A squad reads only member nodes (position, is_alive, team, suppression) and never touches a
+## A squad whose members are all suppressed holds (no bounds). It reads only member nodes
+## (position, is_alive, team, suppression) and never touches a
 ## brain; brains report what they see through report_contact().
 class_name BotSquad
 extends RefCounted
@@ -28,7 +29,7 @@ const SPACING_WEDGE: float = 8.0
 const SPACING_LINE: float = 10.0
 const SPACING_DIAMOND: float = 8.0
 const LEAD_DISTANCE: float = 25.0
-const FOLLOWER_SPRINT: float = 10.0
+const FOLLOWER_SPRINT: float = 4.0
 const LEADER_SLOW: float = 15.0
 const LEADER_WAIT: float = 30.0
 const FREE_DISTANCE: float = 80.0
@@ -491,6 +492,16 @@ func _think_contact(lead: PlayerController, group: Array[PlayerController], thre
 	var right := axis.cross(Vector3.UP)
 	_compute_slot_targets(group, origin, axis, right)
 
+	if _all_suppressed(group):
+		# Pinned down: nobody breaks cover to advance until someone can fire back again
+		_end_bounding()
+		for m in group:
+			var held := SquadOrder.new()
+			held.kind = SquadOrder.Kind.HOLD
+			held.face = threat
+			_orders[m.get_instance_id()] = held
+		return
+
 	var k := bound_size(group.size())
 	var by_id: Dictionary = {}
 	for m in group:
@@ -570,6 +581,14 @@ func _compute_slot_targets(group: Array[PlayerController], origin: Vector3, axis
 		var spot := origin + axis * depth + right * (centre + xs[i] - mean)
 		spot.y = m.global_position.y
 		_slot_targets[m.get_instance_id()] = spot
+
+
+## True when every member of `group` is suppressed (and the group is not empty).
+func _all_suppressed(group: Array[PlayerController]) -> bool:
+	for m in group:
+		if m.suppression == null or not m.suppression.suppressed:
+			return false
+	return not group.is_empty()
 
 
 func _arrived(m: PlayerController, o: SquadOrder) -> bool:

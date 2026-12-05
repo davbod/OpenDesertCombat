@@ -69,7 +69,8 @@ func _run() -> void:
 					closest_at = elapsed
 		if hit_at < 0.0 and health.current_health < BIG_HEALTH:
 			hit_at = elapsed
-			break
+		if hit_at >= 0.0 and closest < CLOSE_ENOUGH:
+			break  # Both met; a long-range hit alone must not end the run before the bot closes in
 	_check(closest < CLOSE_ENOUGH, "a bot closes to under %.0f m of the human (%.1f m at %.1f s)" % [CLOSE_ENOUGH, closest, closest_at])
 	_check(shots[0] > 0, "the bots fire (%d shots)" % shots[0])
 	_check(hit_at >= 0.0, "a bot lands a hit within %.0f s (at %.1f s)" % [TIME_LIMIT, hit_at])
