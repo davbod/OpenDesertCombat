@@ -54,8 +54,12 @@ tension. It is a gameplay target, not a blueprint.
   satisfying explosions and physics.
 - Clear silhouettes, tracers and audio cues so players can read the
   battlefield at a glance from the ground or the air.
-- Modern-military setting (USMC vs OPFOR) with original vehicle and weapon
-  designs, built from our own models.
+- **Setting: the 1991 Gulf War** (Operation Desert Storm, Kuwait and southern Iraq):
+  USMC against the Iraqi Army (OPFOR). Weapons and vehicles are those each side actually
+  fielded in early 1991 (no later kit), carry their real military designations (M16A2,
+  M249, SMAW, M1A1, AH-1W against AKM, PKM, RPG-7, T-72, Mi-24) and are built from our
+  own models. Each side's kit differs where history says so (the M16A2 fires bursts, the
+  AKM full auto); roles and time-to-kill stay balanced, the historical overmatch does not.
 
 ## Gap Analysis vs. Reference
 
