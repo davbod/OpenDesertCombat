@@ -468,7 +468,9 @@ no repacking and no chambered extra round.
 | SMAW / RPG-7 (83 mm / PG-7), Engineer only | 2 | 1 | 3 | one shot per press, 1.1 s cooldown | 3.5 s / 3.5 s | in the rocket (see below) |
 
 Every kit carries its team's rifle in slot 1; only the Engineer also has the launcher (slot 2).
-Medic and Sniper keep the rifle until their own weapons exist.
+Medic and Sniper keep the rifle until their own weapons (M249 / RPK, M40A1 / SVD) exist. The
+deploy cards list each team's real weapons (`Kits.weapon_names`), e.g. `M16A2 + SMAW` for the USMC
+Engineer and `AKM` for the OPFOR Medic.
 
 - **Fire modes.** `WeaponDef.fire_modes` lists them (first = spawn mode), `B` (action
   `fire_mode`) cycles the active weapon (`WeaponInventory.cycle_fire_mode`, signal
@@ -705,8 +707,8 @@ suppressed holds where it stands.
 - A squad whose members are all suppressed holds: no bound is ordered, claims are released, and
   every member gets a `HOLD` facing the threat until one of them recovers.
 
-**Not done yet.** Flanking, grenades, medics, vehicles, a navmesh, and any sign of
-suppression on the human player's screen or in sound. See the [roadmap](roadmap.md).
+**Not done yet.** Flanking, grenades, medics, vehicles, a navmesh, bots using the
+launcher, and muffling or ringing under heavy suppression. See the [roadmap](roadmap.md).
 
 **Spawning and respawn.** `BotDirector` is added by `MatchManager` when `bots_per_team` is
 above 0. It also groups the bots into squads (see above). It gives each team `bots_per_team` bots on top of any humans (the human picks a team only
@@ -771,7 +773,7 @@ be re-checked, see CREDITS.md. No in-match music yet.
 | Desert wind | `loop_desert_wind` | Ambience | Flat, -10 dB, random start, plays during a match and stops at round end |
 
 Not done: vehicle enter and exit sounds (the drafts were clipped), in-match music, far and close gun layers,
-reverb zones, suppression whiz-by. See the [roadmap](roadmap.md).
+reverb zones, muffling or ringing under suppression. See the [roadmap](roadmap.md).
 
 ---
 
