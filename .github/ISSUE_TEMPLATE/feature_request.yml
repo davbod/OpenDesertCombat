@@ -1,0 +1,33 @@
+name: Feature idea
+description: Suggest a feature, vehicle, weapon, map idea or tweak
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas are judged against the [design pillars](https://github.com/davbod/OpenDesertCombat/blob/master/docs/design_goals.md): combined arms, air superiority, big open desert maps, Conquest tension, readable arcade-leaning combat. Check the [roadmap](https://github.com/davbod/OpenDesertCombat/blob/master/docs/roadmap.md) too; it may already be planned.
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What should change, from a player's point of view?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it makes the game better
+      description: Which pillar does it serve? What situation in a match does it improve?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+  - type: checkboxes
+    id: original
+    attributes:
+      label: Original content
+      options:
+        - label: This idea doesn't depend on assets, names, maps or text from another game
+          required: true
