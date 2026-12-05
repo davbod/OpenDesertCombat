@@ -5,8 +5,9 @@ with **Godot 4.7**. The *Open* in the name is about open terrain and
 long-range battles — it also happens to be open source.
 
 > [!NOTE] **Early prototype — Sprint 4 (the Conquest loop) is in progress.** Red vs blue
-> teams, flag capture, spawning at captured flags, vehicles that belong to flags and the
-> deploy menu all work. The attack helicopter, multirole fighter jet, utility vehicle and
+> teams, flag capture, spawning at captured flags, vehicles that belong to flags, and the
+> menus (main menu with match options, deploy screen with a map, pause, settings,
+> scoreboard, round end) all work. The attack helicopter, multirole fighter jet, utility vehicle and
 > main battle tank are driveable. There are no opponents yet: bots arrive in Sprint 5,
 > multiplayer in Sprint 6. See the [roadmap](docs/roadmap.md).
 
@@ -31,7 +32,8 @@ The binary is not committed.
 export GODOT=./Godot_v4.7.2-stable_linux.x86_64             # Linux (repo root, gitignored)
 export GODOT=/Applications/Godot.app/Contents/MacOS/Godot   # macOS
 
-"$GODOT" --path godot/                   # play
+"$GODOT" --path godot/                   # play (opens the main menu)
+"$GODOT" --path godot/ res://scenes/maps/test_desert.tscn   # skip the menus: default options, spawned in
 "$GODOT" --editor --path godot/          # open in the editor
 "$GODOT" --headless --path godot/ --import --quit   # import once after pulling
 ```
@@ -72,10 +74,20 @@ up automatically: name them `*_test.gd` and extend `res://tests/test_base.gd` (s
 | Suite | Covers |
 |---|---|
 | `teams_test.gd` | Friendly fire, vehicle teams, tickets, team respawn, flag capture / hold / contest, game over |
-| `match_test.gd` | Participants, kill credit, spawn rules, flag spawns, deploy menu, main bases, vehicle wreck / abandon / respawn |
+| `match_test.gd` | Participants, kill credit, spawn rules, flag spawns, deploy screen API, main bases, vehicle wreck / abandon / respawn |
 | `jet_flight_test.gd` | Jet takeoff, climb, cruise, hard turn, stall, crash |
 | `combat_test.gd` | Rifle and RPG against soldiers, friendly fire, tank HE direct hit and splash, helicopter rocket and bomb credit after the pilot bails out, splash on a multi-shape vehicle, bomb direct hit, ticket bleed rate |
 | `handling_test.gd` | Handling baseline: soldier walk, sprint and jump; utility vehicle, tank and helicopter speeds, braking, turn rates, climb and tilt, each checked against a pass band measured on Godot 4.4.1 (unchanged on 4.7.2) |
+| `settings_test.gd` | User settings: defaults, missing or corrupt file, save/load round trip, clamping, change signals, look delta, test isolation from your real settings |
+| `session_test.gd` | Match settings injection and isolation between matches, deploy on join, pause, suicide, round end, restart, quit to menu, bad map path |
+| `game_ui_test.gd` | `Esc` and `Tab` handling, screen stacking, pause rules, mouse capture and input gating, the whole menu loop |
+| `menus_test.gd` | Main menu, map list and match options into a real match, settings panel, pause menu, no-pause mode |
+| `look_settings_test.gd` | Mouse sensitivity, invert Y and FOV in the soldier and every vehicle |
+| `deploy_screen_test.gd` | Deploy screen and map overview: team/kit/spawn picking, map clicks, captured and lost flags, queued deploy, change mode, minimap mode |
+| `scoreboard_test.gd` | Scoreboard sorting, highlighting and live updates; round-end screen, restart and back to menu |
+
+Every suite gets its own throw-away settings file, so tests never read or change your real
+`user://settings.cfg`.
 
 ### Clips for devlogs
 
@@ -122,13 +134,19 @@ Scripts in `tests/visual/` open a window, so `run_all.sh` and CI skip them.
 | | Drop bomb (4, one rearms every 10 s) | `Right Mouse` |
 | | Wheel brake (on the runway) | `Space` |
 | | Toggle chase / cockpit camera | `V` |
-| **Deploy menu** | Pick team, kit and spawn point, then DEPLOY | `Mouse` |
-| **System** | Toggle mouse capture | `Esc` |
-| | Respawn (die → deploy menu; temporary until the pause menu) | `K` |
+| **Deploy screen** | Pick team, kit and spawn point (click a flag on the map or the list), then DEPLOY | `Mouse` / keyboard |
+| **Any time** | Pause menu: Resume, Change team / kit, Suicide, Settings, Quit to menu | `Esc` |
+| | Scoreboard (hold) | `Tab` |
+| | Recapture the mouse after alt-tabbing | `Left Mouse` |
 
 ## How a Match Works
 
-- Two teams: **USMC** (blue) and **OPFOR** (red), 300 tickets each.
+- **Starting:** the game opens on the main menu. *Play* lists the maps and the match options
+  — tickets (default 300), respawn time (default 10 s) and friendly fire (default off) —
+  then drops you on the deploy screen. *Settings* (also in the pause menu) holds mouse
+  sensitivity, invert Y, field of view, master volume and fullscreen, saved to
+  `user://settings.cfg`.
+- Two teams: **USMC** (blue) and **OPFOR** (red), 300 tickets each by default.
 - **Flags:** stand on a flag (or drive onto it) to capture it. An enemy flag lowers and turns
   neutral first, then rises in your colour. Capturing takes 10 s alone, faster with more
   soldiers; equal numbers contest it.
@@ -137,9 +155,15 @@ Scripts in `tests/visual/` open a window, so `run_all.sh` and CI skip them.
 - **Tickets:** the team holding fewer flags bleeds tickets, faster the bigger the lead, and
   every death costs a ticket. First to 0 loses. On the test map, holding both middle flags
   drains the enemy's 300 tickets in about 5 minutes; a one-flag lead takes about 10.
-- **Respawn:** after a 10 s timer, pick a team, a kit and a spawn point — your main base or
-  any flag your team holds. Capturing a flag also gives your team the vehicles parked there.
-- Friendly fire is off.
+- **Respawn:** after the respawn timer (10 s by default), pick a team, a kit and a spawn
+  point — your main base or any flag your team holds. Capturing a flag also gives your team
+  the vehicles parked there. *Change team / kit* in the pause menu applies at your next
+  deploy; *Suicide* (counts as a death) switches straight away.
+- **Pausing:** the pause menu and *Change team / kit* pause a single-player match; the deploy
+  screen after a death doesn't, so the timer keeps running.
+- **Round end:** when a team runs out of tickets, the winner is announced, then the
+  round-end screen shows the final scores with *Restart* (same options) and *Back to menu*.
+- Friendly fire is off unless the match options turn it on.
 
 | Kit | Listed weapon | Health | Speed |
 |---|---|---|---|
@@ -166,8 +190,14 @@ OpenDesertCombat/
 │   │   ├── infantry/player.tscn            # FPS soldier (CharacterBody3D + HealthComponent)
 │   │   ├── maps/test_desert.tscn           # Test map: two bases, Alpha/Bravo, vehicle spawns
 │   │   ├── ui/
+│   │   │   ├── main_menu.tscn              # Boot scene: Play (maps + match options), Settings, Quit, links
+│   │   │   ├── game_ui.tscn                # In-match UI: HUD + deploy, scoreboard, pause, round-end layers
 │   │   │   ├── game_hud.tscn               # HUD: tickets, capture panel, banners, vehicle panel
-│   │   │   └── kit_select.tscn             # Deploy menu: team, kit, spawn point, respawn timer
+│   │   │   ├── deploy_screen.tscn          # Team, kit and spawn point on a map overview; respawn timer
+│   │   │   ├── pause_menu.tscn             # Esc menu (contains the settings panel)
+│   │   │   ├── settings_menu.tscn          # Mouse, FOV, volume, fullscreen (main menu and pause menu)
+│   │   │   ├── scoreboard.tscn             # Hold-Tab scores
+│   │   │   └── round_end_screen.tscn       # Victory/defeat, final scores, Restart / Back to menu
 │   │   ├── vehicles/
 │   │   │   ├── helicopter.tscn             # Attack helicopter (RigidBody3D)
 │   │   │   ├── humvee.tscn                 # 4×4 utility vehicle (VehicleBody3D)
@@ -177,21 +207,32 @@ OpenDesertCombat/
 │   │       ├── cannon_shell.tscn           # Visual tank-cannon tracer
 │   │       └── rocket_projectile.tscn      # Rocket / RPG / bomb projectile
 │   ├── scripts/
+│   │   ├── core/
+│   │   │   ├── user_settings.gd            # Autoload `Settings`: user preferences in user://settings.cfg
+│   │   │   └── game_flow.gd                # Autoload `Game`: start / restart / quit a match, scene changes
 │   │   ├── game/
 │   │   │   ├── capture_point.gd            # Flag ownership, capture progress, banner
 │   │   │   ├── conquest_manager.gd         # Tickets: bleed, death cost, win condition
 │   │   │   ├── health_component.gd         # Health, damage, death (+ friendly-fire rule)
 │   │   │   ├── kits.gd                     # Kit definitions
-│   │   │   ├── match_manager.gd            # Participants, spawn rules, kill credit, score
+│   │   │   ├── map_area.gd                 # Playable area of a map (map overview bounds)
+│   │   │   ├── maps.gd                     # Playable map list
+│   │   │   ├── match_manager.gd            # Participants, spawn rules, kill credit, score, pause/suicide/restart requests
+│   │   │   ├── match_settings.gd           # One match's options: tickets, respawn time, friendly fire…
 │   │   │   ├── participant.gd              # One soldier's match data
 │   │   │   ├── spawn_point.gd              # Infantry spawn owned by a flag
-│   │   │   ├── teams.gd                    # Team ids, names, colours, friendly fire
+│   │   │   ├── teams.gd                    # Team ids, names, colours, friendly-fire rule
 │   │   │   └── vehicle_spawn.gd            # One vehicle per spot: flag ownership, wreck, abandon, respawn
 │   │   ├── maps/test_desert.gd             # Map startup script
 │   │   ├── player/player_controller.gd     # Movement, weapons, vehicles, death and respawn
 │   │   ├── ui/
+│   │   │   ├── game_ui.gd                  # Local-player UI coordinator: screens, pause, mouse, Esc/Tab
 │   │   │   ├── game_hud.gd                 # HUD logic
-│   │   │   └── kit_select_menu.gd          # Deploy menu logic
+│   │   │   ├── deploy_screen.gd            # Deploy screen logic
+│   │   │   ├── map_overview.gd             # Top-down map: flags, spawns, clicks (the 4.4 minimap reuses it)
+│   │   │   ├── main_menu.gd, settings_menu.gd, pause_menu.gd, community_links.gd
+│   │   │   ├── scoreboard.gd, score_table.gd, round_end_screen.gd
+│   │   │   └── ui_style.gd                 # Shared colours, font sizes, button and panel styles
 │   │   ├── vehicles/
 │   │   │   ├── helicopter_controller.gd    # 6-DOF flight model + rocket pods
 │   │   │   ├── humvee_controller.gd        # Wheeled driving
@@ -208,7 +249,15 @@ OpenDesertCombat/
 │       ├── match_test.gd                   # Sprint 4.2 headless test
 │       ├── jet_flight_test.gd              # Jet flight-model test
 │       ├── combat_test.gd                  # Weapons vs soldiers, tank HE, ticket bleed
-│       └── handling_test.gd                # Soldier and vehicle handling numbers with pass bands
+│       ├── handling_test.gd                # Soldier and vehicle handling numbers with pass bands
+│       ├── settings_test.gd                # User settings: defaults, save/load, clamping, look delta
+│       ├── session_test.gd                 # Match settings, scene flow, pause, suicide, round end, restart
+│       ├── game_ui_test.gd                 # Esc/Tab handling, screen stacking, mouse and input gating
+│       ├── menus_test.gd                   # Main menu, match options, settings and pause menus
+│       ├── look_settings_test.gd           # Sensitivity, invert Y and FOV in the soldier and every vehicle
+│       ├── deploy_screen_test.gd           # Deploy screen and map overview: picking, flags, fallbacks, minimap mode
+│       ├── scoreboard_test.gd              # Scoreboard and round-end screen
+│       └── visual/                         # Window-only: menus_shots, deploy_shots, scores_shots
 └── docs/
     ├── design_goals.md                     # Pillars, reference match, gap analysis, asset policy
     ├── architecture.md                     # Engine, physics layers, scene tree, game-state layer, testing

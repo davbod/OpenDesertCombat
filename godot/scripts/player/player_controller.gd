@@ -1,5 +1,7 @@
 ## First-Person Player Controller
-## CharacterBody3D-based FPS controller with vehicle enter/exit, health, and kit selection.
+## CharacterBody3D-based FPS controller with vehicle enter/exit, health and kits.
+## It wires no menus and never touches the mouse mode: GameUI opens the deploy screen, asks
+## MatchManager to spawn the soldier and sets `input_enabled` while a screen is up.
 
 extends CharacterBody3D
 class_name PlayerController
@@ -30,6 +32,7 @@ var rocket_scene: PackedScene = preload("res://scenes/weapons/rocket_projectile.
 var active_kit_id: int = 0  # 0=Assault, 1=Engineer, 2=Medic, 3=Sniper
 var speed_multiplier: float = 1.0  ## From the kit
 var participant: Participant = null  ## This soldier's entry in the MatchManager registry
+var input_enabled: bool = true  ## Look, move, jump, fire and interact; GameUI turns it off while a screen is up
 var _is_dead: bool = false
 
 ## --- Nodes ---
@@ -40,15 +43,12 @@ var _is_dead: bool = false
 @onready var health_component: HealthComponent = $HealthComponent
 
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
-var _kit_menu: KitSelectMenu = null
 var _match: MatchManager = null
 var _team_material: StandardMaterial3D = null
 
 
 func _ready() -> void:
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	hud = get_tree().root.find_child("GameHUD", true, false) as GameHUD
-	_kit_menu = get_tree().root.find_child("KitSelectMenu", true, false) as KitSelectMenu
 	_match = get_tree().root.find_child("MatchManager", true, false) as MatchManager
 	if _match:
 		participant = _match.register(self, "Player", team, true)
@@ -57,12 +57,25 @@ func _ready() -> void:
 		health_component.died.connect(_on_player_died)
 		health_component.health_changed.connect(_on_health_changed)
 
-	if _kit_menu:
-		_kit_menu.deploy_requested.connect(_on_deploy_requested)
-
 	if hud:
 		hud.set_local_player(self)
 	_apply_team_visuals()
+
+	var user_settings := UserSettings.get_instance()
+	if user_settings and not user_settings.changed.is_connected(_apply_view_settings):
+		user_settings.changed.connect(_apply_view_settings)
+	_apply_view_settings()
+
+
+## --- View settings ---
+
+## Applies the player's field of view to the camera. The same Camera3D is reparented into
+## vehicles, so the FOV carries over with no vehicle code. Aim-down-sights zoom (later)
+## should scale this value rather than replace it.
+func _apply_view_settings() -> void:
+	var user_settings := UserSettings.get_instance()
+	if user_settings and camera:
+		camera.fov = user_settings.fov
 
 
 ## --- Team ---
@@ -103,25 +116,22 @@ func _get_fallback_spawn() -> SpawnPoint:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _is_dead:
+	if _is_dead or not input_enabled:
 		return
 
-	# Mouse look (only when on foot)
+	# Mouse look (only when on foot): the user's sensitivity multiplier and invert-Y on top of
+	# the tuned mouse_sensitivity
 	if event is InputEventMouseMotion and not is_in_vehicle:
-		rotate_y(-event.relative.x * mouse_sensitivity)
-		camera_pivot.rotate_x(-event.relative.y * mouse_sensitivity)
+		var relative := (event as InputEventMouseMotion).relative
+		var user_settings := UserSettings.get_instance()
+		var d: Vector2 = user_settings.look_delta(relative) if user_settings else relative
+		rotate_y(-d.x * mouse_sensitivity)
+		camera_pivot.rotate_x(-d.y * mouse_sensitivity)
 		camera_pivot.rotation.x = clampf(
 			camera_pivot.rotation.x,
 			deg_to_rad(camera_pitch_min),
 			deg_to_rad(camera_pitch_max)
 		)
-
-	# Toggle mouse capture
-	if event.is_action_pressed("ui_cancel"):
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		else:
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 	# Vehicle interact
 	if event.is_action_pressed("interact"):
@@ -135,12 +145,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.physical_keycode == KEY_V:
 			use_chase_camera = not use_chase_camera
 			_apply_vehicle_camera_offset()
-
-	# Dev shortcut until the 4.3 pause menu: K = respawn (die and open the deploy menu)
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_K:
-		if health_component:
-			health_component.take_damage(health_component.current_health, self)
-		return
 
 	# Weapon switch (1 = Rifle, 2 = RPG)
 	if not is_in_vehicle and event is InputEventKey and event.pressed and not event.echo:
@@ -162,24 +166,25 @@ func _physics_process(delta: float) -> void:
 		else:
 			hud.set_interact_prompt("")
 
-	# Gravity
+	# Gravity (also while input is off)
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 
-	# Jump
-	if Input.is_action_just_pressed("jump") and is_on_floor():
-		velocity.y = jump_velocity
-
-	# Movement speed
 	var speed := walk_speed
-	if Input.is_action_pressed("sprint"):
-		speed = sprint_speed
-	elif Input.is_action_pressed("crouch"):
-		speed = crouch_speed
+	var input_dir := Vector2.ZERO
+	if input_enabled:
+		# Jump
+		if Input.is_action_just_pressed("jump") and is_on_floor():
+			velocity.y = jump_velocity
+		# Movement speed
+		if Input.is_action_pressed("sprint"):
+			speed = sprint_speed
+		elif Input.is_action_pressed("crouch"):
+			speed = crouch_speed
+		# Input direction
+		input_dir = Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
 	speed *= speed_multiplier
 
-	# Input direction
-	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
 	var direction := (transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
 
 	if direction:
@@ -205,7 +210,7 @@ func _process(delta: float) -> void:
 		var spd: float = current_vehicle.linear_velocity.length() if current_vehicle is RigidBody3D else 0.0
 		var status: String = current_vehicle.call("get_hud_status") if current_vehicle.has_method("get_hud_status") else ""
 		hud.update_vehicle_hud(v_name, alt, spd, status)
-	elif not is_in_vehicle and Input.is_action_pressed("fire") and fire_cooldown <= 0.0:
+	elif not is_in_vehicle and input_enabled and Input.is_action_pressed("fire") and fire_cooldown <= 0.0:
 		if active_weapon == 1:
 			_fire_rifle()
 			fire_cooldown = 0.11
@@ -242,7 +247,7 @@ func _fire_rifle() -> void:
 		var scene_root: Node = get_tree().current_scene if get_tree().current_scene else get_tree().root
 		scene_root.add_child(spark)
 		spark.global_position = result.position
-		get_tree().create_timer(0.18).timeout.connect(spark.queue_free)
+		get_tree().create_timer(0.18, false).timeout.connect(spark.queue_free)
 
 
 func _fire_rpg() -> void:
@@ -353,6 +358,25 @@ func _on_vehicle_destroyed(attacker: Node3D) -> void:
 		health_component.take_damage(health_component.current_health, attacker)
 
 func _on_player_died(_attacker: Node3D) -> void:
+	_take_out_of_world()
+	# MatchManager listens to the same signal: it records the death, tickets and score, and
+	# GameUI opens the deploy screen.
+	if _match and participant:
+		return
+	# Fallback without a match: respawn at a spawn our team holds after 5 s
+	await get_tree().create_timer(5.0, false).timeout
+	var spawn := _get_fallback_spawn()
+	var xform := spawn.get_spawn_transform() if spawn else Transform3D(Basis(), Vector3(0.0, 2.0, 14.0))
+	spawn_at(xform, team, active_kit_id)
+
+
+## Takes the soldier out of the world without a death (joining on the deploy screen).
+## spawn_at() puts them back.
+func despawn() -> void:
+	_take_out_of_world()
+
+
+func _take_out_of_world() -> void:
 	if is_in_vehicle:
 		_exit_vehicle()
 	_is_dead = true
@@ -360,28 +384,6 @@ func _on_player_died(_attacker: Node3D) -> void:
 	if collision_shape:
 		collision_shape.disabled = true
 	velocity = Vector3.ZERO
-
-	# MatchManager listens to the same signal: it records the death, tickets and score.
-	if _kit_menu and _match and participant:
-		_kit_menu.show_menu(_match, participant)
-	else:
-		# Fallback without a match: respawn at a spawn our team holds after 5 s
-		await get_tree().create_timer(5.0).timeout
-		var spawn := _get_fallback_spawn()
-		var xform := spawn.get_spawn_transform() if spawn else Transform3D(Basis(), Vector3(0.0, 2.0, 14.0))
-		spawn_at(xform, team, active_kit_id)
-
-
-## Deploy menu → ask the match to spawn us. The match validates and calls spawn_at().
-func _on_deploy_requested(new_team: int, kit_id: int, spawn: SpawnPoint) -> void:
-	if not _is_dead or not _match or not participant:
-		return
-	var reason := _match.request_spawn(participant, new_team, kit_id, spawn)
-	if _kit_menu:
-		if reason.is_empty():
-			_kit_menu.close()
-		else:
-			_kit_menu.report_spawn_failed(reason)
 
 
 ## Puts this soldier back in the world. Called by MatchManager once a spawn is approved.
@@ -401,7 +403,6 @@ func spawn_at(xform: Transform3D, new_team: int, kit_id: int) -> void:
 	rotation = Vector3(0.0, xform.basis.get_euler().y, 0.0)
 	camera_pivot.rotation = Vector3.ZERO
 	velocity = Vector3.ZERO
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func _on_health_changed(current: float, maximum: float) -> void:
