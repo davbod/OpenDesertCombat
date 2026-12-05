@@ -37,6 +37,7 @@ func _run() -> void:
 	_test_no_pips()
 	await _test_colours()
 	await _test_reload_prompt()
+	await _test_dry_fire_flash()
 	await _test_reload_bar()
 	await _test_low_ammo_hint()
 	await _test_resupply_bar()
@@ -119,6 +120,24 @@ func _test_reload_prompt() -> void:
 	_check(not hud.reload_prompt.visible, "no prompt with rounds in the magazine")
 	await _set_rounds(0, 150)
 	_check(hud.reload_prompt.visible and hud.reload_prompt.text == "[R] RELOAD", "prompt reads [R] RELOAD at 0 in the magazine")
+
+
+func _test_dry_fire_flash() -> void:
+	print("\n-- NO AMMO at 0/0, and the ammo count flashes on a dry fire")
+	await _set_rounds(0, 0)
+	_check(hud.reload_prompt.visible and hud.reload_prompt.text == "NO AMMO", "prompt reads NO AMMO at 0/0")
+	await _set_rounds(0, 150)
+	_check(is_equal_approx(hud.ammo_label.modulate.a, 1.0), "ammo label is opaque before a dry fire")
+	weapons.dry_fired.emit(0)
+	var dimmed := false
+	for i in range(30):
+		await _frames(1)
+		if hud.ammo_label.modulate.a < 1.0:
+			dimmed = true
+			break
+	_check(dimmed, "ammo label dims during the dry-fire flash")
+	await _seconds(0.5)
+	_check(is_equal_approx(hud.ammo_label.modulate.a, 1.0), "ammo label returns to opaque after the flash")
 
 
 func _test_reload_bar() -> void:

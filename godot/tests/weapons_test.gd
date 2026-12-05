@@ -251,6 +251,20 @@ func _test_rifle_damage() -> void:
 	target.collision_layer = 0
 	target.visible = false
 
+	# Vary the definition: the damage must follow the AmmoDef, not a hardcoded value.
+	var original_ammo := def.ammo
+	def.ammo = original_ammo.duplicate()
+	def.ammo.infantry_damage = 40.0
+	var target2 := _make_soldier(Teams.OPFOR, RANGE_POS + Vector3(0, 0, -20))
+	await _ticks(5)
+	var hc2 := target2.find_child("HealthComponent", true, false) as HealthComponent
+	var before := hc2.current_health
+	player._fire_rifle()
+	def.ammo = original_ammo
+	_check(is_equal_approx(before - hc2.current_health, 40.0), "a 40-damage AmmoDef takes 40 hp per hit (lost %.0f)" % (before - hc2.current_health))
+	target2.collision_layer = 0
+	target2.visible = false
+
 
 func _test_input_gates() -> void:
 	print("\n-- No fire while input is off or while dead")
@@ -267,8 +281,18 @@ func _test_input_gates() -> void:
 	player.input_enabled = true
 
 	var enemy := _make_actor(Teams.OPFOR)
+	var rifle_state := player.weapons.states[0]
+	rifle_state.in_mag = 10
+	var cancelled: Array = []
+	var on_cancel := func(slot: int) -> void: cancelled.append(slot)
+	player.weapons.reload_cancelled.connect(on_cancel)
+	_check(player.weapons.request_reload() == "" and rifle_state.is_reloading(), "a reload is under way before death")
+	var rounds_before := rifle_state.total_rounds()
 	player.health_component.take_damage(1000.0, enemy)
 	_check(not player.is_alive(), "player is dead")
+	_check(cancelled == [0] and not rifle_state.is_reloading(), "death cancels the reload (reload_cancelled)")
+	_check(rifle_state.total_rounds() == rounds_before, "death mid-reload loses no rounds")
+	player.weapons.reload_cancelled.disconnect(on_cancel)
 	Input.action_press("fire")
 	await _seconds(0.4)
 	_check(counts["fired"] == 0, "a dead soldier cannot fire (%d shots)" % counts["fired"])
