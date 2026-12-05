@@ -48,6 +48,15 @@ const PEEK_TIME: float = 1.8
 const MAX_PINNED: float = 12.0
 const COVER_COOLDOWN: float = 8.0
 const THREAT_MOVED: float = 10.0
+const PEEK_REACTION: float = 0.25  ## A peeking bot knows where the shooter is: its reaction delay is capped here
+const BLIND_CONE_SCALE: float = 3.0  ## Peek with no clear sight line: the cone widens by this
+const BLIND_CLEAR: float = 3.0  ## ... and it fires only with this much clear space ahead
+const FORMATION_ARRIVE: float = 1.5
+const STRAFE_RANGE: float = 3.0  ## Short moves in and out of cover keep facing the threat
+const PEEK_ARRIVE: float = 0.6
+const COVER_SETTLE: float = 0.3  ## Holding in cover, it creeps onto the spot until this close
+
+enum CoverMode { NONE, HIDE, PEEKING }
 
 @export var aim_cone_deg: float = 3.5  ## Half-angle of the random aim offset, re-rolled per burst
 @export var reaction_min: float = 0.6
@@ -90,6 +99,19 @@ var _stuck_wanted: bool = true
 var _wants_move: bool = false
 var _unstick_time: float = 0.0
 var _unstick_side: float = 1.0
+var _pause_scale: float = 1.0  ## Set by the fire routine; scales the pause that follows a burst
+var _cover_mode: CoverMode = CoverMode.NONE
+var _cover: CoverFinder.Spot = null
+var _cover_threat: Vector3 = Vector3.ZERO  ## Threat position the cached spot was found for
+var _cover_arrived: bool = false
+var _cover_pinned: float = 0.0  ## Time spent in TAKE_COVER/PEEK this stint
+var _cover_cooldown: float = 0.0
+var _cover_retry: float = 0.0
+var _hide_left: float = 0.0
+var _peek_left: float = 0.0
+var _squad_claim_point: Vector3 = Vector3.INF
+var _area_timer: float = 0.0
+var _area_clear: bool = false
 
 
 func _init() -> void:
@@ -139,8 +161,21 @@ func reset() -> void:
 	_stuck_wanted = true
 	_wants_move = false
 	_unstick_time = 0.0
+	_pause_scale = 1.0
+	_cover_mode = CoverMode.NONE
+	_cover = null
+	_cover_arrived = false
+	_cover_pinned = 0.0
+	_cover_cooldown = 0.0
+	_cover_retry = 0.0
+	_hide_left = 0.0
+	_peek_left = 0.0
+	_squad_claim_point = Vector3.INF
+	_area_timer = 0.0
+	_area_clear = false
 	if body and is_instance_valid(body):
 		_stuck_origin = body.global_position
+		CoverFinder.release(body.get_instance_id())
 
 
 ## Called by the body's _physics_process while the bot is alive.
@@ -174,6 +209,16 @@ func think(delta: float) -> void:
 			_think_hunt(delta)
 		State.PATROL:
 			_think_patrol(delta)
+		State.FORMATION_MOVE:
+			_think_formation_move(delta)
+		State.BOUND:
+			_think_bound(delta)
+		State.OVERWATCH:
+			_think_overwatch(delta)
+		State.TAKE_COVER:
+			_think_take_cover(delta)
+		State.PEEK:
+			_think_peek(delta)
 
 	_think_reload(weapon)
 	_track_progress(delta)
@@ -199,7 +244,7 @@ static func hit_chance(range_m: float, cone_deg: float) -> float:
 
 
 func _roll_offset() -> void:
-	var d := aim_offset(rng, aim_cone_deg)
+	var d := aim_offset(rng, effective_cone_deg())
 	_offset = Vector2(atan2(d.x, -d.z), atan2(d.y, -d.z))
 
 
@@ -333,9 +378,11 @@ func _update_los(delta: float) -> void:
 	if _los_timer <= 0.0:
 		_los_timer = LOS_INTERVAL
 		_los = has_line_of_sight(_aim_point(target), target)
+		if _los and squad:
+			squad.report_contact(target, target.global_position)
 	if _los:
 		if _los_lost_for > LOS_GRACE:
-			_reaction_left = rng.randf_range(reaction_min, reaction_max)
+			_reaction_left = rng.randf_range(reaction_min, reaction_max) * (1.0 + SUPP_REACTION_GAIN * suppression_value())
 			_pause_left = 0.0
 			_burst_left = 0
 			_roll_offset()
@@ -356,12 +403,48 @@ func _update_state(delta: float) -> void:
 		_avoid = _unstick_side * deg_to_rad(70.0)  # Leave the obstacle at an angle, not head on
 		_avoid_goal = _avoid
 		_avoid_hold = 0.8
+	_update_cover(delta)
+	if _cover_mode != CoverMode.NONE:
+		state = State.TAKE_COVER if _cover_mode == CoverMode.HIDE else State.PEEK
+		return
+	var order := current_order()
+	if order != null and order.kind != SquadOrder.Kind.FREE:
+		_update_ordered_state(order)
+		return
+	_release_squad_claim()
 	if target == null:
 		state = State.PATROL
 	elif _los and _flat_distance(target.global_position) <= engage_range:
 		state = State.ENGAGE
 	else:
 		state = State.HUNT
+
+
+## The state for a squad order. Under MOVE and BOUND a visible target inside assault range
+## turns it into the old charge.
+func _update_ordered_state(order: SquadOrder) -> void:
+	match order.kind:
+		SquadOrder.Kind.MOVE:
+			state = State.FORMATION_MOVE
+		SquadOrder.Kind.BOUND:
+			state = State.BOUND
+		_:
+			state = State.OVERWATCH
+	var moving := order.kind == SquadOrder.Kind.MOVE or order.kind == SquadOrder.Kind.BOUND
+	if moving and target != null and _los and _flat_distance(target.global_position) <= BotSquad.ASSAULT_RANGE:
+		state = State.ENGAGE
+	if order.kind == SquadOrder.Kind.BOUND and order.to_cover:
+		if _squad_claim_point != order.move_to:
+			_squad_claim_point = order.move_to
+			CoverFinder.claim(body.get_instance_id(), order.move_to)
+	else:
+		_release_squad_claim()
+
+
+func _release_squad_claim() -> void:
+	if _squad_claim_point != Vector3.INF:
+		_squad_claim_point = Vector3.INF
+		CoverFinder.release(body.get_instance_id())
 
 
 func _flat_distance(point: Vector3) -> float:
@@ -416,7 +499,7 @@ func _think_hunt(delta: float) -> void:
 
 
 ## Walk straight at a point, steering round whatever the whiskers see.
-func _walk_toward(goal: Vector3, delta: float) -> void:
+func _walk_toward(goal: Vector3, delta: float, sprint: int = -1) -> void:
 	var c := body.controls
 	var d := goal - body.global_position
 	var heading := atan2(-d.x, -d.z)
@@ -425,7 +508,7 @@ func _walk_toward(goal: Vector3, delta: float) -> void:
 	if err < deg_to_rad(50.0):
 		c.move = Vector2(0.0, -1.0)
 		_wants_move = true
-		c.sprint = Vector2(d.x, d.z).length() > sprint_range
+		c.sprint = Vector2(d.x, d.z).length() > sprint_range if sprint < 0 else sprint == 1
 
 
 ## Three whiskers (forward and either side) at about knee-to-waist height. Returns the free
@@ -499,7 +582,13 @@ func _think_engage(delta: float) -> void:
 			_strafe_dir = -_strafe_dir if blocked else (1.0 if rng.randf() < 0.5 else -1.0)
 		c.move = Vector2(_strafe_dir, 0.0)
 
-	# Fire a burst once the reaction delay and the pause between bursts are over
+	_try_fire(delta, residual)
+
+
+## Fires a burst once the reaction delay and the pause between bursts are over and the aim is
+## ready. Suppression shortens bursts; `pause_scale` and `burst_cap` serve area fire and blind peeks.
+func _try_fire(delta: float, residual: float, pause_scale: float = 1.0, burst_cap: int = 0) -> void:
+	_pause_scale = pause_scale
 	var weapon := body.weapons.current()
 	if weapon == null or weapon.is_reloading() or weapon.in_mag <= 0:
 		return
@@ -512,9 +601,12 @@ func _think_engage(delta: float) -> void:
 	if residual > deg_to_rad(AIM_READY_DEG):
 		return
 	if _burst_left <= 0:
-		_burst_left = rng.randi_range(burst_min, burst_max)
-	c.fire = true
-	c.sprint = false
+		var n := rng.randi_range(burst_min, burst_max)
+		_burst_left = maxi(roundi(float(n) * (1.0 - SUPP_BURST_CUT * suppression_value())), 1)
+		if burst_cap > 0:
+			_burst_left = mini(_burst_left, burst_cap)
+	body.controls.fire = true
+	body.controls.sprint = false
 
 
 ## Counts the rounds fired since last tick against the current burst; a finished burst starts
@@ -523,7 +615,7 @@ func _count_shots(weapon: WeaponState) -> void:
 	if _last_mag >= 0 and weapon.in_mag < _last_mag and _burst_left > 0:
 		_burst_left = maxi(_burst_left - (_last_mag - weapon.in_mag), 0)
 		if _burst_left == 0:
-			_pause_left = rng.randf_range(0.4, 0.9)
+			_pause_left = rng.randf_range(0.4, 0.9) * (1.0 + SUPP_PAUSE_GAIN * suppression_value()) * _pause_scale
 			_roll_offset()
 	_last_mag = weapon.in_mag
 
@@ -534,3 +626,205 @@ func _think_reload(weapon: WeaponState) -> void:
 	var low_and_idle := not body.controls.fire and weapon.in_mag * 3 <= weapon.def.mag_size
 	if weapon.in_mag <= 0 or low_and_idle:
 		body.controls.reload_pressed = true
+
+
+# --- Squad orders ---
+
+func _think_formation_move(delta: float) -> void:
+	var order := current_order()
+	if order == null:
+		return
+	if _flat_distance(order.move_to) > FORMATION_ARRIVE:
+		_walk_toward(order.move_to, delta, 1 if order.sprint else 0)
+	else:
+		_face_point(order.face, delta)
+
+
+func _think_bound(delta: float) -> void:
+	var order := current_order()
+	if order == null:
+		return
+	if _flat_distance(order.move_to) > BotSquad.BOUND_ARRIVE:
+		_walk_toward(order.move_to, delta, 1)
+	else:
+		_think_overwatch(delta)
+
+
+## Stand and shoot what is seen; else area-fire at the squad's fire point when the way is clear;
+## else face where the squad says. Never charges or strafes.
+func _think_overwatch(delta: float) -> void:
+	var order := current_order()
+	if target != null and _los and _flat_distance(target.global_position) <= engage_range:
+		_try_fire(delta, _aim_at(_aim_point(target), delta, _offset))
+		return
+	if order == null:
+		return
+	if order.has_fire_at:
+		var point := order.fire_at + Vector3(0.0, SOLDIER_CHEST, 0.0)
+		if _area_fire_clear(point, delta):
+			var residual := _aim_at(point, delta, _offset * AREA_FIRE_CONE_SCALE)
+			_try_fire(delta, residual, AREA_FIRE_PAUSE_SCALE)
+			return
+	_face_point(order.face, delta)
+
+
+## True when nothing blocks the eye ray toward `point` for AREA_FIRE_CLEAR metres. Cached for
+## one LOS interval, so a burst costs about one ray.
+func _area_fire_clear(point: Vector3, delta: float) -> bool:
+	_area_timer -= delta
+	if _area_timer <= 0.0:
+		_area_timer = LOS_INTERVAL
+		_area_clear = _ray_clear(point, AREA_FIRE_CLEAR)
+	return _area_clear
+
+
+## True when the world and vehicles do not block the eye ray toward `point`, checked for at most
+## `length` metres.
+func _ray_clear(point: Vector3, length: float) -> bool:
+	var eye := body.camera.global_position
+	var d := point - eye
+	if d.length() > length:
+		d = d.normalized() * length
+	var query := PhysicsRayQueryParameters3D.create(eye, eye + d, WORLD_AND_VEHICLES)
+	query.exclude = [body.get_rid()]
+	return body.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+## Walk toward `goal` without turning from `face`: the move is sideways or backwards as needed.
+func _strafe_toward(goal: Vector3, face: Vector3, delta: float) -> void:
+	_face_point(face, delta)
+	var d := goal - body.global_position
+	d.y = 0.0
+	if d.length_squared() < 0.0001:
+		return
+	var local := body.global_transform.basis.inverse() * d.normalized()
+	body.controls.move = Vector2(local.x, local.z).normalized()
+	_wants_move = true
+
+
+## Turn toward a world point, level. A zero point means no facing was given.
+func _face_point(point: Vector3, delta: float) -> void:
+	if point == Vector3.ZERO:
+		_turn_to(body.global_rotation.y, 0.0, delta)
+		return
+	var d := point - body.global_position
+	_turn_to(atan2(-d.x, -d.z), 0.0, delta)
+
+
+# --- Cover ---
+
+func _feet() -> Vector3:
+	return body.global_position - Vector3(0.0, CoverFinder.FEET_BELOW_ORIGIN, 0.0)
+
+
+## Decides whether the bot is in cover mode this tick: enters it when suppressed and a spot
+## is found, and leaves it when the suppression has gone, after MAX_PINNED (then a cooldown),
+## or re-searches when the threat has moved far.
+func _update_cover(delta: float) -> void:
+	_cover_cooldown = maxf(_cover_cooldown - delta, 0.0)
+	_cover_retry -= delta
+	var supp := body.suppression
+	if supp == null:
+		return
+	if _cover_mode != CoverMode.NONE:
+		_cover_pinned += delta
+		if not supp.suppressed:
+			_exit_cover(false)
+		elif _cover_pinned >= MAX_PINNED:
+			_exit_cover(true)
+		elif supp.has_threat() and supp.threat_pos.distance_to(_cover_threat) > THREAT_MOVED:
+			CoverFinder.release(body.get_instance_id())
+			_cover = null
+			_cover_mode = CoverMode.NONE
+			_cover_retry = 0.0
+		return
+	if not supp.suppressed:
+		_cover_pinned = 0.0
+		return
+	if _cover_cooldown > 0.0 or _cover_retry > 0.0 or not supp.has_threat():
+		return
+	if not CoverFinder.try_begin_search():
+		return  # No slot this tick: try again next tick
+	_cover_retry = COVER_RETRY
+	var world := body.get_world_3d()
+	var spot: CoverFinder.Spot
+	if supp.in_cover:
+		spot = CoverFinder.Spot.new()  # Already hidden where it stands
+		spot.found = true
+		spot.point = _feet()
+		spot.threat = supp.threat_pos
+		var peek := CoverFinder.find_peek(world, spot.point, supp.threat_pos)
+		spot.peek = peek.peek
+		spot.has_peek = peek.has_peek
+	else:
+		spot = CoverFinder.find_cover(world, _feet(), supp.threat_pos, COVER_SEARCH_DIST, body.get_instance_id())
+	if not spot.found:
+		return
+	_release_squad_claim()
+	CoverFinder.claim(body.get_instance_id(), spot.point)
+	_cover = spot
+	_cover_threat = supp.threat_pos
+	_cover_arrived = false
+	_cover_mode = CoverMode.HIDE
+
+
+func _exit_cover(with_cooldown: bool) -> void:
+	CoverFinder.release(body.get_instance_id())
+	_cover = null
+	_cover_mode = CoverMode.NONE
+	_cover_arrived = false
+	_cover_pinned = 0.0
+	if with_cooldown:
+		_cover_cooldown = COVER_COOLDOWN
+
+
+## Sprint to the spot, then hold facing the threat until the hide timer runs out; then peek.
+func _think_take_cover(delta: float) -> void:
+	if _cover == null:
+		return
+	if not _cover_arrived:
+		var left := _flat_distance(_cover.point)
+		if left > COVER_ARRIVE:
+			if left > STRAFE_RANGE:
+				_walk_toward(_cover.point, delta, 1)
+			else:
+				_strafe_toward(_cover.point, _cover_threat, delta)
+			return
+		_cover_arrived = true
+		_hide_left = minf(rng.randf_range(PEEK_MIN, PEEK_MAX) * (1.0 + suppression_value()), MAX_HIDE)
+	body.controls.crouch = true
+	if _flat_distance(_cover.point) > COVER_SETTLE:
+		_strafe_toward(_cover.point, _cover_threat, delta)  # Settle onto the spot itself
+	else:
+		_face_point(_cover_threat, delta)
+	_hide_left -= delta
+	if _hide_left <= 0.0:
+		_cover_mode = CoverMode.PEEKING
+		_peek_left = PEEK_TIME
+		state = State.PEEK
+
+
+## Step out to the peek point and fire one reduced burst at what is seen, or at the threat. With
+## no peek point it fires a short blind burst, if there is room ahead. Then back to cover.
+func _think_peek(delta: float) -> void:
+	if _cover == null:
+		return
+	_peek_left -= delta
+	if _peek_left <= 0.0:
+		_cover_mode = CoverMode.HIDE
+		_cover_arrived = false
+		state = State.TAKE_COVER
+		return
+	_reaction_left = minf(_reaction_left, PEEK_REACTION)
+	var seen := target != null and _los and _flat_distance(target.global_position) <= engage_range
+	var aim_point := _aim_point(target) if seen else _cover_threat
+	if _cover.has_peek:
+		if _flat_distance(_cover.peek) > PEEK_ARRIVE:
+			_strafe_toward(_cover.peek, _cover_threat, delta)
+			return
+		_try_fire(delta, _aim_at(aim_point, delta, _offset))
+		return
+	if _ray_clear(aim_point, BLIND_CLEAR):
+		_try_fire(delta, _aim_at(aim_point, delta, _offset * BLIND_CONE_SCALE), 1.0, 2)
+	else:
+		_face_point(_cover_threat, delta)

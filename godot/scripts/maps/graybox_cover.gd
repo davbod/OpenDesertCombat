@@ -137,6 +137,8 @@ func _place(kind: Kind, p: Vector2, yaw: float, roll: Vector3) -> void:
 	var rot := Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, yaw)
 	var body := StaticBody3D.new()
 	body.name = "%s%d" % [Kind.keys()[kind].capitalize(), items.size()]
+	body.add_to_group(CoverFinder.GROUP)
+	body.set_meta(CoverFinder.RADIUS_META, maxf(size.x, size.z) * 0.5)
 	add_child(body)
 	body.global_transform = Transform3D(rot, Vector3(p.x, ground, p.y) + rot.y * (size.y * 0.5 - sink))
 	var mi := MeshInstance3D.new()

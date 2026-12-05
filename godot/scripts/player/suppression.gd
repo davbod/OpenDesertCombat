@@ -1,7 +1,6 @@
 ## How pinned down a soldier is, 0..1. Rounds passing close and hits add to it; it decays after
-## a delay, faster in cover. Bots read it to take cover and to fire less. WS0 skeleton: add()
-## and reset() work as specified; tick(), the hit handler and report_shot() are filled in by
-## stream B.
+## a delay, faster in cover. Bots read it to take cover and to fire less. Humans carry the
+## value too, but nothing shows it on screen yet.
 class_name Suppression
 extends Node
 
@@ -29,6 +28,8 @@ var threat_pos: Vector3 = Vector3.ZERO  ## Their muzzle (shot origin)
 var since_stimulus: float = INF
 var frozen: bool = false  ## Tests: tick() neither decays nor re-checks cover
 
+var _cover_timer: float = 0.0
+
 
 func _enter_tree() -> void:
 	add_to_group(GROUP)
@@ -46,11 +47,24 @@ func add(amount: float, from_pos: Vector3, shooter: Node3D = null) -> void:
 	threat = shooter
 	threat_pos = from_pos
 	since_stimulus = 0.0
+	_cover_timer = 0.0  # Re-check cover against the new threat at the next tick
 	_update_flag()
 
 
-func tick(_delta: float) -> void:
-	pass
+func tick(delta: float) -> void:
+	since_stimulus += delta
+	if frozen or body == null:
+		return
+	if value > 0.0 and has_threat():
+		_cover_timer -= delta
+		if _cover_timer <= 0.0:
+			_cover_timer = COVER_CHECK_INTERVAL
+			in_cover = CoverFinder.is_covered(body.get_world_3d(), body.global_position - Vector3(0.0, CoverFinder.FEET_BELOW_ORIGIN, 0.0), threat_pos)
+	elif value <= 0.0:
+		in_cover = false
+	if value > 0.0 and since_stimulus > DECAY_DELAY:
+		value = maxf(value - (DECAY_COVER if in_cover else DECAY_OPEN) * delta, 0.0)
+		_update_flag()
 
 
 ## Value 0, flag false (emits changed if it was true), threat cleared.
@@ -60,6 +74,7 @@ func reset() -> void:
 	threat_pos = Vector3.ZERO
 	since_stimulus = INF
 	in_cover = false
+	_cover_timer = 0.0
 	_update_flag()
 
 
@@ -85,13 +100,45 @@ static func segment_distance(p: Vector3, a: Vector3, b: Vector3) -> float:
 	return p.distance_to(a + ab * t)
 
 
-## Skeleton: suppresses nobody. Returns how many soldiers it suppressed.
-static func report_shot(_shooter: Node3D, _from: Vector3, _to: Vector3, _hit: Object) -> int:
-	return 0
+## Near-miss suppression: every soldier whose chest is within NEAR_MISS_RADIUS of the segment
+## from -> to gains near_miss_amount(distance). No physics query. It skips the shooter, the body
+## that was hit (the hit handler covers it), teammates of the shooter, and soldiers who are
+## dead, out of the tree or in a vehicle. Returns how many it suppressed.
+static func report_shot(shooter: Node3D, from: Vector3, to: Vector3, hit: Object) -> int:
+	if shooter == null or not shooter.is_inside_tree():
+		return 0
+	var shooter_team := Teams.of(shooter)
+	var count := 0
+	for node in shooter.get_tree().get_nodes_in_group(GROUP):
+		var supp := node as Suppression
+		if supp == null or supp.body == null or not supp.body.is_inside_tree():
+			continue
+		var soldier := supp.body
+		if soldier == shooter or soldier == hit or not soldier.is_alive() or soldier.is_in_vehicle:
+			continue
+		if shooter_team != Teams.NONE and Teams.of(soldier) == shooter_team:
+			continue
+		var d := segment_distance(soldier.global_position + Vector3(0.0, BotBrain.SOLDIER_CHEST, 0.0), from, to)
+		if d > NEAR_MISS_RADIUS:
+			continue
+		supp.add(near_miss_amount(d), from, shooter)
+		count += 1
+	return count
 
 
-func _on_damaged(_amount: float, _attacker: Node3D) -> void:
-	pass  # Stream B: add HIT_AMOUNT from the attacker's eye
+## A hit from an enemy adds HIT_AMOUNT, from the attacker's eye. Same-team and self damage
+## (friendly fire) hurt but add nothing.
+func _on_damaged(_amount: float, attacker: Node3D) -> void:
+	if attacker == null or not is_instance_valid(attacker) or body == null or attacker == body:
+		return
+	var attacker_team := Teams.of(attacker)
+	if attacker_team != Teams.NONE and attacker_team == Teams.of(body):
+		return
+	var eye := attacker.global_position
+	var shooter := attacker as PlayerController
+	if shooter and shooter.camera:
+		eye = shooter.camera.global_position
+	add(HIT_AMOUNT, eye, attacker)
 
 
 func _update_flag() -> void:
