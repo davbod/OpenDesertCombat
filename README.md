@@ -88,7 +88,7 @@ up automatically: name them `*_test.gd` and extend `res://tests/test_base.gd` (s
 | `deploy_screen_test.gd` | Deploy screen and map overview: team/kit/spawn picking, map clicks, captured and lost flags, queued deploy, change mode, minimap mode |
 | `scoreboard_test.gd` | Scoreboard sorting, highlighting and live updates; round-end screen, restart and back to menu |
 | `graybox_map_test.gd` | Desert Outpost from the main menu: bases and flags with their owners and distances, spawns and vehicles on the ground and clear of buildings, map area, terrain collision vs mesh, driveable routes and steep ridges, buildings and cover, deploy spawns per team, soldiers landing at each base, ticket bleed with five flags |
-| `weapons_test.gd` | Weapon inventory: magazine and reserve, reload timing (tactical and empty), dry fire, fire rate, launcher, weapon switching, per-team loadouts (M16A2 / AKM, SMAW / RPG-7), input gating, respawn loadout |
+| `weapons_test.gd` | Weapon inventory: magazine and reserve, reload timing (tactical and empty), dry fire, fire rate, fire modes and the M16A2 burst, Engineer-only launcher, weapon switching, per-team loadouts (M16A2 / AKM, SMAW / RPG-7), input gating, respawn loadout |
 | `resupply_test.gd` | Flag resupply: 10 s in an owned flag zone, reset on leaving, contest, loss, death or a vehicle, no loop after completion, `resupply_time` option |
 | `bots_test.gd` | Bot brain: picks a target at once, closes in, steers round a wall, gets unstuck, fires only with line of sight, poor aim at range and good aim up close, reloads, heads for a flag with nobody to fight, resets on death, leaves the camera and HUD alone |
 | `bot_match_test.gd` | Bot director: kill-switch, zero bots, filling both teams, squads of at most four, deploying at team spawns, spawn and kit choice, respawn timing, kill credit and ticket cost, a full 16-a-team scoreboard |
@@ -131,7 +131,8 @@ Scripts in `tests/visual/` open a window, so `run_all.sh` and CI skip them.
 | **Infantry** | Move | `W` `A` `S` `D` |
 | | Sprint / Crouch / Jump | `Left Shift` / `Left Ctrl` / `Space` |
 | | Fire (rifle or RPG) | `Left Mouse` |
-| | Switch weapon (rifle / RPG) | `1` / `2` |
+| | Switch weapon (rifle / launcher, Engineer only) | `1` / `2` |
+| | Fire mode (M16A2 burst / single, AKM auto / single) | `B` |
 | | Enter / exit vehicle | `E` |
 | **Helicopter** | Collective up / down | `W` / `S` |
 | | Yaw left / right | `A` / `D` |

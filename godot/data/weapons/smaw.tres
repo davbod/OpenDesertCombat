@@ -12,6 +12,6 @@ ammo = ExtResource("1_i8vwb")
 mag_size = 1
 reserve_start = 3
 fire_interval = 1.1
-automatic = false
+fire_modes = Array[int]([0])
 reload_time_tactical = 3.5
 reload_time_empty = 3.5

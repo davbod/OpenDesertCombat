@@ -142,8 +142,10 @@ func _test_join() -> void:
 	var opfor_btn := deploy.get_team_button(Teams.OPFOR)
 	_check(usmc_btn.button_pressed and not opfor_btn.button_pressed, "the USMC team button shows as selected")
 	_check(usmc_btn.text.contains("1 player") and opfor_btn.text.contains("0 players"), "team buttons show player counts (\"%s\", \"%s\")" % [usmc_btn.text, opfor_btn.text])
+	var engineer_usmc := _texts(deploy.get_kit_button(Kits.ENGINEER))
+	_check(engineer_usmc.contains("M16A2 + SMAW"), "USMC Engineer card shows M16A2 + SMAW (\"%s\")" % engineer_usmc)
 	var sniper := _texts(deploy.get_kit_button(3))
-	_check(sniper.contains("Sniper") and sniper.contains("Sniper Rifle + C4") and sniper.contains("Health 75") and sniper.contains("Speed 110%"),
+	_check(sniper.contains("Sniper") and sniper.contains("M16A2") and sniper.contains("Health 75") and sniper.contains("Speed 110%"),
 			"a kit card shows name, weapon, health and speed (\"%s\")" % sniper)
 	_check(deploy.confirm_button.text == "DEPLOY" and deploy.get_status_text() == "Ready to deploy", "DEPLOY button; \"%s\"" % deploy.get_status_text())
 	_check(overview.get_parent() is AspectRatioContainer and overview.team == Teams.USMC and overview.selected_spawn == spawn_usmc, "the map overview sits in an AspectRatioContainer, showing USMC with its base selected")
@@ -191,6 +193,9 @@ func _test_choose_opfor_and_click() -> void:
 	_check(deploy.get_spawn_buttons().size() == 1 and deploy.get_spawn_button(spawn_opfor) != null and deploy.get_spawn_button(spawn_usmc) == null, "the list offers only the OPFOR base")
 	_check(overview.team == Teams.OPFOR and overview.get_selectable_spawns() == [spawn_opfor], "the overview shows OPFOR's spawns")
 	_check(_pressed([deploy.get_team_button(Teams.USMC), deploy.get_team_button(Teams.OPFOR)]) == [deploy.get_team_button(Teams.OPFOR)], "only the OPFOR team button shows as selected")
+	var eng := _texts(deploy.get_kit_button(Kits.ENGINEER))
+	_check(eng.contains("AKM + RPG-7") and not eng.contains("SMAW"), "OPFOR Engineer card shows AKM + RPG-7 (\"%s\")" % eng)
+	_check(_texts(deploy.get_kit_button(0)).contains("AKM") and not _texts(deploy.get_kit_button(0)).contains("RPG-7"), "OPFOR Assault card shows the rifle alone")
 
 	deploy.select_spawn(null)
 	overview.size = MAP_PX

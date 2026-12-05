@@ -463,11 +463,25 @@ no repacking and no chambered extra round.
 
 | Weapon | Slot | Magazine | Reserve | Fire | Reload (tactical / empty) | Damage |
 |---|---|---|---|---|---|---|
-| M16A2 / AKM (5.56 mm / 7.62x39 mm) | 1 | 30 | 150 | automatic, 0.11 s between shots | 2.0 s / 2.6 s | 25 to soldiers, 0 to vehicles |
-| SMAW / RPG-7 (83 mm / PG-7) | 2 | 1 | 3 | one shot per press, 1.1 s cooldown | 3.5 s / 3.5 s | in the rocket (see below) |
+| M16A2 (5.56 mm) | 1 | 30 | 150 | 3-round burst (0.07 s between rounds, 0.11 s after the last) or single | 2.0 s / 2.6 s | 25 to soldiers, 0 to vehicles |
+| AKM (7.62x39 mm) | 1 | 30 | 150 | automatic (0.11 s between shots) or single | 2.0 s / 2.6 s | 25 to soldiers, 0 to vehicles |
+| SMAW / RPG-7 (83 mm / PG-7), Engineer only | 2 | 1 | 3 | one shot per press, 1.1 s cooldown | 3.5 s / 3.5 s | in the rocket (see below) |
 
-The rifles are the same in phase 1; the flavour difference (M16A2 burst, AKM harder hitting)
-comes in phase 2.
+Every kit carries its team's rifle in slot 1; only the Engineer also has the launcher (slot 2).
+Medic and Sniper keep the rifle until their own weapons exist.
+
+- **Fire modes.** `WeaponDef.fire_modes` lists them (first = spawn mode), `B` (action
+  `fire_mode`) cycles the active weapon (`WeaponInventory.cycle_fire_mode`, signal
+  `fire_mode_changed`; the mode lives in `WeaponState.mode_index` and survives reloads and
+  resupply). AUTO fires while held, SEMI once per press, BURST `burst_count` rounds per press.
+  A burst that has started finishes even if the trigger is released; a held trigger gives one
+  burst and the next needs a new press. A reload, a weapon switch, death or a resupply cancels
+  the rest of a burst (no rounds lost), the mode cannot change mid-burst, and a magazine that
+  runs out ends the burst without a dry click. Bots set `held_trigger_repeats`, so a held
+  trigger starts the next burst by itself and their burst/pause brain logic is unchanged.
+- **Empty slot 2.** Kits without a launcher have one `WeaponState`; key `2` does nothing (no
+  sound) and the HUD keeps showing the rifle. The weapon panel shows the mode (`BURST  [B]`,
+  the launcher just `SEMI`).
 
 - **Firing.** Weapons fire from `_physics_process` through `WeaponInventory.tick(delta,
   trigger)`. The cooldown cannot store idle time, so holding fire after a pause does not give
@@ -485,8 +499,8 @@ comes in phase 2.
   (`"full"`) or no reserve (`"no_ammo"`). Switching weapon or dying cancels it without losing
   rounds (`reload_cancelled`). Reloads and cooldowns keep running while the soldier is dead
   or in a vehicle; reloads count down for the active weapon only.
-- **Switching.** `1` and `2` (actions `weapon_1`, `weapon_2`). Ignored while dead, while input
-  is off and while in a vehicle.
+- **Switching.** `1` and `2` (actions `weapon_1`, `weapon_2`); `2` is refused without a launcher.
+  Ignored while dead, while input is off and while in a vehicle.
 - **Loadout.** A full loadout on every spawn, and a refill to the loadout on resupply, never
   above it.
 

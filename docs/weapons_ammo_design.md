@@ -146,7 +146,7 @@ hint and the resupply bar. Ammo counts are always shown: no hidden counts.
 |---|---|---|
 | `reload` | `R` | Built |
 | `weapon_1`, `weapon_2` | `1`, `2` | Built; more slots in phase 2 |
-| `fire_mode` | `F` | Phase 2 (M16A2 burst) |
+| `fire_mode` | `B` | Built (M16A2 burst and single, AKM auto and single) |
 | `throw_grenade` | `G` | Phase 2 |
 | `zero_up`, `zero_down` | `PageUp`, `PageDown` | Sniper rifle only, with projectiles |
 
