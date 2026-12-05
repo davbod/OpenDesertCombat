@@ -243,6 +243,7 @@ func _test_bot() -> void:
 	_check(not bot.is_alive(), "a bot waits dead for the director when the match does not deploy on join")
 	_check(_find("Player") == player, "find_child(\"Player\") still resolves to the human")
 
+	bot._brain.body = null  # This suite tests the controls path alone: the brain (bots_test) stays silent
 	bot.spawn_at(Transform3D(Basis(), BOT_POS), Teams.OPFOR, 0)
 	await _ticks(5)
 	var shots: Array = [0]
