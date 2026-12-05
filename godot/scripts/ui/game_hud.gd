@@ -109,8 +109,9 @@ func _update_capture_panel() -> void:
 	var own: int = counts.get(my_team, 0)
 	var enemy: int = counts.get(Teams.enemy_of(my_team), 0)
 	var state := "CAPTURING"
+	capture_bar.visible = point.capturable
 	if not point.capturable:
-		state = "MAIN BASE"
+		state = "HOME BASE" if point.owning_team == my_team else "CANNOT BE CAPTURED"
 	elif own == enemy:
 		state = "CONTESTED"
 	elif own < enemy:
@@ -150,7 +151,7 @@ func _show_message(text: String, color: Color, duration: float) -> void:
 	center_message.add_theme_color_override("font_color", color)
 	center_message.visible = true
 	if duration > 0.0:
-		get_tree().create_timer(duration).timeout.connect(func():
+		get_tree().create_timer(duration).timeout.connect(func() -> void:
 			if is_instance_valid(center_message) and center_message.text == text \
 					and conquest_manager and conquest_manager.game_active:
 				center_message.visible = false
