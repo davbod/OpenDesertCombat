@@ -42,6 +42,8 @@ func _run() -> void:
 	await _test_shared_contacts()
 	await _test_bounding()
 	await _test_bound_events()
+	await _test_cover_spread()
+	await _test_frozen_follower()
 	await _test_lone_and_assault()
 	await _test_director()
 	BotDirector.enabled = false
@@ -415,6 +417,69 @@ func _test_bound_events() -> void:
 	_check(next.size() == 1 and next[0] != mover, "n=2: a suppressed mover counts as arrived and the other goes next")
 	mover.suppression.reset()
 	enemy.free()
+	for b in bots:
+		_remove(b)
+
+## With a cover wall in front of each bound point, both movers of a four-bot squad end up with a
+## covered spot: the searches are spread over frames (one per frame), not left to the first mover.
+func _test_cover_spread() -> void:
+	print("\n-- Bound cover searches across frames")
+	var threat := FIELD + Vector3(0, 0, -100)
+	var enemy := _make_actor(Teams.USMC)
+	enemy.global_position = threat
+	var bots := await _bots(Teams.OPFOR, 4, FIELD, 8.0, true)
+	var squad := _squad(bots)
+	squad.report_contact(enemy, threat)
+	squad.think()
+	var movers := squad.movers()
+	_check(movers.size() == 2, "n=4: two movers")
+	var walls: Array[StaticBody3D] = []
+	for m in movers:
+		var o := squad.order_for(m)
+		var wall := _wall(o.move_to + Vector3(0, 0, -3.0), Vector3(6.0, 3.0, 1.0))
+		wall.add_to_group(CoverFinder.GROUP)
+		walls.append(wall)
+	for i in range(12):
+		await _ticks(1)
+		squad.update(0.0)
+	var covered := 0
+	for m in movers:
+		if squad.order_for(m).to_cover:
+			covered += 1
+	_check(covered == 2, "both movers get a cover spot (%d of 2)" % covered)
+	squad.update(0.0)
+	_check(squad.movers().size() == 2, "the movers stay the same while the searches finish")
+	for w in walls:
+		_free(w)
+	enemy.free()
+	for b in bots:
+		_remove(b)
+
+
+## One follower that never moves stops holding the leader up after LAG_TIMEOUT.
+func _test_frozen_follower() -> void:
+	print("\n-- A frozen follower")
+	var bots := await _bots(Teams.OPFOR, 4, FIELD, 6.0)
+	var squad := _squad(bots)
+	var flag := _flag(FIELD + Vector3(0, 0, -100))
+	_teleport(bots[3], bots[3].global_position + Vector3(0, 0, 45))
+	var lead := squad.leader()
+	var early_hold := true
+	var t := 0.0
+	while t < BotSquad.LAG_TIMEOUT - 1.0:
+		squad.update(STEP)
+		t += STEP
+		early_hold = early_hold and squad.order_for(lead).kind == SquadOrder.Kind.HOLD
+	_check(early_hold, "the leader waits for a follower more than %.0f m behind" % BotSquad.LEADER_WAIT)
+	while t < BotSquad.LAG_TIMEOUT + 1.0:
+		squad.update(STEP)
+		t += STEP
+	_check(squad.order_for(lead).kind == SquadOrder.Kind.MOVE, "after %.0f s the leader goes on without it" % BotSquad.LAG_TIMEOUT)
+	_check(squad.order_for(bots[3]).kind == SquadOrder.Kind.MOVE, "the straggler keeps its order to catch up")
+	_teleport(bots[3], lead.global_position + Vector3(0, 0, 6))
+	squad.update(STEP)
+	_check(not squad._lag_since.has(bots[3].get_instance_id()), "catching up clears the lag timer")
+	_free(flag)
 	for b in bots:
 		_remove(b)
 

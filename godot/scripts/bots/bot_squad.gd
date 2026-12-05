@@ -32,6 +32,8 @@ const LEAD_DISTANCE: float = 25.0
 const FOLLOWER_SPRINT: float = 4.0
 const LEADER_SLOW: float = 15.0
 const LEADER_WAIT: float = 30.0
+const DRAIN_EVERY: int = 3  ## The squad searches on every third physics frame; the brains' own searches get the rest
+const LAG_TIMEOUT: float = 10.0  ## A follower lagging beyond LEADER_WAIT this long stops holding the leader up
 const FREE_DISTANCE: float = 80.0
 const BOUND_MIN: float = 15.0
 const BOUND_MAX: float = 30.0
@@ -81,6 +83,8 @@ var _bound: Dictionary = {}  ## Instance id -> the BOUND SquadOrder in flight
 var _bound_started: float = 0.0
 var _rest_until: float = 0.0  ## Lone member: no new bound before this
 var _stuck_until: Dictionary = {}  ## Instance id -> clock time before which it is not picked to move
+var _cover_pending: Array[int] = []  ## Bound movers still waiting for a cover search (one per physics frame)
+var _lag_since: Dictionary = {}  ## Instance id -> clock time a follower fell more than LEADER_WAIT behind (MOVE)
 var _claimed: Dictionary = {}  ## Instance ids that hold a cover claim from this squad
 
 
@@ -175,6 +179,8 @@ func update(delta: float) -> void:
 	if _think_left <= 0.0:
 		_think_left = THINK_INTERVAL
 		think()
+	else:
+		_drain_cover_search()
 
 
 ## One decision pass now (tests call it): contacts, mode, formation, then one order per member.
@@ -203,6 +209,8 @@ func think() -> void:
 		mode = Mode.MOVE
 	if mode != Mode.CONTACT and was == Mode.CONTACT:
 		_end_bounding()
+	if mode != Mode.MOVE:
+		_lag_since.clear()
 	# Anyone far from the leader hunts alone (FREE, the default order)
 	var group: Array[PlayerController] = [lead]
 	for m in alive:
@@ -392,8 +400,17 @@ func _think_move(lead: PlayerController, group: Array[PlayerController]) -> void
 	for i in range(group.size()):
 		slots.append(slot_world(lead_pos, heading, offsets[i]))
 	var worst_lag := 0.0
+	var lagging: Dictionary = {}
 	for i in range(1, group.size()):
-		worst_lag = maxf(worst_lag, _flat_dist(group[i].global_position, slots[i]))
+		var uid := group[i].get_instance_id()
+		var lag := _flat_dist(group[i].global_position, slots[i])
+		if lag > LEADER_WAIT:
+			var since := _lag_since.get(uid, clock) as float
+			lagging[uid] = since
+			if clock - since >= LAG_TIMEOUT:
+				continue  # Stuck for too long: the squad goes on without waiting for it
+		worst_lag = maxf(worst_lag, lag)
+	_lag_since = lagging
 	var reached := is_flag and dist <= FLAG_REACHED
 	var lead_order := SquadOrder.new()
 	if not has_objective or reached or worst_lag > LEADER_WAIT:
@@ -615,7 +632,7 @@ func _start_bound(group: Array[PlayerController], k: int, origin: Vector3, axis:
 			return pa < pb
 		return slot_of(a) < slot_of(b))
 	_bound_started = clock
-	var world := ranked[0].get_world_3d()
+	_cover_pending.clear()
 	for m in ranked:
 		if _bound.size() >= k:
 			break
@@ -632,16 +649,41 @@ func _start_bound(group: Array[PlayerController], k: int, origin: Vector3, axis:
 		o.move_to = origin + axis * p_t + right * (slot_pos - origin).dot(right)
 		o.move_to.y = m.global_position.y
 		_release_claim(uid)
-		if CoverFinder.try_begin_search():
-			var feet := o.move_to - Vector3(0.0, FEET_BELOW_ORIGIN, 0.0)
-			var spot := CoverFinder.find_cover(world, feet, threat, BOUND_COVER_SEARCH, uid)
-			if spot.found and _flat_dist(spot.point, threat) >= ASSAULT_RANGE - 5.0:
-				o.move_to = spot.point + Vector3(0.0, FEET_BELOW_ORIGIN, 0.0)
-				o.to_cover = true
-				CoverFinder.claim(uid, spot.point)
-				_claimed[uid] = true
 		_bound[uid] = o
+		_cover_pending.append(uid)  # Searched on a later frame: the quota is one per physics frame
 	return not _bound.is_empty()
+
+
+## One cover search for the first waiting bound mover, in update() frames without a think so
+## the brains keep that frame's quota. The order is edited in place: the brain reads it each tick.
+func _drain_cover_search() -> void:
+	if Engine.get_physics_frames() % DRAIN_EVERY != 0:
+		return
+	while not _cover_pending.is_empty():
+		var uid := _cover_pending[0]
+		var m := _member_by_id(uid)
+		if not _bound.has(uid) or m == null:
+			_cover_pending.pop_front()
+			continue
+		if not CoverFinder.try_begin_search():
+			return
+		_cover_pending.pop_front()
+		var o := _bound[uid] as SquadOrder
+		var feet := o.move_to - Vector3(0.0, FEET_BELOW_ORIGIN, 0.0)
+		var spot := CoverFinder.find_cover(m.get_world_3d(), feet, o.face, BOUND_COVER_SEARCH, uid)
+		if spot.found and _flat_dist(spot.point, o.face) >= ASSAULT_RANGE - 5.0:
+			o.move_to = spot.point + Vector3(0.0, FEET_BELOW_ORIGIN, 0.0)
+			o.to_cover = true
+			CoverFinder.claim(uid, spot.point)
+			_claimed[uid] = true
+		return
+
+
+func _member_by_id(uid: int) -> PlayerController:
+	for m in _members:
+		if m != null and is_instance_valid(m) and m.get_instance_id() == uid:
+			return m
+	return null
 
 
 ## Lower moves first: members that are not suppressed and have not just failed to arrive.
@@ -661,6 +703,7 @@ func _release_claim(uid: int) -> void:
 
 func _end_bounding() -> void:
 	_bound.clear()
+	_cover_pending.clear()
 	_slot_targets = {}
 	for uid: int in _claimed.keys():
 		CoverFinder.release(uid)
