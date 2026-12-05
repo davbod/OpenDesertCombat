@@ -16,6 +16,7 @@ defaults unless noted; the test map can override them per node.
 6. [Menus & settings](#6-menus--settings)
 7. [Health & damage](#7-health--damage)
 8. [Infantry](#8-infantry)
+   (weapons, ammo and resupply: [8a](#8a-weapons-ammo--resupply))
 9. [Vehicle spawns](#9-vehicle-spawns)
 10. [Helicopter](#10-helicopter)
 11. [Utility vehicle](#11-utility-vehicle)
@@ -388,8 +389,8 @@ Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
   speed; jump 4.5 m/s (`Space`); mouse sensitivity 0.002 × the player's multiplier (invert Y
   applies, see [Menus & settings](#6-menus--settings)), pitch clamped to ±89°.
   Measured (identical on Godot 4.4.1 and 4.7.2, Godot Physics and Jolt): walk 5.00 m/s, sprint 8.50 m/s, jump apex 1.07 m.
-- **Weapons:** slot `1` rifle, slot `2` RPG (fired from 1.4 m in front of the camera,
-  inheriting the player's velocity, 1.1 s cooldown). See [Health & damage](#7-health--damage).
+- **Weapons:** slot `1` rifle, slot `2` launcher, `R` reloads. See
+  [Weapons, ammo & resupply](#8a-weapons-ammo--resupply) and [Health & damage](#7-health--damage).
 - **Team look:** the capsule's tan uniform is tinted 55 % toward the team colour.
 - **Vehicles:** the 6 m `InteractionRay` finds anything with `enter_vehicle()`. Entering
   hides the player, disables its collision and moves `CameraPivot` into the vehicle (chase
@@ -402,6 +403,85 @@ Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
   or kit.
 - **Fallback:** in a scene without `MatchManager` / deploy menu, it respawns after 5 s at a
   spawn point its team holds.
+
+---
+
+## 8a. Weapons, ammo & resupply
+
+Scripts: [`weapon_inventory.gd`](../godot/scripts/weapons/weapon_inventory.gd),
+[`weapon_state.gd`](../godot/scripts/weapons/weapon_state.gd),
+[`weapon_def.gd`](../godot/scripts/weapons/weapon_def.gd),
+[`ammo_def.gd`](../godot/scripts/weapons/ammo_def.gd),
+[`weapon_catalog.gd`](../godot/scripts/weapons/weapon_catalog.gd),
+[`resupply_tracker.gd`](../godot/scripts/game/resupply_tracker.gd) ·
+Data: `godot/data/weapons/*.tres`, `godot/data/ammo/*.tres` ·
+Tests: [`weapons_test.gd`](../godot/tests/weapons_test.gd),
+[`resupply_test.gd`](../godot/tests/resupply_test.gd),
+[`weapons_hud_test.gd`](../godot/tests/weapons_hud_test.gd) ·
+Design: [Weapons & ammo design](weapons_ammo_design.md)
+
+**Setting.** The game is set in the 1991 Gulf War, so weapons carry military designations of
+that era (never maker or brand names). Each side has its own: **USMC** soldiers carry the
+**M16A2** and the **SMAW**; **OPFOR** soldiers carry the **AKM** and the **RPG-7**. Which
+set a soldier gets follows the team, in `WeaponCatalog.loadout(team, kit_id)`; in phase 1
+every kit gets the same two weapons.
+
+**Ammunition model.** One reserve pool per weapon, not discrete magazines. A `WeaponState`
+holds `in_mag` and `reserve`. A reload moves `mag_size - in_mag` rounds from the reserve into
+the magazine, so rounds still in the old magazine stay counted and nothing is lost. There is
+no repacking and no chambered extra round.
+
+| Weapon | Slot | Magazine | Reserve | Fire | Reload (tactical / empty) | Damage |
+|---|---|---|---|---|---|---|
+| M16A2 / AKM (5.56 mm / 7.62x39 mm) | 1 | 30 | 150 | automatic, 0.11 s between shots | 2.0 s / 2.6 s | 25 to soldiers, 0 to vehicles |
+| SMAW / RPG-7 (83 mm / PG-7) | 2 | 1 | 3 | one shot per press, 1.1 s cooldown | 3.5 s / 3.5 s | in the rocket (see below) |
+
+The rifles are the same in phase 1; the flavour difference (M16A2 burst, AKM harder hitting)
+comes in phase 2.
+
+- **Firing.** Weapons fire from `_physics_process` through `WeaponInventory.tick(delta,
+  trigger)`. The cooldown cannot store idle time, so holding fire after a pause does not give
+  a burst; a rifle gives about 10 rounds in the first second. Non-automatic weapons fire only
+  on the press edge, and a press that lands while the cooldown runs is lost (no buffering).
+- **Rifle.** Hitscan as before: range 300 m, 25 damage per hit from the ammo, same sparks and
+  collision mask. The values are read from the rifle's `WeaponDef` and `AmmoDef`.
+- **Launcher.** The rocket is spawned 1.4 m in front of the camera, inherits the player's
+  velocity and keeps its own damage (120 vehicle / 80 soldier direct, splash over 8 m), so
+  the launcher's ammo has 0 damage values.
+- **Dry fire.** Pulling the trigger on an empty weapon fires `dry_fired` once per press (a
+  full-auto burst that runs dry gives one click; release and press again for another).
+- **Reload.** `R` (action `reload`). A reload with rounds left in the magazine takes the
+  tactical time, an empty one the longer time. It is refused with a full magazine
+  (`"full"`) or no reserve (`"no_ammo"`). Switching weapon or dying cancels it without losing
+  rounds (`reload_cancelled`). Reloads and cooldowns keep running while the soldier is dead
+  or in a vehicle; reloads count down for the active weapon only.
+- **Switching.** `1` and `2` (actions `weapon_1`, `weapon_2`). Ignored while dead, while input
+  is off and while in a vehicle.
+- **Loadout.** A full loadout on every spawn, and a refill to the loadout on resupply, never
+  above it.
+
+**Flag resupply.** A soldier on foot inside an owned flag's zone, with no living enemy in it,
+runs a timer. When it completes (10 s by default) the soldier is refilled to the kit loadout.
+
+| State | Meaning |
+|---|---|
+| `IDLE` | Nothing running |
+| `RESUPPLYING` | The timer is running; progress is `elapsed / duration` |
+| `RESUPPLIED` | Done; stays until a condition breaks, never loops |
+
+Conditions: alive, not in a vehicle, inside the zone, the flag's owner is the soldier's team
+(a neutral flag does nothing; main bases count), and no living enemy in the zone. Breaking
+any of them returns to `IDLE` and emits `reset(reason)` with `left`, `contested`, `lost` or
+`died`; `respawned` is emitted on every respawn. Boarding a vehicle counts as `left`.
+The duration is the match option `resupply_time` (0.1 to 60 s, default 10 s), read live
+from `MatchManager.settings`.
+
+**HUD.** Bottom-right weapon panel: weapon name, `in_mag / reserve` (amber below a third of the
+magazine, red at 0), a reload bar during a reload, `[R] RELOAD` when the magazine
+is empty and the reserve is not (`NO AMMO` when both are), and a 3 s `LOW AMMO: resupply
+at a flag` hint when total ammo falls below a quarter of the loadout. The ammo count flashes on a dry fire. Under it a bar shows `RESUPPLYING`
+with progress, then `RESUPPLIED` for 2 s. The panel hides in a vehicle. The controls hint
+lists `R: Reload` and `1/2: Weapon`.
 
 ---
 
