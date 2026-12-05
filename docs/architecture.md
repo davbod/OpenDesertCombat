@@ -127,7 +127,9 @@ TestDesertMap (Node3D — test_desert.gd)
 ├── MapArea                   Playable area (1000×1000 m around the bases): map overview bounds
 │
 └── GameUI                    ← game_ui.tscn (Node, process ALWAYS) — the local player's UI
-    ├── GameHUD               CanvasLayer 1, PAUSABLE — tickets, capture panel, banners
+    ├── GameHUD               CanvasLayer 1, PAUSABLE — tickets, capture panel, banners;
+    │                         last child DamageOverlay (hit flash, death fade, killer, hint; built in code)
+    ├── SpectatorCamera       Camera3D, PAUSABLE, built in code; current only after a death fade
     ├── DeployLayer (10)      └── DeployScreen    team, kit, spawn on the MapOverview
     ├── ScoreboardLayer (20)  └── Scoreboard      hold Tab; never takes input
     ├── PauseLayer (30)       └── PauseMenu       Esc; contains the SettingsMenu
@@ -313,6 +315,13 @@ signals and damage sources.
 | Helicopter | 300 | As above |
 | Tank | 500 | As above |
 
+The local player's death also starts the death view: `GameUI` opens the deploy screen but hides
+`DeployLayer`, the HUD's `DamageOverlay` fades red to black with the killer's name, and at black
+`GameUI` activates its one `SpectatorCamera` (the busiest mixed fight, at most 50 m up, at most 50
+degrees of pitch). The camera is released by `PlayerController.spawn_at()` making the player's
+camera current; `SpectatorCamera.deactivate()` never picks a camera itself. See
+[Gameplay Systems §5](gameplay_systems.md#5-hud).
+
 ---
 
 ## 7. Code Conventions
@@ -390,6 +399,7 @@ code alone.
 | `cover_test.gd` | `CoverFinder` (finds cover on the far side of a box, none in the open, not inside a body, search quota, claims) and the brain's cover states: TAKE_COVER to a covered spot, PEEK and burst limits, `MAX_PINNED` and cooldown, orders (formation move, bound, overwatch, assault switch), area fire | 37 | ≈ 36 s |
 | `tracer_test.gd` | `TracerPool`: one streak per shot on the shot line, lifetime, frame-rate independence, the 96-streak cap with reuse, no node leak, both teams' colours, additive and unshaded look, the kill-switch, a new pool on a new map | 33 | ≈ 2 s |
 | `tactics_e2e_test.gd` | The tactics together on Test Desert, seeded, bots on: a squad holds formation on the way to a flag (leader 30 m on, members near their slots, no shots); a squad pinned by suppression takes cover on a covered spot, holds, never bounds and returns under half the fire; two squads fight with bounding and overwatch, suppression, cover and tracers, nobody stuck or idle | 26 | ≈ 36 s |
+| `death_feedback_test.gd` | The overlay driven by hand (2-frame flash, 1 s red to black, reveal, `faded_out` once), killer lines (bot, human, nobody, suicide, teamkill, vehicle crew), live hit and kill through the HUD, the spectator's hotspot choice, height and pitch limits at several ground heights and over a roof, leaving by Space / Enter / click / timer / deploy, respawn mid-fade, pause, Change team / kit, round end | 113 | ≈ 15 s |
 
 Tests run in real time (physics at 60 Hz).
 

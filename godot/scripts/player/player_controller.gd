@@ -535,6 +535,8 @@ func spawn_at(xform: Transform3D, new_team: int, kit_id: int) -> void:
 	suppression.reset()
 	if _brain:
 		_brain.reset()
+	if not is_bot:
+		camera.make_current()  # takes the view back from the spectator camera
 
 
 func _on_health_changed(current: float, maximum: float) -> void:

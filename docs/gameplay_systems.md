@@ -237,6 +237,11 @@ without a `MapArea` falls back to a box around its flags and spawns, padded 20 %
 5. *Change team / kit* in the pause menu opens the screen in *CHANGE* mode while you're
    alive. Its button reads *APPLY AT NEXT DEPLOY*: it stores the choices and closes. *Suicide*
    in the pause menu applies them now.
+6. **After a death the deploy screen is open but hidden** while the death view runs (see §5,
+   *Death view*): its countdown and queued deploy carry on, and it comes back on **Space**,
+   **Enter / controller A**, a **left click**, when the respawn timer reaches 0 (no earlier than
+   1.5 s after the death) or from the pause menu's *Change team / kit*. Joining dead
+   (`deploy_on_join`) has no death view: the screen shows at once.
 
 ---
 
@@ -257,6 +262,21 @@ Scene: [`game_hud.tscn`](../godot/scenes/ui/game_hud.tscn) (`CanvasLayer`)
   `!! STALL !!`).
 - **Prompts:** `[E] Enter <vehicle_name>` when the 6 m interaction ray finds a vehicle; a
   controls hint bottom-left.
+- **Hit flash:** when your soldier takes non-lethal damage the whole screen flashes red for
+  2 rendered frames (`DamageOverlay`, [`damage_overlay.gd`](../godot/scripts/ui/damage_overlay.gd),
+  the HUD's last child, so under every menu). Vehicle hull hits do not flash.
+- **Death view:** on death the red stays and fades to black over 1 s, showing `YOU DIED` and
+  `KILLED BY <name>` (`(TEAMMATE)` for a team kill; nothing for a suicide or an unknown
+  attacker; the crew of a vehicle resolve to the person). The crosshair, weapon panel, prompts
+  and vehicle panel are hidden while dead. At black, a **spectator camera**
+  ([`spectator_camera.gd`](../godot/scripts/player/spectator_camera.gd)) takes the view and the
+  black lifts over 0.5 s, leaving the hint `KILLED BY <name> · Deploy in N s · [SPACE] Choose
+  deployment`. It looks at the densest mixed fight (score `10 * min(USMC, OPFOR) + total`
+  within 60 m, re-picked every 3 s; no fight: the middle of the closest USMC and OPFOR flags,
+  then the map centre), orbits it slowly 30 m out, never more than 50 m above the ground below
+  it (at least 3 m) and never pitched more than 50 degrees; it turns away from walls that block
+  the line of sight. A respawn before the fade ends skips the spectator. A round end clears the
+  overlay so the banner and the end screen are never behind black.
 
 ---
 
