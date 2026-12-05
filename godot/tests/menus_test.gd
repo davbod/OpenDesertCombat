@@ -227,6 +227,8 @@ func _test_play_panel() -> void:
 			% [menu.get_option_text(menu.tickets_slider), menu.get_option_text(menu.respawn_slider), menu.get_option_text(menu.friendly_fire_check)])
 	_check(is_equal_approx(menu.tickets_slider.min_value, MatchSettings.TICKETS_MIN) and is_equal_approx(menu.tickets_slider.max_value, MatchSettings.TICKETS_MAX)
 			and is_equal_approx(menu.respawn_slider.max_value, MatchSettings.RESPAWN_TIME_MAX), "ranges from MatchSettings")
+	_check(is_equal_approx(menu.bots_slider.min_value, 0.0) and is_equal_approx(menu.bots_slider.max_value, 16.0)
+			and s.bots_per_team == 4 and menu.get_option_text(menu.bots_slider) == "4", "bots per team: slider 0-16, default 4")
 
 	await _nav(&"ui_cancel")
 	_check(menu.get_page() == MainMenu.Page.MAIN and _focus() == menu.play_button, "Esc returns to the main page, focus on Play")
@@ -234,7 +236,9 @@ func _test_play_panel() -> void:
 	await _frames(1)
 
 	await _nav(&"ui_up")
-	_check(_focus() == menu.friendly_fire_check, "Up from START: the friendly-fire switch")
+	_check(_focus() == menu.bots_slider, "Up from START: the bots slider (last of the match options)")
+	await _nav(&"ui_up")
+	_check(_focus() == menu.friendly_fire_check, "Up again: the friendly-fire switch")
 	await _nav(&"ui_up")
 	await _nav(&"ui_up")
 	_check(_focus() == menu.tickets_slider, "Up, Up: the tickets slider")
@@ -255,6 +259,9 @@ func _test_start_match() -> void:
 	_press(menu.friendly_fire_check)
 	_check(menu.get_option_text(menu.tickets_slider) == "150" and menu.get_option_text(menu.respawn_slider) == "5 s"
 			and menu.get_option_text(menu.friendly_fire_check) == "On", "shown as 150 / 5 s / On")
+	menu.bots_slider.value = 7
+	_check(menu.get_option_text(menu.bots_slider) == "7" and menu.get_match_settings().bots_per_team == 7, "bots slider: shown as 7 and carried into the settings")
+	menu.bots_slider.value = 4
 	var s := menu.get_match_settings()
 	_check(s.tickets == 150 and is_equal_approx(s.respawn_time, 5.0) and s.friendly_fire and s.deploy_on_join and s.allow_pause
 			and s.map_path == Maps.ALL[0]["scene"], "get_match_settings(): 150 / 5 s / on, deploy on join, first map")

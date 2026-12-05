@@ -64,6 +64,11 @@ func _test_settings_dict() -> void:
 	var bad := MatchSettings.from_dict({"tickets": 99999, "respawn_time": -5, "friendly_fire": "yes", "map_path": 7})
 	_check(bad.tickets == MatchSettings.TICKETS_MAX and is_equal_approx(bad.respawn_time, 0.0), "numbers clamped (%d, %.1f)" % [bad.tickets, bad.respawn_time])
 	_check(not bad.friendly_fire and bad.map_path.is_empty(), "wrong types keep the defaults")
+	s.bots_per_team = 9
+	_check(MatchSettings.from_dict(s.to_dict()).bots_per_team == 9, "bots_per_team survives the round trip")
+	_check(MatchSettings.new().bots_per_team == 4, "bots_per_team defaults to 4")
+	_check(MatchSettings.from_dict({"bots_per_team": 99}).bots_per_team == 16 and MatchSettings.from_dict({"bots_per_team": -3}).bots_per_team == 0
+			and MatchSettings.from_dict({"bots_per_team": "x"}).bots_per_team == 4, "bots_per_team: 99 clamps to 16, -3 to 0, \"x\" is ignored")
 
 
 func _test_direct_load() -> void:

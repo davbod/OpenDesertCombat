@@ -13,6 +13,8 @@ const TICKETS_MAX: int = 5000
 const RESPAWN_TIME_MAX: float = 60.0
 const RESUPPLY_TIME_MIN: float = 0.1
 const RESUPPLY_TIME_MAX: float = 60.0
+const BOTS_MIN: int = 0
+const BOTS_MAX: int = 16
 
 @export var map_path: String = ""  ## Filled from the map's scene path when a map is loaded directly
 @export_range(10, 5000, 10) var tickets: int = 300  ## Starting tickets per team
@@ -21,6 +23,7 @@ const RESUPPLY_TIME_MAX: float = 60.0
 @export var friendly_fire: bool = false  ## Damage between teammates applies
 @export var allow_pause: bool = true  ## Single-player: menus pause the SceneTree. Multiplayer sets it to false
 @export var deploy_on_join: bool = false  ## Soldiers join on the deploy screen, not at the map's Player position
+@export_range(0, 16, 1) var bots_per_team: int = 4  ## AI soldiers each team is filled up to (humans count towards it); 0 = none
 
 
 func to_dict() -> Dictionary:
@@ -32,6 +35,7 @@ func to_dict() -> Dictionary:
 		"friendly_fire": friendly_fire,
 		"allow_pause": allow_pause,
 		"deploy_on_join": deploy_on_join,
+		"bots_per_team": bots_per_team,
 	}
 
 
@@ -60,4 +64,7 @@ static func from_dict(d: Dictionary) -> MatchSettings:
 	var join_value: Variant = d.get("deploy_on_join")
 	if join_value is bool:
 		s.deploy_on_join = join_value
+	var bots_value: Variant = d.get("bots_per_team")
+	if (bots_value is int or bots_value is float) and not is_nan(float(bots_value)):
+		s.bots_per_team = clampi(int(bots_value), BOTS_MIN, BOTS_MAX)
 	return s
