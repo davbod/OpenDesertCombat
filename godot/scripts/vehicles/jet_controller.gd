@@ -118,6 +118,7 @@ func _ready() -> void:
 	contact_monitor = true
 	max_contacts_reported = 4
 	bombs_loaded = bomb_capacity
+	VehicleEngineAudio.attach(self, VehicleEngineAudio.Kind.JET)
 	if health_component:
 		health_component.died.connect(_on_destroyed)
 
@@ -372,8 +373,10 @@ func _fire_gun() -> void:
 	var query := PhysicsRayQueryParameters3D.create(origin, origin + forward * gun_range, 7)  # World + Players + Vehicles
 	query.exclude = [get_rid()]
 	var result := space_state.intersect_ray(query)
+	Sfx.play_3d(self, Sfx.JET_CANNON, origin)
 	if result:
 		var body: Object = result.get("collider")
+		GameplayAudio.play_impact(self, result.position, body, -6.0)
 		if body is Node:
 			var hc: HealthComponent = (body as Node).find_child("HealthComponent", true, false) as HealthComponent
 			if hc:
@@ -403,6 +406,7 @@ func _drop_bomb() -> void:
 	bomb.global_position = to_global(Vector3(0.0, -1.4, 0.0))
 	var drop_dir: Vector3 = linear_velocity.normalized() if linear_velocity.length_squared() > 1.0 else Vector3.DOWN
 	bomb.launch(drop_dir, linear_velocity, self)
+	Sfx.play_3d(self, Sfx.JET_BOMB_DROP, bomb.global_position)
 
 
 ## ---- Visuals / HUD ------------------------------------------------------

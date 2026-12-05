@@ -37,6 +37,7 @@ var display_name: String = "Player"  ## Shown on the scoreboard; set before the 
 var controls: SoldierControls = SoldierControls.new()  ## What this soldier is told to do; filled by local input or the brain
 var input_enabled: bool = true  ## Look, move, jump, fire and interact; GameUI turns it off while a screen is up
 var _is_dead: bool = false
+var _step_distance: float = 0.0  ## Metres walked since the last footstep sound
 
 ## --- Nodes ---
 @onready var camera_pivot: Node3D = $CameraPivot
@@ -60,6 +61,8 @@ func _ready() -> void:
 	weapons.name = "Weapons"
 	add_child(weapons)
 	weapons.fired.connect(_on_weapon_fired)
+	weapons.dry_fired.connect(_on_weapon_dry_fired)
+	weapons.reload_started.connect(_on_weapon_reload_started)
 	weapons.setup(get_loadout())
 	resupply = ResupplyTracker.new()
 	resupply.name = "Resupply"
@@ -78,6 +81,7 @@ func _ready() -> void:
 
 	if health_component:
 		health_component.died.connect(_on_player_died)
+		health_component.damaged.connect(_on_damaged_sound)
 		health_component.health_changed.connect(_on_health_changed)
 
 	if hud:
@@ -232,9 +236,9 @@ func _consume_edges() -> void:
 		_apply_vehicle_camera_offset()
 	if not is_in_vehicle:
 		if slot == 1:
-			weapons.switch_to(0)
+			_play_switch_sound(weapons.switch_to(0))
 		elif slot == 2:
-			weapons.switch_to(1)
+			_play_switch_sound(weapons.switch_to(1))
 		elif reload:
 			weapons.request_reload()
 
@@ -289,6 +293,7 @@ func _physics_process(delta: float) -> void:
 		velocity.z = move_toward(velocity.z, 0.0, speed)
 
 	move_and_slide()
+	_update_footsteps(delta)
 
 	weapons.tick(delta, input_enabled and controls.fire)
 
@@ -329,6 +334,7 @@ func _fire_rifle() -> void:
 	query.exclude = [get_rid()]
 	var result := space_state.intersect_ray(query)
 	var end: Vector3 = result.position if result else origin + forward * reach
+	Sfx.play_3d(self, GameplayAudio.rifle_id(team), origin + forward * GameplayAudio.MUZZLE_OFFSET)
 	var collider: Object = result.get("collider") if result else null
 	if result:
 		# Apply the rifle's damage to any HealthComponent on the hit body
@@ -337,6 +343,8 @@ func _fire_rifle() -> void:
 			var hc: HealthComponent = (body as Node).find_child("HealthComponent", true, false) as HealthComponent
 			if hc:
 				hc.take_damage(damage, self)
+
+		GameplayAudio.play_impact(self, result.position, body)
 
 		# Spark VFX
 		var spark := MeshInstance3D.new()
@@ -364,6 +372,7 @@ func _fire_rpg() -> void:
 	var forward := -camera.global_transform.basis.z
 	rocket.global_position = camera.global_position + forward * 1.4
 	rocket.launch(forward, velocity, self)
+	Sfx.play_3d(self, GameplayAudio.launcher_id(team), rocket.global_position)
 
 
 func _get_targeted_vehicle() -> Node3D:
@@ -479,6 +488,10 @@ func _on_vehicle_destroyed(attacker: Node3D) -> void:
 		health_component.take_damage(health_component.current_health, attacker)
 
 func _on_player_died(_attacker: Node3D) -> void:
+	if is_bot:
+		Sfx.play_3d(self, Sfx.SOLDIER_DEATH, _sound_position())
+	else:
+		Sfx.play_2d(self, Sfx.SOLDIER_DEATH)
 	weapons.cancel_reload()
 	_take_out_of_world()
 	# MatchManager listens to the same signal: it records the death, tickets and score, and
@@ -543,3 +556,54 @@ func _on_health_changed(current: float, maximum: float) -> void:
 	# Forward to HUD if it has a health bar (Sprint 3 feature — guard with has_method)
 	if hud and hud.has_method("update_health"):
 		hud.call("update_health", current, maximum)
+
+
+## --- Sound ---
+
+## Where this soldier's own noises come from: chest height at the body.
+func _sound_position() -> Vector3:
+	return global_position + Vector3.UP * 1.2
+
+
+func _on_weapon_dry_fired(_slot: int) -> void:
+	Sfx.play_3d(self, Sfx.WEAPON_DRY_FIRE, _sound_position())
+
+
+func _on_weapon_reload_started(_slot: int, _time: float) -> void:
+	Sfx.play_3d(self, Sfx.WEAPON_RELOAD, _sound_position())
+
+
+func _play_switch_sound(switched: bool) -> void:
+	if switched:
+		Sfx.play_3d(self, Sfx.WEAPON_SWITCH, _sound_position())
+
+
+## A hit that leaves the soldier alive. The killing blow makes the death sound instead.
+func _on_damaged_sound(_amount: float, _attacker: Node3D) -> void:
+	if _is_dead or (health_component and health_component.current_health <= 0.0):
+		return
+	if is_bot:
+		Sfx.play_3d(self, Sfx.SOLDIER_HIT, _sound_position())
+	else:
+		Sfx.play_2d(self, Sfx.SOLDIER_HIT)
+
+
+## One footstep per stride walked on the ground (by distance, so the cadence follows speed).
+## Bots only make them near the camera, which keeps the voice pool for what you can hear.
+func _update_footsteps(delta: float) -> void:
+	var flat_speed := Vector2(velocity.x, velocity.z).length()
+	if _is_dead or is_in_vehicle or not is_on_floor() or flat_speed < GameplayAudio.MIN_STEP_SPEED:
+		_step_distance = 0.0
+		return
+	var stride := GameplayAudio.stride_for(controls.sprint, controls.crouch)
+	_step_distance += flat_speed * delta
+	if _step_distance < stride:
+		return
+	_step_distance = fmod(_step_distance, stride)
+	var pos := global_position
+	var volume := -4.0 if controls.crouch else 0.0
+	if is_bot:
+		if GameplayAudio.listener_distance(self, pos) > GameplayAudio.BOT_FOOTSTEP_RANGE:
+			return
+		volume -= 3.0
+	Sfx.play_3d(self, Sfx.FOOTSTEP_SAND, pos, volume)
