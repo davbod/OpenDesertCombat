@@ -23,8 +23,8 @@ var current_vehicle: Node3D = null
 var current_seat: int = -1
 var use_chase_camera: bool = false
 var hud: GameHUD = null
-var fire_cooldown: float = 0.0
-var active_weapon: int = 1  # 1 = Rifle, 2 = RPG
+var weapons: WeaponInventory = null  ## Ammo, rate of fire and reloads; its `fired` signal makes the shot
+var resupply: ResupplyTracker = null  ## Flag resupply timer
 var rocket_scene: PackedScene = preload("res://scenes/weapons/rocket_projectile.tscn")
 
 ## --- Team & Kit ---
@@ -48,6 +48,15 @@ var _team_material: StandardMaterial3D = null
 
 
 func _ready() -> void:
+	weapons = WeaponInventory.new()
+	weapons.name = "Weapons"
+	add_child(weapons)
+	weapons.fired.connect(_on_weapon_fired)
+	weapons.setup(get_loadout())
+	resupply = ResupplyTracker.new()
+	resupply.name = "Resupply"
+	add_child(resupply)
+
 	hud = get_tree().root.find_child("GameHUD", true, false) as GameHUD
 	_match = get_tree().root.find_child("MatchManager", true, false) as MatchManager
 	if _match:
@@ -146,16 +155,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			use_chase_camera = not use_chase_camera
 			_apply_vehicle_camera_offset()
 
-	# Weapon switch (1 = Rifle, 2 = RPG)
-	if not is_in_vehicle and event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_1:
-			active_weapon = 1
-		elif event.physical_keycode == KEY_2:
-			active_weapon = 2
+	# Weapon switch (1 = rifle, 2 = launcher) and reload
+	if not is_in_vehicle:
+		if event.is_action_pressed("weapon_1"):
+			weapons.switch_to(0)
+		elif event.is_action_pressed("weapon_2"):
+			weapons.switch_to(1)
+		elif event.is_action_pressed("reload"):
+			weapons.request_reload()
 
 
 func _physics_process(delta: float) -> void:
 	if is_in_vehicle or _is_dead:
+		weapons.tick(delta, false)  # Timers keep running; nothing fires
 		return
 
 	# Check interactable vehicle prompt
@@ -196,13 +208,12 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
+	weapons.tick(delta, input_enabled and Input.is_action_pressed("fire"))
+
 
 func _process(delta: float) -> void:
 	if _is_dead:
 		return
-
-	if fire_cooldown > 0.0:
-		fire_cooldown -= delta
 
 	if is_in_vehicle and current_vehicle and hud:
 		var v_name: String = current_vehicle.vehicle_name if "vehicle_name" in current_vehicle else "Vehicle"
@@ -210,29 +221,38 @@ func _process(delta: float) -> void:
 		var spd: float = current_vehicle.linear_velocity.length() if current_vehicle is RigidBody3D else 0.0
 		var status: String = current_vehicle.call("get_hud_status") if current_vehicle.has_method("get_hud_status") else ""
 		hud.update_vehicle_hud(v_name, alt, spd, status)
-	elif not is_in_vehicle and input_enabled and Input.is_action_pressed("fire") and fire_cooldown <= 0.0:
-		if active_weapon == 1:
-			_fire_rifle()
-			fire_cooldown = 0.11
-		else:
-			_fire_rpg()
-			fire_cooldown = 1.1
 
 
+## The loadout for the current team and kit.
+func get_loadout() -> Array[WeaponDef]:
+	return WeaponCatalog.loadout(team, active_kit_id)
+
+
+func _on_weapon_fired(slot: int) -> void:
+	if slot == 0:
+		_fire_rifle()
+	else:
+		_fire_rpg()
+
+
+## The rifle's shot effect only: ammo and rate are the inventory's business.
 func _fire_rifle() -> void:
 	var space_state := get_world_3d().direct_space_state
 	var origin := camera.global_position
 	var forward := -camera.global_transform.basis.z
-	var query := PhysicsRayQueryParameters3D.create(origin, origin + forward * 300.0, 7)  # World + Players + Vehicles
+	var rifle: WeaponDef = weapons.states[0].def if weapons and not weapons.states.is_empty() else null
+	var reach: float = rifle.range_m if rifle else 300.0
+	var damage: float = rifle.ammo.infantry_damage if rifle and rifle.ammo else 25.0
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + forward * reach, 7)  # World + Players + Vehicles
 	query.exclude = [get_rid()]
 	var result := space_state.intersect_ray(query)
 	if result:
-		# Apply rifle damage (25) to any HealthComponent on hit body
+		# Apply the rifle's damage to any HealthComponent on the hit body
 		var body: Object = result.get("collider")
 		if body is Node:
 			var hc: HealthComponent = (body as Node).find_child("HealthComponent", true, false) as HealthComponent
 			if hc:
-				hc.take_damage(25.0, self)
+				hc.take_damage(damage, self)
 
 		# Spark VFX
 		var spark := MeshInstance3D.new()
@@ -368,6 +388,7 @@ func _on_vehicle_destroyed(attacker: Node3D) -> void:
 		health_component.take_damage(health_component.current_health, attacker)
 
 func _on_player_died(_attacker: Node3D) -> void:
+	weapons.cancel_reload()
 	_take_out_of_world()
 	# MatchManager listens to the same signal: it records the death, tickets and score, and
 	# GameUI opens the deploy screen.
@@ -405,6 +426,8 @@ func spawn_at(xform: Transform3D, new_team: int, kit_id: int) -> void:
 	if health_component:
 		health_component.max_health = kit.get("health", 100.0) as float
 		health_component.reset()
+	if weapons:
+		weapons.setup(get_loadout())
 	_is_dead = false
 	visible = true
 	if collision_shape:

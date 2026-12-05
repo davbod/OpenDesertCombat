@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="AmmoDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/ammo_def.gd" id="1_cnfhd"]
+
+[resource]
+script = ExtResource("1_cnfhd")
+id = &"ammo_762x39"
+display_name = "7.62x39 mm"
