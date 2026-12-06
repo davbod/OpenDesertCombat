@@ -162,6 +162,7 @@ func _fire_hydra_rocket() -> void:
 	var forward_dir := -transform.basis.z
 	rocket.launch(forward_dir, linear_velocity, self)
 	Sfx.play_3d(self, Sfx.HELI_ROCKET_POD, rocket.global_position)
+	Recoil.kick_view(occupant, Recoil.HELI_ROCKET)
 
 
 func _update_altitude() -> void:

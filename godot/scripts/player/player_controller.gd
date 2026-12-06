@@ -14,6 +14,12 @@ const SEAT_KEYS: int = 6  ## Input actions seat_1..seat_6 (keys 1–6) pick a ve
 @export var crouch_speed: float = 2.5
 @export var jump_velocity: float = 4.5
 @export var mouse_sensitivity: float = 0.002
+## Firing while moving knocks the soldier back along the aim at this × walking speed per shot
+## (decaying in KNOCK_TIME); standing still, shots don't move them.
+@export var recoil_knock_fraction: float = 0.8
+const KNOCK_TIME: float = 0.1  ## s, time constant of the knock-back
+const VIEW_KICK_TIME: float = 0.09  ## s, time constant of the view kick's recovery
+const VIEW_KICK_MAX_DEG: float = 8.0
 
 ## --- Camera ---
 @export var camera_pitch_min: float = -89.0
@@ -40,6 +46,9 @@ var controls: SoldierControls = SoldierControls.new()  ## What this soldier is t
 var input_enabled: bool = true  ## Look, move, jump, fire and interact; GameUI turns it off while a screen is up
 var _is_dead: bool = false
 var _step_distance: float = 0.0  ## Metres walked since the last footstep sound
+var _knock: Vector3 = Vector3.ZERO  ## Knock-back velocity from shots fired on the move (flat)
+var _view_kick: float = 0.0  ## Radians the camera is tipped up by recoil, recovering
+var _kick_on_camera: bool = false  ## The camera still carries a kick to take off
 
 ## --- Nodes ---
 @onready var camera_pivot: Node3D = $CameraPivot
@@ -346,6 +355,12 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, speed)
 		velocity.z = move_toward(velocity.z, 0.0, speed)
+	if _knock != Vector3.ZERO:
+		velocity.x += _knock.x
+		velocity.z += _knock.z
+		_knock *= exp(-delta / KNOCK_TIME)
+		if _knock.length() < 0.05:
+			_knock = Vector3.ZERO
 
 	move_and_slide()
 	_update_footsteps(delta)
@@ -354,6 +369,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	_recover_view_kick(delta)
 	if _is_dead:
 		return
 
@@ -373,10 +389,56 @@ func get_loadout() -> Array[WeaponDef]:
 
 
 func _on_weapon_fired(slot: int) -> void:
+	var forward := -camera.global_transform.basis.z
 	if slot == 0:
 		_fire_rifle()
 	else:
 		_fire_rpg()
+	_knock_back(forward)
+	Recoil.kick_view(self, Recoil.RIFLE if slot == 0 else Recoil.LAUNCHER)
+
+
+## ---- Recoil --------------------------------------------------------------
+
+## A shot fired on the move knocks the soldier back along the aim (flat) at
+## recoil_knock_fraction × their walking speed; standing still it doesn't move them.
+func _knock_back(forward: Vector3) -> void:
+	if is_in_vehicle or controls.move.length_squared() < 0.01:
+		return
+	var back := Vector3(-forward.x, 0.0, -forward.z)
+	if back.length_squared() < 1e-6:
+		return
+	_knock = back.normalized() * walk_speed * speed_multiplier * recoil_knock_fraction
+
+
+## The knock-back velocity still acting (flat, m/s).
+func get_knock() -> Vector3:
+	return _knock
+
+
+## Tips the view up by `degrees` (a person only: bots aim their own way); it recovers on its own.
+## On foot the rifle aims along the camera, so the next shot of a burst goes a little higher.
+func kick_view(degrees: float) -> void:
+	if is_bot or _is_dead:
+		return
+	_view_kick = minf(_view_kick + deg_to_rad(degrees), deg_to_rad(VIEW_KICK_MAX_DEG))
+
+
+## How far the view is tipped up by recoil right now, radians.
+func get_view_kick() -> float:
+	return _view_kick
+
+
+func _recover_view_kick(delta: float) -> void:
+	if _view_kick > 0.0:
+		_view_kick *= exp(-delta / VIEW_KICK_TIME)
+		if _view_kick < 1e-4 or _is_dead:
+			_view_kick = 0.0
+	# The camera is only touched while a kick is on (and once more to level it after), so
+	# nothing else that turns the camera is overridden
+	if camera and (_view_kick > 0.0 or _kick_on_camera):
+		camera.rotation.x = _view_kick
+		_kick_on_camera = _view_kick > 0.0
 
 
 ## The rifle's shot effect only: ammo and rate are the inventory's business.
@@ -513,6 +575,7 @@ func dismount_to(spot: Vector3, yaw: float) -> void:
 	global_position = spot
 	rotation = Vector3(0.0, yaw, 0.0)
 	velocity = Vector3.ZERO
+	_knock = Vector3.ZERO
 
 
 ## Moves the camera onto the vehicle for the current view (chase or seat) and places it.
@@ -564,6 +627,7 @@ func _exit_vehicle() -> void:
 	side_offset.y = 0.0
 	global_position = current_vehicle.global_position + side_offset + Vector3.UP * 1.5
 	velocity = Vector3.ZERO
+	_knock = Vector3.ZERO
 
 	current_vehicle.exit_vehicle(self)
 	current_vehicle = null
@@ -628,6 +692,7 @@ func _take_out_of_world() -> void:
 	if collision_shape:
 		collision_shape.disabled = true
 	velocity = Vector3.ZERO
+	_knock = Vector3.ZERO
 
 
 ## Puts this soldier back in the world. Called by MatchManager once a spawn is approved.
@@ -650,6 +715,7 @@ func spawn_at(xform: Transform3D, new_team: int, kit_id: int) -> void:
 	rotation = Vector3(0.0, xform.basis.get_euler().y, 0.0)
 	camera_pivot.rotation = Vector3.ZERO
 	velocity = Vector3.ZERO
+	_knock = Vector3.ZERO
 	controls.clear_all()
 	suppression.reset()
 	if _brain:

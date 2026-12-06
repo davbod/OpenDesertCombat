@@ -60,6 +60,7 @@ const PARKED_BRAKE: float = 100.0  ## Brake with nobody driving: holds it on a s
 @export var gun_spread: float = 0.004  ## rad
 @export var gun_sound: StringName = Sfx.JET_CANNON
 @export var gun_sound_db: float = -5.0
+@export var gun_kick_deg: float = Recoil.AUTOCANNON  ## The gunner's view kick per round (see Recoil)
 ## Hits to kill by kind and facing (Damage.deal): rifles never, heavy rounds 25, AT 2 / 1 / 1.
 @export var armour: ArmourProfile = preload("res://data/armour/apc.tres")
 
@@ -409,6 +410,7 @@ func fire_gun() -> bool:
 	var end: Vector3 = result.position if result else origin + forward * gun_range
 	var shooter: Node3D = occupants[SEAT_GUNNER] if occupants[SEAT_GUNNER] != null else self
 	Sfx.play_3d(self, gun_sound, origin, gun_sound_db)
+	Recoil.kick_view(shooter, gun_kick_deg)
 	if result:
 		var body: Object = result.get("collider")
 		GameplayAudio.play_impact(self, result.position, body, -6.0)

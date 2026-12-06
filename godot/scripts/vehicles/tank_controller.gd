@@ -535,6 +535,7 @@ func _fire_cannon() -> void:
 	shells[shell] = shells_left(shell) - 1
 	Sfx.play_3d(self, Sfx.TANK_CANNON, muzzle.global_position)
 	_recoil(-muzzle.global_transform.basis.z)
+	Recoil.kick_view(occupant, Recoil.TANK_GUN)
 
 	# Hitscan with fast projectile visualization
 	var space_state := get_world_3d().direct_space_state
@@ -730,6 +731,7 @@ func fire_coax() -> bool:
 	var none: Array[RID] = []
 	_machine_gun(origin, dir, coax_spread, coax_range, coax_damage, Damage.Kind.SMALL_ARMS, occupant,
 			GameplayAudio.rifle_id(team), -4.0, none)
+	Recoil.kick_view(occupant, Recoil.COAX)
 	return true
 
 
@@ -745,6 +747,7 @@ func fire_roof_gun() -> bool:
 		excludes.append(roof_hitbox.get_rid())
 	_machine_gun(roof_muzzle.global_position, -roof_muzzle.global_transform.basis.z, roof_spread, roof_range,
 			roof_damage, Damage.Kind.HEAVY, shooter, Sfx.JET_CANNON, -8.0, excludes)
+	Recoil.kick_view(shooter, Recoil.HEAVY_MG)
 	return true
 
 

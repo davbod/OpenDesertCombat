@@ -90,6 +90,7 @@ owner_team = 2
 seat_positions = Array[Vector3]([Vector3(-0.6, 1, -2.3), Vector3(0, 2, -1.3), Vector3(-0.7, 0.55, 0.4), Vector3(0.7, 0.55, 0.4), Vector3(-0.7, 0.55, 1.6), Vector3(0.7, 0.55, 1.6)])
 gun_damage = 22
 gun_interval = 0.1
+gun_kick_deg = 0.3
 gun_spread = 0.009
 
 [node name="HealthComponent" type="Node" parent="."]
