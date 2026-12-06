@@ -25,7 +25,11 @@ static func deal(body: Object, amount: float, attacker: Node3D, kind: int, direc
 		armour_scale: float = 1.0) -> float:
 	if not (body is Node) or not is_instance_valid(body):
 		return 0.0
-	var hc := (body as Node).find_child("HealthComponent", true, false) as HealthComponent
+	if (body as Node).has_method("damage_target"):  # An exposed crewman's hitbox (SeatHitbox)
+		body = (body as Node).call("damage_target")
+		if body == null:
+			return 0.0
+	var hc :=(body as Node).find_child("HealthComponent", true, false) as HealthComponent
 	if hc == null:
 		return 0.0
 	var dealt := amount

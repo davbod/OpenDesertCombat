@@ -409,7 +409,10 @@ to nobody), and the wreck can't be boarded.
 | Rifle | 25 per shot, every 0.11 s | Hitscan 300 m, ray mask World + Players + Vehicles | Soldiers and unarmoured vehicles (small arms: not the tank or APCs); 4 hits kill a 100 hp soldier (3–5 by kit health) |
 | RPG | Direct hit: 120 to a vehicle / 80 to a soldier (AT on armour, see above). Splash: the same × falloff over 8 m | `RocketProjectile`, 95 m/s, 2.5 m/s² drop, flight ray World + Players + Vehicles | Everything |
 | Helicopter rockets | as RPG | Alternate wing pods every 0.22 s | as RPG |
-| Tank cannon (HE) | Direct hit: 250. Splash: 150 to soldiers / 40 to vehicles × falloff over 6 m | Hitscan 1,800 m, ray mask World + Players + Vehicles, every 3.5 s | Everything; kills a soldier on a direct hit or within ≈ 2 m |
+| Tank gun, HE shell | Direct hit: 250 (HE on armour). Splash: 200 to soldiers / 40 to vehicles × falloff over 5 m | Hitscan 1,800 m, ray mask World + Players + Vehicles, every 3.5 s; 20 shells | Everything; kills a soldier on a direct hit or within ≈ 2.5 m |
+| Tank gun, AP shell | Direct hit: 300 (AT on armour: a rocket's worth). Splash: 60 to soldiers × falloff over 1.5 m | as HE; 20 shells | Everything; meant for vehicles |
+| Tank coaxial MG (7.62 mm) | 22 per round, every 0.09 s | Hitscan 800 m at the crosshair | Soldiers and unarmoured vehicles (small arms) |
+| Tank roof MG (12.7 mm) | 34 per round, every 0.11 s | Hitscan 1.2 km along its own barrel | Everything (heavy: 50 hits kill a tank, 25 an APC) |
 | Jet 20 mm | 18 per round, every 0.07 s | Hitscan 1.5 km, ray mask World + Players + Vehicles | Everything |
 | Jet bomb | Direct hit: 450 to a vehicle / 200 to a soldier. Splash: the same × falloff over 16 m | `RocketProjectile` with `speed = 0` and full gravity | Everything |
 | Jet crash | 40 + 12 per m/s of velocity change beyond 15 m/s within 0.15 s while touching something, once per impact | `JetController` | The jet |
@@ -1059,7 +1062,8 @@ pitch that stayed after accelerating, and two wheels off the ground in the 20 m/
 
 Script: [`tank_controller.gd`](../godot/scripts/vehicles/tank_controller.gd) ·
 Scene: [`tank.tscn`](../godot/scenes/vehicles/tank.tscn) ·
-Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
+Tests: [`handling_test.gd`](../godot/tests/handling_test.gd),
+[`tank_crew_test.gd`](../godot/tests/tank_crew_test.gd)
 
 `RigidBody3D`, 62,000 kg, health 500 behind tank armour (see [Armour](#7-health--damage): rifles never, heavy rounds 50 hits, a rocket 4 / 2 / 1 on the front / side / rear). Destroyed, it blows up, killing everyone within 5 m, and stays a scorched wreck nobody can board. Shown in game as "Main Battle Tank".
 
@@ -1092,19 +1096,51 @@ also found it holds on 25° facing up, down or across, and climbs 25° from a st
 player's multiplier); mouse Y elevates `BarrelPivot` within −5°…+15° (invert Y flips it).
 Both are plain `Node3D`s, not simulated.
 
-**Cannon:** a high-explosive shell, hitscan from `Muzzle` (1,800 m, every 3.5 s, ray mask
-World + Players + Vehicles). At the impact it detonates an
-[`Explosion`](#7-health--damage) credited to the occupant:
+**Main gun:** hitscan from `Muzzle` (1,800 m, every 3.5 s, ray mask World + Players + Vehicles).
+At the impact it detonates an [`Explosion`](#7-health--damage) credited to the driver. Two shells,
+20 of each (`he_capacity`, `ap_capacity`); `B` switches, and the HUD shows `Driver · [HE] 20 · AP 20`
+(the loaded one in brackets). With none of the loaded kind left the gun is dry.
 
 | Export | Default | Notes |
 |---|---|---|
-| `cannon_damage` | 250 | The body it hits: kills any soldier, half a tank |
-| `splash_radius` | 6 m | |
-| `splash_infantry_damage` | 150 | At the impact, falling off to 0 at the radius: kills within ≈ 2 m of a soldier's centre |
+| `cannon_damage` | 250 | HE direct hit: kills any soldier; on armour it's an HE hit (16 / 8 / 4 to kill a tank) |
+| `splash_radius` | 5 m | HE |
+| `splash_infantry_damage` | 200 | At the impact, falling off to 0 at the radius: kills within ≈ 2.5 m of a soldier's centre |
 | `splash_vehicle_damage` | 40 | Same falloff; HE barely scratches armour |
 | `splash_impulse` | 15,000 N·s | Push for rigid bodies |
+| `ap_damage` | 300 | AP direct hit; on armour it's an AT hit, like a rocket (tank 4 / 2 / 1, APC 2 / 1 / 1) |
+| `ap_splash_radius` / `ap_splash_infantry_damage` | 1.5 m / 60 | AP barely splashes |
 
 A visual `CannonShell` tracer flies at 580 m/s and disappears at the impact point.
+
+**Refill:** parked (under 1 m/s) inside the zone of a flag or base its crew's team holds, the tank
+takes on one shell every 2 s (`refill_interval`), the loaded kind first. An empty tank takes
+on nothing.
+
+**Recoil:** each main-gun shot pushes the hull back along the gun at 2 m/s; the brakes stop it in
+about 0.3 m. The hull and turret also rock on a `Suspension` node (built in `_ready`, carrying
+`HullMesh` and `TurretPivot`): the gun side lifts ≈ 1.2° and settles in about a second (a damped
+spring, `ROCK_SPRING` 60/s², `ROCK_DAMPING` 6/s). The rock is visual, not the body's: a rigid hull
+flat on the ground can't pitch without digging its far edge in, and Jolt's contacts take out
+any spin.
+
+**Coaxial machine gun:** the driver's right mouse fires a 7.62 mm beside the main gun at the
+crosshair (`get_aim_point()`): 22 per round every 0.09 s, 800 m, small arms (nothing on armour).
+
+**Crew: driver and roof gunner.** Two seats; `E` takes the driver's seat first, `1` / `2` move
+between them (see [APC](#15-apc) for the shared seat API: `free_seat`, `occupy`,
+`leave`, `change_seat`, `occupant_changed`). An empty tank takes any team; a crewed one only the
+crew's team. The tank's `team` and `occupant` come from the driver, or the roof gunner alone.
+
+- **Roof gunner:** an exposed 12.7 mm on the turret roof (`RoofGunYaw` / `RoofGunPitch` under
+  `TurretPivot`), turning with the turret plus its own yaw (all round) and pitch (−10°…60°).
+  The mouse aims it (`roof_mouse_sensitivity` 0.0022), the left mouse fires: 34 per round every
+  0.11 s, 1.2 km, heavy. Its camera mounts (`RoofChaseMount`, `RoofSightMount`) ride on the gun.
+- **Exposed:** the gunner shows head and shoulders out of the hatch, a `SeatHitbox`
+  (an `AnimatableBody3D` on the Players layer while the seat is taken, off and hidden while
+  it's free). `Damage.deal` on it hits the gunner (`damage_target()`), not the tank, so rifles
+  can pick the gunner off.
+- **Destroyed:** everyone aboard dies with the tank.
 
 **Thin barrel and offset eye:** the barrel is a 0.34 m cylinder (it was a 0.75 m box) with a bore
 evacuator and muzzle brake. The gunner's eye sits 0.8 m right of the barrel axis, 0.8 m above it and 0.4 m behind
@@ -1116,7 +1152,8 @@ point, so in the sight view (V) shots land on the crosshair at any range. The ch
 behind the turret and does not follow the barrel's elevation, so its centre is not the aim point.
 Test: `tank_view_test.gd` (sight view only).
 
-**Seat & camera:** driver seat at (0.8, 1.5, −0.4); chase camera at (0.8, 3.5, 9). The camera
+**Seat & camera:** driver seat at (0.8, 1.9, −1.4); chase camera at (0.8, 3.5, 9). The roof gunner's
+eye is behind the roof gun. The camera
 follows the turret, not the hull: `get_camera_mount(chase)` hands `PlayerController` a mount
 on the turret, and the camera rides on it.
 

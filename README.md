@@ -87,6 +87,7 @@ up automatically: name them `*_test.gd` and extend `res://tests/test_base.gd` (s
 | `apc_test.gd` | The LAV-25 and BTR-60PB: a spawn per team at its base on both maps, the seat API and team lock, driving, turret limits and gun, boarding with camera and HUD, number keys changing seat, destruction and respawn, no leaks |
 | `armour_test.gd` | Typed hits against armour: facings from the round's direction (the roof counts as rear), hits to kill per kind and facing for the tank and APC, unarmoured bodies at face value, a real rocket, APC gun, rifle and HE blast, the tank's 5 m death blast and unboardable wreck |
 | `soldier_model_test.gd` | The four class models (Assault, Engineer, Medic, Sniper) on both teams: size, gear, uniforms, leg swing, hands on the weapon grips, bots follow kit and team changes, the local body stays hidden |
+| `tank_crew_test.gd` | The tank's driver and roof-gunner seats and the seat keys, the roof gun on its own mount (a heavy round), the exposed roof gunner's hitbox, the coaxial machine gun (right mouse, small arms), 20 HE and 20 AP shells with `B` and the HUD, refills parked in a friendly zone, the recoil slide and rock, the crew lost with the tank |
 | `tank_view_test.gd` | The thin tank barrel, the gunner's offset eye and the shot landing on the sight line (sight view) |
 | `vehicle_camera_test.gd` | Tank chase camera following the turret, the stabilised turret while the hull pivots, the gun sight (`V`), and the camera handed back on exit |
 | `settings_test.gd` | User settings: defaults, missing or corrupt file, save/load round trip, clamping, change signals, look delta, test isolation from your real settings |
@@ -157,7 +158,10 @@ Scripts in `tests/visual/` open a window, so `run_all.sh` and CI skip them.
 | **Tank** | Throttle / brake, then reverse | `W` / `S` |
 | | Turn left / right | `A` / `D` |
 | | Rotate turret / elevate barrel | `Mouse X` / `Mouse Y` |
-| | Fire main cannon | `Left Mouse` |
+| | Fire main gun (HE or AP, 20 of each) | `Left Mouse` |
+| | Fire coaxial machine gun | `Right Mouse` |
+| | Switch HE / AP | `B` |
+| | Driver / roof gunner (12.7 mm, aim with the mouse, fire with `Left Mouse`) | `1` / `2` |
 | | Toggle chase / cockpit camera | `V` |
 | **Jet** | Throttle up / down | `W` / `S` (hold) |
 | | Rudder left / right | `A` / `D` |
@@ -314,7 +318,7 @@ OpenDesertCombat/
 │   │   │   ├── helicopter_controller.gd    # 6-DOF flight model + rocket pods
 │   │   │   ├── humvee_controller.gd        # Wheeled driving
 │   │   │   ├── jet_controller.gd           # Lift/stall/drag model, fly-by-wire, cannon + bombs
-│   │   │   └── tank_controller.gd          # Tracks, turret/barrel, HE cannon
+│   │   │   └── tank_controller.gd          # Tracks, turret, HE/AP gun, coax, roof gun, two seats
 │   │   └── weapons/
 │   │       ├── cannon_shell.gd             # Tracer (visual only)
 │   │       ├── explosion.gd                # Shared blast: direct hit, splash, push, flash
