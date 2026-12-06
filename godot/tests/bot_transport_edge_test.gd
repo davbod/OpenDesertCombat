@@ -135,6 +135,21 @@ func _test_people() -> void:
 		if m.is_in_vehicle:
 			aboard += 1
 	_check(aboard == 0 and apc.crew_count() == 1, "no bot boards it")
+	# Meanwhile the squad walked on towards the flag. A trip is only planned while the leader is
+	# more than BotTransport.FAR_OBJECTIVE from the objective, and the director looks once a
+	# second (BotDirector.PLAN_INTERVAL). After five seconds of walking the leader was only a few
+	# metres beyond that line, so it could cross it before the director's next look: no trip, and
+	# this check failed now and then (once in CI). Bring the squad back beside the APC first, so
+	# its objective is far again with room to spare.
+	var slot := 0
+	for m in squad.living():
+		m.global_position = apc.global_position + Vector3(-10.0 - 3.0 * slot, 1.0, 4.0)
+		m.velocity = Vector3.ZERO
+		slot += 1
+	await _ticks(2)
+	var lead := squad.leader()
+	var margin: float = _flat_to(lead.global_position, squad.objective) - BotTransport.FAR_OBJECTIVE if lead != null else 0.0
+	_check(margin > 20.0, "the squad starts well beyond the far-objective line (%.0f m)" % margin)
 	player.dismount_to(apc.global_position + Vector3(7, 0.5, 0), 0.0)
 	_check(await _wait_riding(squad), "once the person is out the squad rides")
 	var trip := squad.transport
