@@ -14,8 +14,13 @@ class_name TankController
 
 ## --- Vehicle Contract ---
 var vehicle_name: String = "Main Battle Tank"
-var seat_positions: Array[Vector3] = [Vector3(0.0, 1.35, -0.4)]
-var chase_camera_offset: Vector3 = Vector3(0.0, 3.5, 9.0)
+## The gunner's eye sits SIGHT_OFFSET to the right of the barrel axis and a little above it, so the
+## (thin) barrel is off to one side of the crosshair instead of covering it.
+const SIGHT_OFFSET: float = 0.8  ## m right of the barrel axis
+const SIGHT_HEIGHT: float = 0.4  ## m above the barrel axis
+const BARREL_AXIS_Y: float = 1.1  ## m, hull-frame height of the barrel pivot at rest
+var seat_positions: Array[Vector3] = [Vector3(SIGHT_OFFSET, BARREL_AXIS_Y + SIGHT_HEIGHT, -0.4)]
+var chase_camera_offset: Vector3 = Vector3(SIGHT_OFFSET, 3.5, 9.0)
 var is_occupied: bool = false
 var team: int = Teams.NONE  ## Crew's team while occupied, NONE when empty
 
@@ -244,6 +249,32 @@ func _tracks_on_ground(b: Basis) -> bool:
 
 ## ---- Cannon Fire -----------------------------------------------------
 
+## Where the gunner's eye is (the sight camera's rest position), in world space.
+func get_sight_origin() -> Vector3:
+	return _sight_mount.to_global(seat_positions[0]) if _sight_mount else muzzle.global_position
+
+
+## The point under the crosshair: the sight line (the eye looking along the gun) meets World,
+## Players or Vehicles, else its far end at cannon_range. A hit closer than the muzzle is
+## ignored (the muzzle would be past it), so shots never turn back on the tank.
+func get_aim_point() -> Vector3:
+	var origin := get_sight_origin()
+	var dir: Vector3 = -muzzle.global_transform.basis.z
+	var far := origin + dir * cannon_range
+	var query := PhysicsRayQueryParameters3D.create(origin, far, CANNON_HIT_MASK)
+	query.exclude = [get_rid()]
+	var result := get_world_3d().direct_space_state.intersect_ray(query)
+	if result and (result.position - muzzle.global_position).dot(dir) > 1.0:
+		return result.position
+	return far
+
+
+## Parallax correction: the shell leaves the muzzle for the aim point, so it lands where the
+## crosshair points although the barrel is off to one side of the eye.
+func get_shot_direction() -> Vector3:
+	return (get_aim_point() - muzzle.global_position).normalized()
+
+
 func _fire_cannon() -> void:
 	_fire_cooldown = fire_cooldown_time
 	if not muzzle:
@@ -253,7 +284,7 @@ func _fire_cannon() -> void:
 	# Hitscan with fast projectile visualization
 	var space_state := get_world_3d().direct_space_state
 	var origin: Vector3 = muzzle.global_position
-	var forward: Vector3 = -muzzle.global_transform.basis.z
+	var forward: Vector3 = get_shot_direction()
 	var query := PhysicsRayQueryParameters3D.create(origin, origin + forward * cannon_range, CANNON_HIT_MASK)
 	query.exclude = [get_rid()]
 	var result := space_state.intersect_ray(query)
