@@ -11,6 +11,10 @@ named <sound>_v<N>.wav) and writes godot/assets/audio/<group>/<name>_NN.wav:
   * loops: equal-power crossfade of the end into the start (250 ms) so the seam is
     continuous, peak -3 dBFS, and a 'smpl' chunk with one forward loop over the whole file
     (Godot's WAV importer turns that into loop_mode = forward)
+  * rifle shots (SHORTEN_SHOTS) are then cut to RIFLE_SHOT_LEN_S (half of the old 1.5 s, the
+    crack stays at the front) with a 50 ms fade-out and re-peaked to -1 dBFS. The step only
+    ever cuts down to that length, so it also runs on the processed files alone
+    (--shorten-only, no drafts needed) and running it again changes nothing.
 The output is deterministic: running it twice gives identical files.
 """
 
@@ -165,6 +169,40 @@ def write_wav(path, x, loop):
         f.write(b"RIFF" + struct.pack("<I", len(blob)) + blob)
 
 
+# Rifle shots were 1.5 s; the owner found them terrible, so they are cut to half.
+SHORTEN_SHOTS = ["weapons/m16a2_fire_01.wav", "weapons/m16a2_fire_02.wav",
+                 "weapons/akm_fire_01.wav", "weapons/akm_fire_02.wav"]
+RIFLE_SHOT_LEN_S = 0.75
+SHOT_FADE_OUT_S = 0.050
+
+
+def shorten_shot(x):
+    """Keeps the first RIFLE_SHOT_LEN_S, fades its last 50 ms out and re-peaks to -1 dBFS.
+    Shorter input is left at its length (so a second run changes nothing)."""
+    n = int(RIFLE_SHOT_LEN_S * RATE)
+    if len(x) > n:
+        x = x[:n]
+    n_out = min(int(SHOT_FADE_OUT_S * RATE), len(x))
+    for i in range(n_out):
+        x[len(x) - 1 - i] *= i / n_out
+    return normalise(x, ONE_SHOT_PEAK)
+
+
+def shorten_shots(out_dir):
+    for rel in SHORTEN_SHOTS:
+        path = os.path.normpath(os.path.join(out_dir, rel))
+        if not os.path.isfile(path):
+            raise SystemExit("missing source: " + path)
+        x = read_mono(path)
+        if len(x) <= int(RIFLE_SHOT_LEN_S * RATE):
+            print("%-40s %6.2f s  already short" % (rel, len(x) / RATE))
+            continue
+        x = shorten_shot(x)
+        write_wav(path, x, False)
+        print("%-40s %6.2f s  peak %5.1f dBFS  %7d B" % (
+            rel, len(x) / RATE, 20 * math.log10(max(peak_of(x), 1e-9)), os.path.getsize(path)))
+
+
 # Near-miss whiz-by: derived from the already processed impact takes (no drafts needed).
 # (source file under the output folder, playback speed, high-pass cutoff in Hz, slice start s,
 # slice length s, output)
@@ -233,8 +271,14 @@ def main():
     ap.add_argument("--out", default=os.path.join(here, "..", "godot", "assets", "audio"))
     ap.add_argument("--derive-only", action="store_true",
                     help="only regenerate the derived sounds (whiz-by) from the processed files")
+    ap.add_argument("--shorten-only", action="store_true",
+                    help="only cut the rifle shots (and derive the whiz-by) in the processed files")
     args = ap.parse_args()
     if args.derive_only:
+        derive_whiz(args.out)
+        return
+    if args.shorten_only:
+        shorten_shots(args.out)
         derive_whiz(args.out)
         return
     total = 0
@@ -258,6 +302,7 @@ def main():
             print("%-40s %6.2f s  peak %5.1f dBFS  %7d B" % (
                 dest, len(x) / RATE, 20 * math.log10(max(peak_of(x), 1e-9)), size))
     print("total %.2f MB" % (total / 1e6))
+    shorten_shots(args.out)
     derive_whiz(args.out)
 
 

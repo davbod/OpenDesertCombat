@@ -231,7 +231,9 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 - [ ] Open: a tracer setting in the options menu (only the static kill-switch `TracerPool.enabled` exists)
 
 ### Death view & spectator — done (needs a play-test)
-- [x] **Hit flash.** A non-lethal hit flashes the screen red for 2 frames (`DamageOverlay`)
+- [x] **Bots fight from cover.** Wider cover search (60 m), engaged bots stay tethered to cover and peek in short bursts, cover-to-cover hops toward far goals, stalemate advance (`cover_test`, `tactics_e2e_test`)
+- [ ] Open: play-test the peek and hop timings (`ENGAGE_HIDE_*`, `HOP_*`, `STALEMATE` in `BotBrain`)
+- [x] **Hit flash.** A non-lethal hit flashes the screen red (strong tint plus edge vignette) for at least 2 frames and 40 ms (`DamageOverlay`)
 - [x] **Death fade.** On death the red fades to black over 1 s with `YOU DIED` and `KILLED BY <name>` (`death_feedback_test`)
 - [x] **Spectator.** At black the view moves to the densest mixed fight, at most 50 m up and 50 degrees of pitch (`SpectatorCamera`). The deploy screen is hidden meanwhile and returns on Space / Enter / click, when the timer ends, or from *Change team / kit*
 - [ ] Open: vehicle hull hits do not flash the screen

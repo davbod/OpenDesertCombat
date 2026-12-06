@@ -36,6 +36,7 @@ const IMPACT_SAND: StringName = &"impact_sand"
 const IMPACT_METAL: StringName = &"impact_metal"
 const BULLET_WHIZ: StringName = &"bullet_whiz"  ## A round passing close to the local player
 const FOOTSTEP_SAND: StringName = &"footstep_sand"
+const FOOTSTEP_TRIM_DB: float = -4.0  ## Footsteps play this much below the recording (were slightly too loud)
 const SOLDIER_HIT: StringName = &"soldier_hit"
 const SOLDIER_DEATH: StringName = &"soldier_death"
 const UI_CLICK: StringName = &"ui_click"

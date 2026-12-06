@@ -1,7 +1,9 @@
 ## Finds spots where a soldier is hidden from a threat: a ray from the threat to the chest is
 ## blocked by the world within MAX_GAP of the spot. Candidates come from obstacles in GROUP
-## (the far side of each, seen from the threat) and from rings round the soldier. A search
-## costs about 50 rays at most, so the caller takes a slot from try_begin_search() first.
+## (the far side of each, seen from the threat) and from rings round the soldier, out to
+## SEARCH_DIST_MAX. Candidates are kept nearest first within a fixed budget (obstacles first,
+## the far rings sampled evenly), so a search costs about 50 rays at most however wide it looks,
+## and the caller takes a slot from try_begin_search() first.
 class_name CoverFinder
 extends RefCounted
 
@@ -14,8 +16,11 @@ const WORLD_MASK: int = 1
 const MAX_GAP: float = 6.0  ## The blocker must be within this of the spot
 const STANDOFF: float = 1.0  ## Candidates sit radius + STANDOFF from the obstacle centre
 const SIDE_ANGLES_DEG: Array[float] = [0.0, 35.0, -35.0]
-const MAX_OBSTACLES: int = 6
-const RING_RADII: Array[float] = [5.0, 10.0, 16.0]
+const MAX_OBSTACLES: int = 8
+const RING_RADII: Array[float] = [5.0, 10.0, 16.0, 25.0, 35.0, 45.0, 60.0]
+const SEARCH_DIST_MAX: float = 60.0  ## The widest search any bot asks for, metres
+const OBSTACLE_SLOTS: int = 10  ## Of MAX_CANDIDATES, at most this many come from obstacles
+const AHEAD_COS: float = 0.5  ## A hop candidate lies within 60 degrees of the direction of travel
 const RING_SAMPLES: int = 8
 const MAX_CANDIDATES: int = 16  ## About 3 rays each, plus 4 for the peek: at most about 52 rays a search
 const CLOSER_SLACK: float = 2.0  ## A spot may be at most this much closer to the threat than the bot
@@ -29,6 +34,7 @@ const PEEK_STEPS: Array[float] = [1.5, -1.5, 2.5, -2.5]  ## Sideways, across the
 static var _claims: Dictionary = {}
 static var _quota_frame: int = -1
 static var _quota_used: int = 0
+static var rays_cast: int = 0  ## Rays and point queries made here since start (tests measure the budget with it)
 
 
 class Spot extends RefCounted:
@@ -54,33 +60,59 @@ static func try_begin_search() -> bool:
 ## The nearest spot within max_dist (flat) that is hidden from `threat`, or found = false.
 ## The caller calls try_begin_search() first. `claimant` is the soldier body's instance id:
 ## spots another claimant holds are skipped.
-static func find_cover(world: World3D, from_feet: Vector3, threat: Vector3, max_dist: float, claimant: int = 0) -> CoverFinder.Spot:
+## `min_dist` skips spots nearer than that, `closer_slack` is how much nearer to the threat a
+## spot may be than the soldier, and a non-zero `ahead` (flat unit vector) keeps only spots
+## within AHEAD_COS of that direction: together they find a cover-to-cover hop (min 15 m, any
+## slack) rather than a place to hide where the soldier already is.
+static func find_cover(world: World3D, from_feet: Vector3, threat: Vector3, max_dist: float, claimant: int = 0,
+		min_dist: float = 0.0, closer_slack: float = CLOSER_SLACK, ahead: Vector3 = Vector3.ZERO) -> CoverFinder.Spot:
 	var spot := Spot.new()
 	spot.threat = threat
 	_prune_claims()
 	var flat_from := Vector2(from_feet.x, from_feet.z)
 	var flat_threat := Vector2(threat.x, threat.z)
 	var threat_dist := flat_from.distance_to(flat_threat)
-	var candidates: Array[Vector3] = []
-	_obstacle_candidates(candidates, from_feet, threat, max_dist)
+	var from_obstacles: Array[Vector3] = []
+	_obstacle_candidates(from_obstacles, from_feet, threat, max_dist)
+	var from_rings: Array[Vector3] = []
 	for radius in RING_RADII:
+		if radius > max_dist:
+			break
 		for i in range(RING_SAMPLES):
 			var a := TAU * float(i) / float(RING_SAMPLES)
-			candidates.append(from_feet + Vector3(cos(a), 0.0, sin(a)) * radius)
-	var kept: Array[Vector3] = []
-	for c in candidates:
+			from_rings.append(from_feet + Vector3(cos(a), 0.0, sin(a)) * radius)
+	var by_distance := func(a: Vector3, b: Vector3) -> bool:
+		return Vector2(a.x, a.z).distance_squared_to(flat_from) < Vector2(b.x, b.z).distance_squared_to(flat_from)
+	var keep := func(c: Vector3) -> bool:
 		var flat_c := Vector2(c.x, c.z)
-		if flat_c.distance_to(flat_from) > max_dist:
-			continue
-		if flat_c.distance_to(flat_threat) < threat_dist - CLOSER_SLACK:
-			continue
-		if _claimed_by_other(claimant, c):
-			continue
-		kept.append(c)
-	kept.sort_custom(func(a: Vector3, b: Vector3) -> bool:
-		return Vector2(a.x, a.z).distance_squared_to(flat_from) < Vector2(b.x, b.z).distance_squared_to(flat_from))
-	if kept.size() > MAX_CANDIDATES:
-		kept.resize(MAX_CANDIDATES)
+		var d := flat_c.distance_to(flat_from)
+		if d > max_dist or d < min_dist:
+			return false
+		if flat_c.distance_to(flat_threat) < threat_dist - closer_slack:
+			return false
+		if ahead != Vector3.ZERO and (flat_c - flat_from).normalized().dot(Vector2(ahead.x, ahead.z)) < AHEAD_COS:
+			return false
+		return not _claimed_by_other(claimant, c)
+	var obstacles: Array[Vector3] = []
+	for c in from_obstacles:
+		if keep.call(c):
+			obstacles.append(c)
+	obstacles.sort_custom(by_distance)
+	if obstacles.size() > OBSTACLE_SLOTS:
+		obstacles.resize(OBSTACLE_SLOTS)
+	var rings: Array[Vector3] = []
+	for c in from_rings:
+		if keep.call(c):
+			rings.append(c)
+	rings.sort_custom(by_distance)
+	var ring_budget := MAX_CANDIDATES - obstacles.size()
+	var kept: Array[Vector3] = obstacles.duplicate()
+	if rings.size() <= ring_budget:
+		kept.append_array(rings)
+	else:
+		for i in range(ring_budget):  # Spread over the whole distance range, not just the nearest
+			kept.append(rings[int(float(i) * float(rings.size()) / float(ring_budget))])
+	kept.sort_custom(by_distance)
 	var space := world.direct_space_state
 	for c in kept:
 		var ground := _snap_to_ground(space, c, from_feet)
@@ -106,6 +138,7 @@ static func find_cover(world: World3D, from_feet: Vector3, threat: Vector3, max_
 static func is_covered(world: World3D, feet: Vector3, threat: Vector3, max_gap: float = INF) -> bool:
 	var chest := feet + Vector3(0.0, CHEST_ABOVE_FEET, 0.0)
 	var query := PhysicsRayQueryParameters3D.create(chest, threat, WORLD_MASK)
+	rays_cast += 1
 	var hit := world.direct_space_state.intersect_ray(query)
 	if hit.is_empty():
 		return false
@@ -126,6 +159,7 @@ static func find_peek(world: World3D, cover_feet: Vector3, threat: Vector3) -> C
 		if _inside_body(space, feet):
 			continue
 		var query := PhysicsRayQueryParameters3D.create(feet + Vector3(0.0, EYE_ABOVE_FEET, 0.0), threat, WORLD_MASK)
+		rays_cast += 1
 		if space.intersect_ray(query).is_empty():
 			spot.found = true
 			spot.has_peek = true
@@ -195,6 +229,7 @@ static func _obstacle_candidates(out: Array[Vector3], from_feet: Vector3, threat
 static func _snap_to_ground(space: PhysicsDirectSpaceState3D, c: Vector3, from_feet: Vector3) -> Dictionary:
 	var top := Vector3(c.x, from_feet.y + 3.0, c.z)
 	var query := PhysicsRayQueryParameters3D.create(top, Vector3(c.x, from_feet.y - 3.0, c.z), WORLD_MASK)
+	rays_cast += 1
 	var hit := space.intersect_ray(query)
 	if hit.is_empty():
 		return {}
@@ -212,6 +247,7 @@ static func _inside_body(space: PhysicsDirectSpaceState3D, feet: Vector3) -> boo
 	var query := PhysicsPointQueryParameters3D.new()
 	query.position = feet + Vector3(0.0, CHEST_ABOVE_FEET, 0.0)
 	query.collision_mask = WORLD_MASK
+	rays_cast += 1
 	return not space.intersect_point(query, 1).is_empty()
 
 

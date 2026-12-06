@@ -263,8 +263,9 @@ Scene: [`game_hud.tscn`](../godot/scenes/ui/game_hud.tscn) (`CanvasLayer`)
   `!! STALL !!`).
 - **Prompts:** `[E] Enter <vehicle_name>` when the 6 m interaction ray finds a vehicle; a
   controls hint bottom-left.
-- **Hit flash:** when your soldier takes non-lethal damage the whole screen flashes red for
-  2 rendered frames (`DamageOverlay`, [`damage_overlay.gd`](../godot/scripts/ui/damage_overlay.gd),
+- **Hit flash:** when your soldier takes non-lethal damage the whole screen flashes red (a
+  0.6 alpha red tint plus a stronger red edge vignette) for at least 2 rendered frames and at least
+  40 ms, so 5 frames at 120 Hz (`DamageOverlay`, [`damage_overlay.gd`](../godot/scripts/ui/damage_overlay.gd),
   the HUD's last child, so under every menu). Vehicle hull hits do not flash.
 - **Death view:** on death the red stays and fades to black over 1 s, showing `YOU DIED` and
   `KILLED BY <name>` (`(TEAMMATE)` for a team kill; nothing for a suicide or an unknown
@@ -587,8 +588,9 @@ until the suppression has worn off. Every rifle shot draws a tracer.
 `TracerPool` (one per map, created on the first shot, a node in the group `tracer_pool`) draws
 a short bright streak for every rifle shot, human or bot. It is visual only (no physics, no
 damage). A streak grows out of the muzzle, flies at 750 m/s along the shot line and fades at
-the far end; the head is slightly wider than the tail. USMC tracers are red and OPFOR green,
-both unshaded and additive, lightened toward white for a hot core. At most 96 streaks exist: a
+the far end; the head is slightly wider than the tail. USMC tracers are red-orange and OPFOR a saturated green
+(0.25, 1, 0.25), both unshaded and additive, 5 cm wide, lightened only slightly toward white
+so the colour still reads in daylight and at range. At most 96 streaks exist: a
 ring buffer reuses the oldest, nothing is allocated while firing, and the pool stops processing
 when none is active. `TracerPool.enabled` is a static kill-switch (no setting in the UI yet).
 Vehicle guns already draw their own shells and are untouched.
@@ -682,9 +684,10 @@ aim cone times (1 + 1.5 v); pause between bursts times (1 + 3 v); burst length c
 30 m from its target, a bot at 0.9 fires about a quarter of what an unsuppressed one does.
 
 **Return to cover.** A suppressed bot with a known threat asks `CoverFinder` for the nearest
-spot within 20 m that hides it from the shooter. The finder takes candidates behind obstacles in
-the `cover` group (rocks, berms and bunkers; sandbags are too low) plus rings round the bot,
-tests at most 16 with a few rays each, and rejects a spot more than 2 m nearer the threat than
+spot within 60 m (`COVER_SEARCH_DIST`) that hides it from the shooter. The finder takes candidates behind obstacles in
+the `cover` group (rocks, berms and bunkers; sandbags are too low) plus rings round the bot
+(5 to 60 m; obstacles first, the far rings sampled evenly), tests at most 16 with a few rays each
+(about 50 rays a search however wide it looks), and rejects a spot more than 2 m nearer the threat than
 the bot, so a bot hides sideways or back, never forward. There is a global search quota of one
 a physics tick and a 1.5 s retry per bot. The bot then:
 
@@ -692,18 +695,42 @@ a physics tick and a 1.5 s retry per bot. The bot then:
    and holds for 2.5 to 4 s (longer when more suppressed, up to 6 s);
 2. **PEEK**: steps to a peek point, fires one reduced burst at what it sees (or blind with a
    wide cone if there is room ahead), and goes back, for 1.8 s;
-3. repeats until it recovers, or until it has been pinned for 12 s (`MAX_PINNED`), when it
-   leaves cover for good and will not hide again for 8 s (`COVER_COOLDOWN`).
+3. repeats until it recovers. If an enemy is still in range then, or it has been pinned for 12 s
+   (`MAX_PINNED`), it stays in cover as an engaged bot (below); with no enemy to fight, a 12 s
+   pin makes it leave cover and not hide again for 8 s (`COVER_COOLDOWN`).
 
 A pinned bot therefore fires sparsely: about two rounds in eight seconds from one peek. The
 knobs are `PEEK_MIN`, `PEEK_MAX`, `SUPP_PAUSE_GAIN` and `SUPP_BURST_CUT` in `BotBrain`. If the
 threat moves more than 10 m the bot looks for a new spot. A bot already in cover when it is
 suppressed holds where it stands.
 
+**Fighting from cover.** A bot with a living enemy in range (`engage_range`, seen in the last 4 s,
+not closer than 8 m) and cover within 25 m (`ENGAGE_COVER_DIST`) goes to that cover and stays
+tethered to it (`TETHER`, 3.5 m with the peek point) instead of charging. It hides 1 to 3 s
+(`ENGAGE_HIDE_MIN`/`MAX`, longer when suppressed), steps to the peek point, fires one burst
+(reaction and aim as for any peek) and goes back. It keeps its enemy while it fights, so hiding does
+not make it pick a new one every second. It leaves cover only when:
+
+- there is no enemy in range any more;
+- its squad orders it to `BOUND` (a mover moves from cover to cover, the others hold);
+- 20 s (`STALEMATE`) pass in engaged cover with nobody shooting at it: it moves to the next cover
+  8 to 35 m nearer the enemy, and with none it gives the tether up for 8 s and charges the old way;
+- it cannot reach the cover in 8 s (cooldown, old behaviour).
+
+With no cover within 25 m the old behaviour applies (charge to 7 m, then strafe).
+
+**Cover-to-cover hops.** Heading for a goal (the enemy, a flag, a squad leader's objective) that is 40
+to 200 m away, with an enemy known (seen, a squad contact, or within 120 m) or at least three cover
+obstacles within 60 m of the goal, a bot moves in hops: `CoverFinder` picks a spot that hides it
+from the goal, 15 to 40 m ahead within 60 degrees of the direction of travel; the bot dashes
+there, pauses 1 to 2.5 s, and picks the next. Beyond 200 m it runs straight, and with no cover
+to hop to it runs straight too. A squad's leader hops while the others keep their slots.
+
 **How the three fit together.**
 
 - Cover wins over orders. A suppressed bot in TAKE_COVER or PEEK ignores `BOUND`, `MOVE` and
-  `OVERWATCH` until it has recovered, so a squad order never drags a pinned bot out of cover.
+  `OVERWATCH` until it has recovered, so a squad order never drags a pinned bot out of cover. An
+  engaged bot yields only to `BOUND`.
 - Suppressed members are ranked last as movers, and a suppressed mover counts as arrived, so a
   bound does not wait for it.
 - A fire team that is suppressed cannot overwatch at full rate: its fire goes through the same
@@ -767,7 +794,7 @@ be re-checked, see CREDITS.md. No in-match music yet.
 | Explosion | `explosion_heavy` (radius 12 m or more), `explosion_rocket` (smaller) | SFX | Played in `Explosion.detonate`, so rockets, bombs and tank shells share it |
 | Vehicle destroyed | `explosion_heavy` | SFX | Once, when its health runs out |
 | Bullet impact | `bullet_impact_sand`, `bullet_impact_metal` | SFX | Metal for vehicles, loose bodies, group `metal` or meta `material = metal`; soldiers have the hit sound instead. Jet cannon impacts play at -6 dB |
-| Footstep | `footstep_sand` | SFX | By distance: stride 2.0 m walking, 3.0 m sprinting, 1.4 m crouched (-4 dB). Bots -3 dB and silent beyond 60 m. None airborne, in a vehicle, dead or below 0.8 m/s |
+| Footstep | `footstep_sand` | SFX | By distance: stride 2.0 m walking, 3.0 m sprinting, 1.4 m crouched (-4 dB more). All footsteps -4 dB (`Sfx.FOOTSTEP_TRIM_DB`). Bots -3 dB and silent beyond 60 m. None airborne, in a vehicle, dead or below 0.8 m/s |
 | Soldier hit | `soldier_hit` | SFX | Flat for the local player, positional for bots |
 | Soldier death | `soldier_death` (the hit takes at pitch 0.8) | SFX | Flat for the local player, positional for bots |
 | Engine loops | `loop_tank_engine`, `loop_hmmwv_engine`, `loop_heli_rotor`, `loop_jet_engine` | SFX | 150 m range on the ground, 250 m in the air. Heard when crewed or moving faster than 1 m/s (rotor: engine power above 0.05; jet: throttle above 0.02 or moving). Volume and pitch follow speed and throttle |
