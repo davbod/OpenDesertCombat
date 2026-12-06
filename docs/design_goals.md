@@ -63,16 +63,16 @@ tension. It is a gameplay target, not a blueprint.
 
 ## Gap Analysis vs. Reference
 
-*Updated 2026-11-27, end of Sprint 4.2; counter-loop and ticket bleed after the Hardening
-combat fixes.*
+*Updated 2026-12-06: master plus the open pull-request stack (#15–#23), single-player against
+bots.*
 
 | Pillar | Already built | Missing |
 |---|---|---|
-| Combined arms | Infantry, utility vehicle, attack helicopter, jet, tank; 4 kits | Kit weapons and gadgets (all kits carry the same rifle + RPG; only health and speed differ), AA vehicle/emplacement, transport helicopter, multi-seat vehicles, AT mines/C4 |
-| Air superiority | Helicopter + rockets; jet (lift/stall model, cannon, bombs, runway takeoff) | AA counter, OPFOR airframes, landing/rearm on the runway |
-| Big desert maps | 8 × 8 km flat test map with two main bases 400 m apart and two flags | Heightmap terrain, an original large map, map overview / minimap, out-of-bounds |
-| Conquest tension | Red vs blue teams; flags that neutralise then capture; uncapturable main bases; spawning at held flags; vehicles that belong to flags; ticket bleed that grows with the flag lead, and death cost; respawn timer; per-player score | Opponents (bots, multiplayer), scoreboard, end-of-round screen, bleed tuned on a full-size map |
-| Readable combat | Team-coloured flags and uniforms, capture HUD, tracers, explosion flashes | Particles, audio, soldier and vehicle models with clear silhouettes, IFF markers, minimap |
+| Combined arms | Infantry in 4 kits with each team's rifle (M16A2 / AKM) and an anti-armour launcher for the Engineer (SMAW / RPG-7); utility vehicle, tank, LAV-25 and BTR-60PB APCs with six seats, attack helicopter, jet; bot squads ride APCs to far flags | AA vehicle and emplacements, transport helicopter, Medic and Sniper weapons, gadgets (AT mines, C4, grenades, medkits); bots never use launchers, man a gun or drive anything but the APC |
+| Air superiority | An attack helicopter per team with rockets; a jet (lift/stall model, cannon, bombs, runway take-off) | AA counter, an OPFOR jet, landing and rearming on the runway |
+| Big desert maps | Desert Outpost, an original graybox: generated hills, ridges and wadis, main bases 2.8 km apart, five flags, a town and walled compounds; the 8 × 8 km test map; a map overview on the deploy screen | Sculpted and painted terrain (Terrain3D), HUD minimap, out-of-bounds zone |
+| Conquest tension | Red vs blue teams; flags that neutralise then capture; uncapturable main bases; spawning at held flags; vehicles that belong to flags; ticket bleed that grows with the flag lead, and death cost; respawn timer; scoreboard and round end; bots that fill both teams and fight in squads | Multiplayer; bleed rate and vehicle mix tuned on Desert Outpost |
+| Readable combat | Team-coloured flags, uniforms, patches and tracers; hit flash and death fade; positional sound (draft files); low-poly weapon and class models; suppression vignette and whiz-by | Particle effects, real soldier and vehicle models with animations, IFF markers, HUD minimap |
 
 **Counter-loop status** (pillar 1):
 
@@ -80,15 +80,16 @@ combat fixes.*
 |---|---|
 | AA beats air | ❌ No AA yet |
 | Air beats armour | ✅ Helicopter rockets, jet bombs |
-| Armour beats infantry | ✅ Tank HE shell: a direct hit or a shell within ≈ 2 m kills a soldier |
-| Infantry beats armour | ✅ RPG (AT mines / C4 not yet) |
-| Infantry vs infantry | ✅ Rifle (3–5 hits kill, by kit health; 4 for a 100 hp soldier) and RPG |
+| Armour beats infantry | ✅ Tank HE shell (a direct hit or a shell within ≈ 2 m kills a soldier); APC guns (LAV-25 25 mm cannon, BTR-60PB heavy machine gun) |
+| Infantry beats armour | ✅ SMAW / RPG-7 on the Engineer (bots do not use them yet; no AT mines or C4) |
+| Infantry vs infantry | ✅ M16A2 (burst) / AKM (auto) rifles and the launchers; 3–5 hits kill, by kit health |
 
 ## Asset Sourcing
 
 | Need | Approach |
 |---|---|
 | Vehicles & weapons | Original low/mid-poly models (Blender), or CC0 bases (e.g. Kenney, Quaternius) modified for ODC |
+| Soldiers | Rigged, animated characters (idle, walk, run, aim, death) with team uniforms and class gear: CC0 / CC-BY bases or original Blender models, decision pending (see the roadmap's C1). Today's soldiers are primitives built in code |
 | Terrain | Procedurally generated or hand-sculpted heightmaps; CC0 textures (e.g. Poly Haven, ambientCG) |
 | Audio | Self-recorded / synthesised, or CC0 / CC-BY libraries with attribution tracked in `godot/assets/audio/CREDITS.md`. The current sounds are AI-generated drafts with an unconfirmed model and licence, to be replaced or cleared |
 | Maps | Original layouts designed around these pillars, not traced from existing games |
