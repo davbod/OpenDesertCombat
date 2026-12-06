@@ -52,6 +52,8 @@ var _team_material: StandardMaterial3D = null
 var _brain: BotBrain = null
 var view_model: WeaponModelView = null  ## First-person weapon on the camera (humans only)
 var carried_model: WeaponModelCarried = null  ## The weapon others see this soldier holding
+var body_model: SoldierModel = null  ## The uniform and class gear others see (hidden for the local player)
+var _body_model_key: String = ""
 var suppression: Suppression = null  ## How pinned down this soldier is; bots read it; for the local human the HUD vignette shows it
 
 ## Every rifle shot, human or bot: where the muzzle ray started, where it ended, and what it hit (or null).
@@ -97,6 +99,7 @@ func _ready() -> void:
 	if hud:
 		hud.set_local_player(self)
 	_apply_team_visuals()
+	_apply_body_model()
 
 	if is_bot:
 		# A bot never owns the view or the HUD, and takes no view settings
@@ -147,6 +150,26 @@ func set_team(new_team: int) -> void:
 		carried_model.refresh()
 	if view_model:
 		view_model.refresh()
+
+
+## The body others see: the team's uniform with the class's gear. Rebuilt only when the team or
+## the kit changed. The local player's own body is never drawn in their view (the camera sits
+## in the head), so theirs stays hidden; the old capsule is hidden for everyone.
+func _apply_body_model() -> void:
+	var key := "%d:%d" % [team, active_kit_id]
+	if body_model != null and is_instance_valid(body_model) and key == _body_model_key:
+		return
+	if body_model != null and is_instance_valid(body_model):
+		remove_child(body_model)
+		body_model.queue_free()
+	_body_model_key = key
+	body_model = SoldierModel.build(active_kit_id, team)
+	add_child(body_model)
+	body_model.attach(self)
+	body_model.visible = is_bot
+	var capsule := get_node_or_null("PlayerMesh") as MeshInstance3D
+	if capsule:
+		capsule.visible = false
 
 
 func _apply_team_visuals() -> void:
@@ -589,6 +612,7 @@ func _take_out_of_world() -> void:
 func spawn_at(xform: Transform3D, new_team: int, kit_id: int) -> void:
 	set_team(new_team)
 	active_kit_id = kit_id
+	_apply_body_model()
 	var kit := Kits.get_kit(kit_id)
 	speed_multiplier = kit.get("speed", 1.0) as float
 	if health_component:
