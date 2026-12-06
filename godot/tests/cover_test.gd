@@ -41,6 +41,10 @@ func _run() -> void:
 	await _test_live_cover()
 	await _test_orders()
 	await _test_area_fire()
+	await _test_engage_tether()
+	await _test_no_cover_charges()
+	await _test_hops()
+	await _test_search_budget()
 	CoverFinder.clear_claims()
 	_finish()
 
@@ -182,11 +186,10 @@ func _test_live_cover() -> void:
 	var pinned_left := -1.0
 	var pinned_reentered := -1.0
 	var shots_at_8 := -1
-	var shots_at_left := -1
 	var control_at_8 := -1
 	var natural_left := -1.0
 	var natural_low := -1.0
-	while t < 12.6 + CoverFinder_cooldown():
+	while t < BotBrain.MAX_PINNED + 4.0:
 		await _ticks(6)
 		t += 0.1
 		var ns := natural._brain.state
@@ -208,7 +211,6 @@ func _test_live_cover() -> void:
 			pinned_peeked = t
 		if pinned_entered >= 0.0 and pinned_left < 0.0 and not p_cover:
 			pinned_left = t
-			shots_at_left = shots[1]
 		if pinned_left >= 0.0 and pinned_reentered < 0.0 and p_cover:
 			pinned_reentered = t
 		if shots_at_8 < 0 and t >= 8.0:
@@ -220,16 +222,24 @@ func _test_live_cover() -> void:
 	_check(natural_state_cover, "a bot at 0.8 goes into TAKE_COVER")
 	_check(natural_covered, "at a spot where is_covered is true")
 	_check(natural_in_cover, "and its suppression reports in_cover")
-	_check(natural_low >= 0.0 and natural_left >= 0.0 and natural_left - natural_low <= 6.0, "it leaves cover within 6 s of the value dropping under 0.2 (low at %.1f s, left at %.1f s)" % [natural_low, natural_left])
+	_check(natural_low >= 0.0, "its suppression decays under 0.2 (at %.1f s)" % natural_low)
+	_check(natural_left < 0.0 and natural._brain._cover_engage, "the enemy is still in range, so it stays in cover as an engaged bot instead of charging out")
 	_check(pinned_entered >= 0.0 and pinned_entered < 6.0, "a pinned bot is in cover within 6 s (%.1f s)" % pinned_entered)
 	_check(pinned_peeked >= 0.0 and pinned_peeked - pinned_entered <= BotBrain.MAX_HIDE + 3.0, "it peeks at least once (at %.1f s)" % pinned_peeked)
 	_check(shots_at_8 >= 0 and shots_at_8 < control_at_8, "it fires fewer rounds in 8 s than an unsuppressed bot (%d vs %d)" % [shots_at_8, control_at_8])
-	_check(shots_at_left > 0, "but not never: it fired blind or peeking bursts while pinned (%d rounds)" % shots_at_left)
-	_check(pinned_left >= 0.0 and pinned_left - pinned_entered <= BotBrain.MAX_PINNED + 0.6, "pinned at 1.0 it leaves cover after MAX_PINNED (%.1f s in cover)" % (pinned_left - pinned_entered))
-	_check(pinned_reentered < 0.0, "and does not go back for COVER_COOLDOWN (re-entered: %.1f)" % pinned_reentered)
-	_free_layout(control_l)
-	_free_layout(pinned_l)
+	_check(shots[1] > 0, "but not never: it fired peeking or blind bursts while pinned (%d rounds)" % shots[1])
+	_check(pinned_left < 0.0 and pinned._brain._cover_engage, "pinned at 1.0 past MAX_PINNED it stays in cover and fights (engaged), it does not run into the open")
+	_free_layout(control_l)  # No other enemy may take over as its target
 	_free_layout(natural_l)
+	_remove(pinned_l["target"] as Node)
+	var t_gone := 0.0
+	while t_gone < 3.0 and pinned._brain._cover_mode != BotBrain.CoverMode.NONE:
+		await _ticks(6)
+		t_gone += 0.1
+	_check(pinned._brain._cover_mode == BotBrain.CoverMode.NONE, "with its enemy gone it leaves cover (%.1f s)" % t_gone)
+	_remove(pinned_l["bot"] as Node)
+	if pinned_l["box"]:
+		_remove_node(pinned_l["box"] as Node)
 
 
 func CoverFinder_cooldown() -> float:
@@ -319,6 +329,171 @@ func _test_area_fire() -> void:
 	_check(shots[0] == before, "with a wall 5 m ahead it does not (%d new shots)" % (shots[0] - before))
 	_remove(bot)
 	_remove_node(wall)
+
+
+# --- Engagement from cover, hops, budget ---
+
+## An enemy 50 m ahead in the open, two boxes of cover to the bot's side: it takes the near one,
+## stays tethered to it while peeking in short bursts, hides 1-3 s between peeks, never closes on
+## the enemy, and after STALEMATE seconds of nobody shooting at it moves on to the next cover.
+func _test_engage_tether() -> void:
+	print("\n-- Engaged: tethered to cover, peeks fire then hide, a stalemate moves on to the next cover")
+	var base := FIELD
+	var target := _make_target(base + Vector3(0, 0, -50))
+	var box1 := _make_box(base + Vector3(8, 0, 0), Vector3(4.0, 2.5, 1.0), true)
+	var box2 := _make_box(base + Vector3(-8, 0, -22), Vector3(4.0, 2.5, 1.0), true)
+	var bot := await _new_bot(base, 0.0, 41)
+	var brain := bot._brain
+	var shots: Array = [0, 0]  # while peeking, while hiding
+	bot.weapons.fired.connect(func(_s: int) -> void: shots[0 if brain.state == BotBrain.State.PEEK else 1] += 1)
+	var t := 0.0
+	var worst_tether := 0.0
+	var arrived_samples := 0
+	var peeks := 0
+	var prev_peek := false
+	var hide_start := -1.0
+	var hide_lengths: Array[float] = []
+	var min_gap := INF
+	var first_cover := Vector3.INF
+	var second_cover := Vector3.INF
+	var engaged_seen := false
+	while t < 26.0:
+		await _ticks(6)
+		t += 0.1
+		min_gap = minf(min_gap, _flat_between(bot.global_position, target.global_position))
+		if brain._cover_mode == BotBrain.CoverMode.NONE or brain._cover == null:
+			continue
+		engaged_seen = engaged_seen or brain._cover_engage
+		if first_cover == Vector3.INF:
+			first_cover = brain._cover.point
+		elif second_cover == Vector3.INF and _flat_between(brain._cover.point, first_cover) > 5.0:
+			second_cover = brain._cover.point
+			break
+		if brain._cover_arrived:
+			arrived_samples += 1
+			worst_tether = maxf(worst_tether, _flat_between(bot.global_position, brain._cover.point))
+			var peeking: bool = brain.state == BotBrain.State.PEEK
+			if peeking and not prev_peek:
+				peeks += 1
+				if hide_start >= 0.0:
+					hide_lengths.append(t - hide_start)
+			if not peeking and prev_peek:
+				hide_start = t
+			if hide_start < 0.0:
+				hide_start = t
+			prev_peek = peeking
+		else:
+			prev_peek = false
+	_check(engaged_seen and first_cover != Vector3.INF, "an enemy in range and cover close by put it in engaged cover")
+	_check(arrived_samples > 50 and worst_tether <= BotBrain.TETHER, "it stayed within the tether of its cover spot (worst %.2f m of %.1f, %d samples)" % [worst_tether, BotBrain.TETHER, arrived_samples])
+	_check(peeks >= 3, "it peeked at least 3 times (%d)" % peeks)
+	var hide_ok := not hide_lengths.is_empty()
+	for h in hide_lengths:
+		hide_ok = hide_ok and h >= 0.8 and h <= 5.5
+	_check(hide_ok, "it hid between peeks for about 1-3 s %s" % [hide_lengths])
+	_check(shots[0] > 0 and shots[1] <= shots[0] / 4, "its rounds went out while peeking, not while hiding (%d peeking, %d hiding)" % [shots[0], shots[1]])
+	_check(min_gap >= 50.0 - 12.0, "it never charged across the open at the enemy (closest %.1f m of 50)" % min_gap)
+	_check(second_cover != Vector3.INF and t >= BotBrain.STALEMATE and t < BotBrain.STALEMATE + 6.0, "after the %.0f s stalemate it moved to the next cover at %.1f s" % [BotBrain.STALEMATE, t])
+	if second_cover != Vector3.INF:
+		_check(_flat_between(second_cover, target.global_position) < _flat_between(first_cover, target.global_position) - 5.0, "the next cover is nearer the enemy")
+	_remove(bot)
+	_remove(target)
+	_remove_node(box1)
+	_remove_node(box2)
+	await _ticks(3)
+
+
+## No cover anywhere: the old charge. It closes to the stand-off distance.
+func _test_no_cover_charges() -> void:
+	print("\n-- No cover in reach: the old behaviour (it charges and strafes)")
+	var target := _make_target(FIELD + Vector3(0, 0, -45))
+	var bot := await _new_bot(FIELD, 0.0, 42)
+	var t := 0.0
+	var closest := INF
+	var cover_seen := false
+	while t < 14.0:
+		await _ticks(6)
+		t += 0.1
+		closest = minf(closest, _flat_between(bot.global_position, target.global_position))
+		cover_seen = cover_seen or bot._brain._cover_mode != BotBrain.CoverMode.NONE
+	_check(not cover_seen and closest < 12.0, "with nothing to hide behind it closed to %.1f m without taking cover" % closest)
+	_remove(bot)
+	_remove(target)
+	await _ticks(3)
+
+
+## A lone bot 190 m from an enemy it cannot yet fight, with cover boxes on the way and round the
+## enemy, moves in hops of 15-40 m with pauses; one on a bare lane runs straight. One lane at a
+## time, so the two bots never pick each other's enemy.
+func _test_hops() -> void:
+	print("\n-- Cover-to-cover hops toward a distant enemy, a straight run on a bare lane")
+	var a := await _hop_lane(true, 43)
+	var b := await _hop_lane(false, 44)
+	var lengths_ok := not (a["lengths"] as Array).is_empty()
+	for l: float in a["lengths"]:
+		lengths_ok = lengths_ok and l >= BotBrain.HOP_MIN - 3.0 and l <= BotBrain.HOP_MAX + 3.0
+	_check((a["hops"] as int) >= 2, "the bot with cover on its way made %d hops" % a["hops"])
+	_check(lengths_ok, "each hop was 15-40 m %s" % [a["lengths"]])
+	_check((a["pause"] as float) >= 1.0, "it paused in cover between hops (%.1f s)" % a["pause"])
+	_check((a["progress"] as float) >= 50.0, "and still made progress toward the enemy (%.0f m)" % a["progress"])
+	_check((b["hops"] as int) == 0 and (b["progress"] as float) >= (a["progress"] as float), "the bot on the bare lane never hopped and ran at least as far (%.0f m vs %.0f m)" % [b["progress"], a["progress"]])
+
+
+func _hop_lane(with_cover: bool, seed_value: int) -> Dictionary:
+	var boxes: Array[StaticBody3D] = []
+	if with_cover:
+		for z: float in [-35.0, -70.0, -105.0, -140.0, -175.0]:
+			boxes.append(_make_box(FIELD + Vector3(0, 0, z), Vector3(4.0, 2.5, 1.0), true))
+		boxes.append(_make_box(FIELD + Vector3(10, 0, -185), Vector3(4.0, 2.5, 1.0), true))  # A town's worth round the enemy
+	var target := _make_target(FIELD + Vector3(0, 0, -190))
+	var bot := await _new_bot(FIELD, 0.0, seed_value)
+	var hops := 0
+	var pause_time := 0.0
+	var lengths: Array[float] = []
+	var last_point := Vector3.INF
+	var t := 0.0
+	var start := _flat_between(bot.global_position, target.global_position)
+	while t < 22.0:
+		await _ticks(6)
+		t += 0.1
+		var hp: Vector3 = bot._brain._hop_point
+		if hp != Vector3.INF and hp != last_point:
+			last_point = hp
+			hops += 1
+			lengths.append(_flat_between(hp, bot.global_position))
+		if bot._brain._hop_holding:
+			pause_time += 0.1
+	var progress := start - _flat_between(bot.global_position, target.global_position)
+	_remove(bot)
+	_remove(target)
+	for box in boxes:
+		_remove_node(box)
+	await _ticks(3)
+	return {"hops": hops, "lengths": lengths, "pause": pause_time, "progress": progress}
+
+
+## A wide search stays inside the ray budget, and one search at most is granted per physics tick.
+func _test_search_budget() -> void:
+	print("\n-- A 60 m search stays within the ray budget")
+	var boxes: Array[StaticBody3D] = []
+	for i in range(14):
+		boxes.append(_make_box(FIELD + Vector3(-50.0 + 8.0 * float(i), 0, -10.0 - 4.0 * float(i % 5)), Vector3(3.0, 2.0, 1.0), true))
+	await _ticks(2)
+	var before := CoverFinder.rays_cast
+	var spot := CoverFinder.find_cover(_world(), FIELD, FIELD + Vector3(0, 1.5, 80), CoverFinder.SEARCH_DIST_MAX)
+	var used := CoverFinder.rays_cast - before
+	_check(used <= 60, "a search over %.0f m used %d rays (at most 60, found %s)" % [CoverFinder.SEARCH_DIST_MAX, used, str(spot.found)])
+	var open_before := CoverFinder.rays_cast
+	CoverFinder.find_cover(_world(), FIELD + Vector3(300, 0, 0), FIELD + Vector3(300, 1.5, 80), CoverFinder.SEARCH_DIST_MAX)
+	_check(CoverFinder.rays_cast - open_before <= 60, "so did a fruitless one on open ground (%d rays)" % (CoverFinder.rays_cast - open_before))
+	var grants := 0
+	for i in range(5):
+		if CoverFinder.try_begin_search():
+			grants += 1
+	_check(grants == CoverFinder.SEARCHES_PER_TICK, "one tick grants %d search (%d)" % [CoverFinder.SEARCHES_PER_TICK, grants])
+	for b in boxes:
+		_remove_node(b)
+	await _ticks(3)
 
 
 # --- Helpers ---

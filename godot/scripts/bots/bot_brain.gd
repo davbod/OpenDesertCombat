@@ -40,7 +40,31 @@ const AREA_FIRE_PAUSE_SCALE: float = 1.5
 const AREA_FIRE_CLEAR: float = 15.0
 const COVER_ARRIVE: float = 1.0
 const COVER_RETRY: float = 1.5
-const COVER_SEARCH_DIST: float = 20.0
+const COVER_SEARCH_DIST: float = 60.0  ## How far a suppressed bot looks for cover (was 20 m)
+const ENGAGE_COVER_DIST: float = 25.0  ## Cover this near is used to fight from, tethered
+const ENGAGE_MIN_DIST: float = 8.0  ## An enemy this close is fought where the bot stands, not run from
+const ENGAGE_MEMORY: float = 4.0  ## A target seen this recently still counts as in contact
+const ENGAGE_HYSTERESIS: float = 20.0  ## An engaged bot lets go of the fight only this far beyond engage_range
+const ENGAGE_HIDE_MIN: float = 1.0  ## Behind cover between peeks (scaled up when suppressed)
+const ENGAGE_HIDE_MAX: float = 3.0
+const ENGAGE_PEEK_TIME: float = 2.5  ## A peek ends after one burst, or this long
+const COVER_TRAVEL_TIMEOUT: float = 8.0  ## A bot that has not reached its cover by now gives up (cooldown)
+const STALEMATE: float = 20.0  ## Seconds in engaged cover without being shot at before it moves on
+const STALE_HOP_MIN: float = 8.0
+const STALE_HOP_MAX: float = 35.0
+const TETHER: float = 3.5  ## An engaged bot stays this close to its cover spot (peek point 2.5 m out, plus arrival and momentum)
+const HOP_MIN: float = 15.0  ## Cover-to-cover hops toward a goal are this long ...
+const HOP_MAX: float = 40.0
+const HOP_GOAL_MIN: float = 40.0  ## ... for goals between this far and HOP_RANGE; closer is the fight, farther is a run
+const HOP_RANGE: float = 200.0
+const HOP_PAUSE_MIN: float = 1.0
+const HOP_PAUSE_MAX: float = 2.5
+const HOP_RETRY: float = 2.0
+const HOP_ARRIVE: float = 1.5
+const HOP_TIMEOUT: float = 12.0
+const CLUSTER_RADIUS: float = 60.0  ## A goal with this much cover around it is worth hopping to
+const CLUSTER_MIN: int = 3
+const CLUSTER_REFRESH: float = 3.0
 const PEEK_MIN: float = 2.5
 const PEEK_MAX: float = 4.0
 const MAX_HIDE: float = 6.0
@@ -112,6 +136,20 @@ var _peek_left: float = 0.0
 var _squad_claim_point: Vector3 = Vector3.INF
 var _area_timer: float = 0.0
 var _area_clear: bool = false
+var _clock: float = 0.0
+var _cover_engage: bool = false  ## The cover was taken to fight from (not just to survive suppression)
+var _cover_engaged_for: float = 0.0
+var _cover_travel: float = 0.0
+var _peek_fired: int = 0
+var _hop_point: Vector3 = Vector3.INF  ## Feet position of the cover this bot is hopping to
+var _hop_pause: float = 0.0
+var _hop_retry: float = 0.0
+var _hop_travel: float = 0.0
+var _hop_last_call: float = -99.0
+var _hop_holding: bool = false  ## Set by _hop_toward: the bot is pausing in cover, not walking
+var _cluster_goal: Vector3 = Vector3.INF
+var _cluster_ok: bool = false
+var _cluster_at: float = -99.0
 
 
 func _init() -> void:
@@ -173,6 +211,16 @@ func reset() -> void:
 	_squad_claim_point = Vector3.INF
 	_area_timer = 0.0
 	_area_clear = false
+	_cover_engage = false
+	_cover_engaged_for = 0.0
+	_cover_travel = 0.0
+	_peek_fired = 0
+	_hop_point = Vector3.INF
+	_hop_pause = 0.0
+	_hop_retry = 0.0
+	_hop_travel = 0.0
+	_hop_holding = false
+	_cluster_goal = Vector3.INF
 	if body and is_instance_valid(body):
 		_stuck_origin = body.global_position
 		CoverFinder.release(body.get_instance_id())
@@ -188,6 +236,7 @@ func think(delta: float) -> void:
 	c.crouch = false
 	c.fire = false
 	_wants_move = false
+	_clock += delta
 
 	if body.weapons.active_slot != 0:
 		c.weapon_slot = 1  # Rifle only
@@ -335,10 +384,19 @@ func _update_target(delta: float) -> void:
 		_retarget_left = 0.0
 	if _target_p == null or _retarget_left <= 0.0:
 		_retarget_left = retarget_interval
-		pick_target()
+		if not _fight_locked():
+			pick_target()
 	target = _presence(_target_p) if _target_p else null
 	if target == null and (_flag == null or _retarget_left == retarget_interval):
 		_flag = _nearest_flag()
+
+
+## An engaged bot behind cover keeps its enemy: hidden, it cannot see that enemy, and picking
+## "the nearest one in sight" instead would swap its target (and its cover) every second.
+func _fight_locked() -> bool:
+	if not _cover_engage or _cover_mode == CoverMode.NONE or _target_p == null:
+		return false
+	return _engage_wanted(false, true)
 
 
 func _nearest_flag() -> CapturePoint:
@@ -491,11 +549,26 @@ func _think_patrol(delta: float) -> void:
 		return
 	if _flat_distance(_flag.global_position) <= FLAG_REACHED:
 		return
-	_walk_toward(_flag.global_position, delta)
+	_travel_toward(_flag.global_position, delta)
 
 
 func _think_hunt(delta: float) -> void:
-	_walk_toward(target.global_position, delta)
+	_travel_toward(target.global_position, delta)
+
+
+## Walks toward `goal`: in hops between cover points when that is wanted (see _hop_toward, which
+## looks at `hop_goal`, the far goal behind it, when given), else straight. `sprint` as _walk_toward.
+func _travel_toward(goal: Vector3, delta: float, sprint: int = -1, hop_goal: Vector3 = Vector3.INF) -> void:
+	var far := goal if hop_goal == Vector3.INF else hop_goal
+	var point := _hop_toward(far, delta)
+	if _hop_holding:
+		body.controls.crouch = true
+		_face_point(far, delta)
+		return
+	if point == far:
+		_walk_toward(goal, delta, sprint)
+	else:
+		_walk_toward(point, delta, 1)  # Dash between cover points
 
 
 ## Walk straight at a point, steering round whatever the whiskers see.
@@ -571,9 +644,16 @@ func _think_engage(delta: float) -> void:
 	# Turn to face the enemy first, charge in until close, then circle; never walk into something
 	var facing := residual < deg_to_rad(50.0)
 	if dist > STAND_OFF and facing and w.x == INF:
-		c.move = Vector2(0.0, -1.0)
-		_wants_move = true
-		c.sprint = dist > sprint_range
+		var point := _hop_toward(target.global_position, delta)
+		if _hop_holding:
+			pass  # Pausing in cover between hops: stand and shoot
+		elif point != target.global_position:
+			_move_local(point)  # Dash to the next cover point, still facing the enemy
+			c.sprint = true
+		else:
+			c.move = Vector2(0.0, -1.0)
+			_wants_move = true
+			c.sprint = dist > sprint_range
 	elif facing:
 		_strafe_left -= delta
 		var blocked := (w.y < INF and _strafe_dir < 0.0) or (w.z < INF and _strafe_dir > 0.0)
@@ -612,6 +692,8 @@ func _try_fire(delta: float, residual: float, pause_scale: float = 1.0, burst_ca
 ## Counts the rounds fired since last tick against the current burst; a finished burst starts
 ## the pause and re-rolls the aim offset for the next one.
 func _count_shots(weapon: WeaponState) -> void:
+	if _last_mag >= 0 and weapon.in_mag < _last_mag and state == State.PEEK:
+		_peek_fired += _last_mag - weapon.in_mag
 	if _last_mag >= 0 and weapon.in_mag < _last_mag and _burst_left > 0:
 		_burst_left = maxi(_burst_left - (_last_mag - weapon.in_mag), 0)
 		if _burst_left == 0:
@@ -635,7 +717,10 @@ func _think_formation_move(delta: float) -> void:
 	if order == null:
 		return
 	if _flat_distance(order.move_to) > FORMATION_ARRIVE:
-		_walk_toward(order.move_to, delta, 1 if order.sprint else 0)
+		var far := Vector3.INF  # The leader hops toward the objective, the others keep their slots
+		if squad != null and squad.has_objective and squad.leader() == body:
+			far = squad.objective
+		_travel_toward(order.move_to, delta, 1 if order.sprint else 0, far)
 	else:
 		_face_point(order.face, delta)
 
@@ -693,6 +778,11 @@ func _ray_clear(point: Vector3, length: float) -> bool:
 ## Walk toward `goal` without turning from `face`: the move is sideways or backwards as needed.
 func _strafe_toward(goal: Vector3, face: Vector3, delta: float) -> void:
 	_face_point(face, delta)
+	_move_local(goal)
+
+
+## Walk toward `goal` in the body's own frame, without turning.
+func _move_local(goal: Vector3) -> void:
 	var d := goal - body.global_position
 	d.y = 0.0
 	if d.length_squared() < 0.0001:
@@ -711,61 +801,253 @@ func _face_point(point: Vector3, delta: float) -> void:
 	_turn_to(atan2(-d.x, -d.z), 0.0, delta)
 
 
+# --- Cover-to-cover hops ---
+
+## Where to walk to reach `goal` now. For a goal HOP_GOAL_MIN..HOP_RANGE away, with an enemy known
+## or cover around the goal, it returns the next cover point toward it (HOP_MIN..HOP_MAX metres
+## ahead), and after arriving the bot pauses there (_hop_holding = true, returns `goal`) before the
+## next hop. Anything else, or no cover found, returns `goal` itself: far travel stays a straight
+## run, and so does a bot with no cover to hop to. Searches use the shared per-tick quota.
+func _hop_toward(goal: Vector3, delta: float) -> Vector3:
+	_hop_holding = false
+	if _clock - _hop_last_call > 0.5:
+		_hop_point = Vector3.INF  # Not hopping for a while: forget the old point
+		_hop_pause = 0.0
+	_hop_last_call = _clock
+	var flat := _flat_distance(goal)
+	if flat < HOP_GOAL_MIN or flat > HOP_RANGE or not _hop_context(goal):
+		_hop_point = Vector3.INF
+		_hop_pause = 0.0
+		return goal
+	_hop_retry -= delta
+	if _hop_pause > 0.0:
+		_hop_pause -= delta
+		_hop_holding = true
+		return goal
+	if _hop_point != Vector3.INF:
+		_hop_travel += delta
+		if _flat_distance(_hop_point) <= HOP_ARRIVE:
+			_hop_point = Vector3.INF
+			_hop_pause = rng.randf_range(HOP_PAUSE_MIN, HOP_PAUSE_MAX)
+			_hop_holding = true
+			return goal
+		if _hop_travel < HOP_TIMEOUT:
+			return _hop_point
+		_hop_point = Vector3.INF
+		_hop_retry = HOP_RETRY
+	if _hop_retry > 0.0 or not CoverFinder.try_begin_search():
+		return goal
+	var from := _feet()
+	var dir := Vector3(goal.x - from.x, 0.0, goal.z - from.z).normalized()
+	var threat := goal + Vector3(0.0, CoverFinder.EYE_ABOVE_FEET, 0.0)
+	var spot := CoverFinder.find_cover(body.get_world_3d(), from, threat, HOP_MAX, body.get_instance_id(), HOP_MIN, 1000.0, dir)
+	if not spot.found:
+		_hop_retry = HOP_RETRY
+		return goal
+	CoverFinder.claim(body.get_instance_id(), spot.point)
+	_hop_point = spot.point
+	_hop_travel = 0.0
+	return _hop_point
+
+
+## An enemy is known (a sighting, the squad's contact, or one within the squad's contact range)
+## or the goal has a town's worth of cover around it.
+func _hop_context(goal: Vector3) -> bool:
+	if _los and target != null:
+		return true
+	if squad != null and squad.has_contact():
+		return true
+	if target != null and _flat_distance(target.global_position) <= BotSquad.CONTACT_RANGE:
+		return true
+	return _cluster_near(goal)
+
+
+func _cluster_near(goal: Vector3) -> bool:
+	var flat := Vector2(goal.x - _cluster_goal.x, goal.z - _cluster_goal.z).length() if _cluster_goal != Vector3.INF else INF
+	if flat < 10.0 and _clock - _cluster_at < CLUSTER_REFRESH:
+		return _cluster_ok
+	_cluster_goal = goal
+	_cluster_at = _clock
+	var n := 0
+	for node in body.get_tree().get_nodes_in_group(CoverFinder.GROUP):
+		var obstacle := node as Node3D
+		if obstacle != null and Vector2(obstacle.global_position.x - goal.x, obstacle.global_position.z - goal.z).length() <= CLUSTER_RADIUS:
+			n += 1
+			if n >= CLUSTER_MIN:
+				break
+	_cluster_ok = n >= CLUSTER_MIN
+	return _cluster_ok
+
+
 # --- Cover ---
 
 func _feet() -> Vector3:
 	return body.global_position - Vector3(0.0, CoverFinder.FEET_BELOW_ORIGIN, 0.0)
 
 
-## Decides whether the bot is in cover mode this tick: enters it when suppressed and a spot
-## is found, and leaves it when the suppression has gone, after MAX_PINNED (then a cooldown),
-## or re-searches when the threat has moved far.
+## Decides whether the bot is in cover mode this tick. Two ways in: suppressed with a known
+## shooter (survive), or an enemy in range and cover within ENGAGE_COVER_DIST (fight from it:
+## tethered, peeking in short bursts). A suppressed bot whose suppression fades while an enemy is
+## still in range keeps its cover as an engaged one. Leaving: no enemy any more, or a bound order
+## (the squad moves this bot), or MAX_PINNED of pure suppression with nobody to fight; a
+## stalemate advances to the next cover instead (see _advance_cover).
 func _update_cover(delta: float) -> void:
 	_cover_cooldown = maxf(_cover_cooldown - delta, 0.0)
 	_cover_retry -= delta
 	var supp := body.suppression
 	if supp == null:
 		return
+	var order := current_order()
+	var bounding := order != null and order.kind == SquadOrder.Kind.BOUND
 	if _cover_mode != CoverMode.NONE:
-		_cover_pinned += delta
+		_update_active_cover(delta, supp, bounding)
+		return
+	if not supp.suppressed:
+		_cover_pinned = 0.0
+	var from_supp := supp.suppressed and supp.has_threat()
+	var from_engage := not from_supp and not supp.suppressed and _engage_wanted(bounding, false)
+	if not (from_supp or from_engage):
+		return
+	if _cover_cooldown > 0.0 or _cover_retry > 0.0:
+		return
+	if not CoverFinder.try_begin_search():
+		return  # No slot this tick: try again next tick
+	_cover_retry = COVER_RETRY
+	var world := body.get_world_3d()
+	var threat := supp.threat_pos if from_supp else _aim_point(target)
+	var spot: CoverFinder.Spot
+	var hidden_here := supp.in_cover if from_supp else CoverFinder.is_covered(world, _feet(), threat, CoverFinder.MAX_GAP)
+	if hidden_here:
+		spot = _spot_here(world, threat)  # Already hidden where it stands
+	else:
+		var reach := COVER_SEARCH_DIST if from_supp else ENGAGE_COVER_DIST
+		spot = CoverFinder.find_cover(world, _feet(), threat, reach, body.get_instance_id())
+	if not spot.found:
+		return
+	_release_squad_claim()
+	_take_spot(spot, threat, not from_supp)
+
+
+func _spot_here(world: World3D, threat: Vector3) -> CoverFinder.Spot:
+	var spot := CoverFinder.Spot.new()
+	spot.found = true
+	spot.point = _feet()
+	spot.threat = threat
+	var peek := CoverFinder.find_peek(world, spot.point, threat)
+	spot.peek = peek.peek
+	spot.has_peek = peek.has_peek
+	return spot
+
+
+func _take_spot(spot: CoverFinder.Spot, threat: Vector3, engage: bool) -> void:
+	CoverFinder.claim(body.get_instance_id(), spot.point)
+	_cover = spot
+	_cover_threat = threat
+	_cover_arrived = false
+	_cover_mode = CoverMode.HIDE
+	_cover_engage = engage
+	_cover_engaged_for = 0.0
+	_cover_travel = 0.0
+	_hop_point = Vector3.INF
+	_hop_pause = 0.0
+
+
+## True when there is an enemy to fight from cover: a living target within engage_range (plus
+## the hysteresis once engaged) that the bot saw lately (not needed once engaged: hidden bots
+## cannot see), no bound order, and, to start, the enemy is not already in the bot's face.
+func _engage_wanted(bounding: bool, active: bool) -> bool:
+	if bounding or target == null or _target_p == null:
+		return false
+	var d := _flat_distance(target.global_position)
+	if active:
+		return d <= engage_range + ENGAGE_HYSTERESIS
+	return d <= engage_range and d >= ENGAGE_MIN_DIST and (_los or _los_lost_for < ENGAGE_MEMORY)
+
+
+func _update_active_cover(delta: float, supp: Suppression, bounding: bool) -> void:
+	_cover_pinned += delta
+	_cover_engaged_for += delta
+	if not _cover_arrived:
+		_cover_travel += delta
+		if _cover_travel >= COVER_TRAVEL_TIMEOUT:
+			_exit_cover(true)  # Cannot get there: fight the old way for a while
+			return
+	if not _cover_engage:
 		if not supp.suppressed:
-			_exit_cover(false)
+			if _engage_wanted(bounding, false):
+				_become_engaged()  # Suppression faded with the enemy still there: stay in cover
+			else:
+				_exit_cover(false)
 		elif _cover_pinned >= MAX_PINNED:
-			_exit_cover(true)
+			if _engage_wanted(bounding, false):
+				_become_engaged()  # Stay and fight rather than run out into the open
+			else:
+				_exit_cover(true)
 		elif supp.has_threat() and supp.threat_pos.distance_to(_cover_threat) > THREAT_MOVED:
 			CoverFinder.release(body.get_instance_id())
 			_cover = null
 			_cover_mode = CoverMode.NONE
 			_cover_retry = 0.0
 		return
-	if not supp.suppressed:
-		_cover_pinned = 0.0
+	if not _engage_wanted(bounding, true):
+		_exit_cover(false)
 		return
-	if _cover_cooldown > 0.0 or _cover_retry > 0.0 or not supp.has_threat():
+	if _cover_engaged_for >= STALEMATE and supp.since_stimulus >= STALEMATE:
+		_advance_cover()
 		return
+	var threat := _aim_point(target)
+	if threat.distance_to(_cover_threat) > THREAT_MOVED:
+		_refresh_cover(threat)
+
+
+func _become_engaged() -> void:
+	_cover_engage = true
+	_cover_engaged_for = 0.0
+	_cover_pinned = 0.0
+
+
+## The enemy has moved a long way: keep this cover if it still hides the bot from there, else
+## look for another within reach, else stay and re-aim the peek (never run out into the open).
+func _refresh_cover(threat: Vector3) -> void:
 	if not CoverFinder.try_begin_search():
-		return  # No slot this tick: try again next tick
-	_cover_retry = COVER_RETRY
-	var world := body.get_world_3d()
-	var spot: CoverFinder.Spot
-	if supp.in_cover:
-		spot = CoverFinder.Spot.new()  # Already hidden where it stands
-		spot.found = true
-		spot.point = _feet()
-		spot.threat = supp.threat_pos
-		var peek := CoverFinder.find_peek(world, spot.point, supp.threat_pos)
-		spot.peek = peek.peek
-		spot.has_peek = peek.has_peek
-	else:
-		spot = CoverFinder.find_cover(world, _feet(), supp.threat_pos, COVER_SEARCH_DIST, body.get_instance_id())
-	if not spot.found:
 		return
-	_release_squad_claim()
-	CoverFinder.claim(body.get_instance_id(), spot.point)
-	_cover = spot
-	_cover_threat = supp.threat_pos
-	_cover_arrived = false
-	_cover_mode = CoverMode.HIDE
+	var world := body.get_world_3d()
+	var id := body.get_instance_id()
+	if _cover != null and CoverFinder.is_covered(world, _cover.point, threat, CoverFinder.MAX_GAP):
+		var peek := CoverFinder.find_peek(world, _cover.point, threat)
+		_cover.peek = peek.peek
+		_cover.has_peek = peek.has_peek
+		_cover_threat = threat
+		return
+	var spot := CoverFinder.find_cover(world, _cover.point if _cover != null else _feet(), threat, ENGAGE_COVER_DIST, id)
+	if spot.found:
+		_take_spot(spot, threat, true)
+		_cover_engaged_for = 0.0
+		return
+	_cover_threat = threat
+	if _cover != null:
+		var peek := CoverFinder.find_peek(world, _cover.point, threat)
+		_cover.peek = peek.peek
+		_cover.has_peek = peek.has_peek
+
+
+## A long stalemate (STALEMATE seconds, nobody shooting at this bot): move to the next cover
+## nearer the enemy. With none to go to, give up the tether for COVER_COOLDOWN (the old charge).
+func _advance_cover() -> void:
+	if not CoverFinder.try_begin_search():
+		return
+	var world := body.get_world_3d()
+	var threat := _aim_point(target)
+	var from := _feet()
+	var dir := Vector3(threat.x - from.x, 0.0, threat.z - from.z)
+	if dir.length_squared() < 0.0001:
+		_exit_cover(true)
+		return
+	var spot := CoverFinder.find_cover(world, from, threat, STALE_HOP_MAX, body.get_instance_id(), STALE_HOP_MIN, 1000.0, dir.normalized())
+	if spot.found:
+		_take_spot(spot, threat, true)
+	else:
+		_exit_cover(true)
 
 
 func _exit_cover(with_cooldown: bool) -> void:
@@ -774,6 +1056,8 @@ func _exit_cover(with_cooldown: bool) -> void:
 	_cover_mode = CoverMode.NONE
 	_cover_arrived = false
 	_cover_pinned = 0.0
+	_cover_engage = false
+	_cover_travel = 0.0
 	if with_cooldown:
 		_cover_cooldown = COVER_COOLDOWN
 
@@ -791,7 +1075,11 @@ func _think_take_cover(delta: float) -> void:
 				_strafe_toward(_cover.point, _cover_threat, delta)
 			return
 		_cover_arrived = true
-		_hide_left = minf(rng.randf_range(PEEK_MIN, PEEK_MAX) * (1.0 + suppression_value()), MAX_HIDE)
+		_cover_travel = 0.0
+		if _cover_engage:
+			_hide_left = minf(rng.randf_range(ENGAGE_HIDE_MIN, ENGAGE_HIDE_MAX) * (1.0 + 2.0 * suppression_value()), MAX_HIDE)
+		else:
+			_hide_left = minf(rng.randf_range(PEEK_MIN, PEEK_MAX) * (1.0 + suppression_value()), MAX_HIDE)
 	body.controls.crouch = true
 	if _flat_distance(_cover.point) > COVER_SETTLE:
 		_strafe_toward(_cover.point, _cover_threat, delta)  # Settle onto the spot itself
@@ -800,7 +1088,8 @@ func _think_take_cover(delta: float) -> void:
 	_hide_left -= delta
 	if _hide_left <= 0.0:
 		_cover_mode = CoverMode.PEEKING
-		_peek_left = PEEK_TIME
+		_peek_left = ENGAGE_PEEK_TIME if _cover_engage else PEEK_TIME
+		_peek_fired = 0
 		state = State.PEEK
 
 
@@ -810,9 +1099,11 @@ func _think_peek(delta: float) -> void:
 	if _cover == null:
 		return
 	_peek_left -= delta
-	if _peek_left <= 0.0:
+	var burst_done := _cover_engage and _peek_fired > 0 and _burst_left == 0
+	if _peek_left <= 0.0 or burst_done:
 		_cover_mode = CoverMode.HIDE
 		_cover_arrived = false
+		_cover_travel = 0.0
 		state = State.TAKE_COVER
 		return
 	_reaction_left = minf(_reaction_left, PEEK_REACTION)

@@ -119,6 +119,7 @@ func _test_steers_round_wall() -> void:
 	var target := _make_target(FIELD + Vector3(0, 0, -40), true)
 	var wall := _make_box(FIELD + Vector3(0, 0, -20), Vector3(14.0, 5.0, 1.0))
 	var bot := await _new_bot(FIELD, 0.0, 2)
+	bot._brain._cover_cooldown = 1000.0  # This is about steering: no taking cover from the dummy behind the wall
 	var past := false
 	for i in range(int(16.0 * 60.0 / 6.0)):
 		await _ticks(6)

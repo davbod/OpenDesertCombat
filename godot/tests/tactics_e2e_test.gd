@@ -19,6 +19,8 @@ const START_X: float = -300.0
 const OPFOR_Z: float = 160.0
 const USMC_Z: float = 260.0
 const SPACING: float = 6.0
+const CROWD_TIME: float = 24.0
+const FROZEN_LIMIT: float = 15.0  ## An engaged bot changes state at least this often
 
 var mm: MatchManager
 var director: BotDirector
@@ -30,6 +32,7 @@ func _run() -> void:
 	await _test_formation()
 	await _test_pinned_squad()
 	await _test_fight()
+	await _test_crowd()
 	BotDirector.enabled = false
 	_finish()
 
@@ -338,3 +341,98 @@ func _test_fight() -> void:
 	_check(stuck_bad == 0, "no bot spent more than 40%% of the samples in UNSTICK (%d did)" % stuck_bad)
 	_check(idle == 0, "every bot that lived throughout moved at least 3 m (%d did not)" % idle)
 	_check(elapsed <= FIGHT_TIME, "the fight ran within %.0f s (%.1f s)" % [FIGHT_TIME, elapsed])
+
+
+# --- D. Thirty-two bots: cover fighting at scale ---
+
+## Sixteen a team across a front with cover in front of each: engaged bots stay tethered and keep
+## cycling between peeking and hiding (none frozen), and the cover searches stay inside the budget
+## (one per physics tick, never more than 60 rays in a tick, a low average).
+func _test_crowd() -> void:
+	print("\n-- Thirty-two bots fight from cover: tethered, none frozen, searches within budget")
+	BotDirector.enabled = true
+	seed(SEED)
+	var settings := MatchSettings.new()
+	settings.bots_per_team = 16
+	settings.respawn_time = 3.0
+	if not _load_map(TEST_DESERT, settings):
+		return
+	var player := _find("Player") as PlayerController
+	mm = _find("MatchManager") as MatchManager
+	director = _find("BotDirector") as BotDirector
+	if not (player and mm and director):
+		_fail("test_desert.tscn is missing the Player, MatchManager or BotDirector")
+		return
+	await _ticks(5)
+	player.despawn()
+	for node in get_nodes_in_group(CapturePoint.GROUP):
+		(node as CapturePoint).capturable = false
+	var waited := 0.0
+	while waited < 20.0 and not _all_alive():
+		await _ticks(SAMPLE_TICKS)
+		waited += 0.25
+	_check(director.bots.size() == 32 and _all_alive(), "all 32 bots are deployed (%d)" % director.bots.size())
+	var n := 0
+	for squad in director.squads:
+		squad.rng.seed = SEED + n
+		n += 1
+	n = 0
+	for bot in director.bots:
+		bot.get_brain().rng.seed = SEED + 100 + n
+		n += 1
+	for team: int in [Teams.OPFOR, Teams.USMC]:
+		var z := OPFOR_Z if team == Teams.OPFOR else USMC_Z
+		var bots := _team(team)
+		for i in range(bots.size()):
+			bots[i].spawn_at(Transform3D(Basis(), Vector3(START_X + (float(i) - 7.5) * 8.0, 1.0, z)), team, 0)
+			var hc := bots[i].find_child("HealthComponent", true, false) as HealthComponent
+			hc.max_health = BIG_HEALTH
+			hc.current_health = BIG_HEALTH
+		for x in range(-60, 61, 12):
+			_make_box(Vector3(START_X + float(x), 0.0, z + (25.0 if team == Teams.OPFOR else -25.0)), Vector3(3.0, 2.2, 1.0))
+	await _ticks(10)
+	var last_state: Dictionary = {}
+	var last_change: Dictionary = {}
+	var worst_still := 0.0
+	var worst_tether := 0.0
+	var engaged_samples := 0
+	var peek_seen := 0
+	var max_rays := 0
+	var total_rays := 0
+	var frames := 0
+	var elapsed := 0.0
+	var ticks_run := 0
+	while elapsed < CROWD_TIME:
+		var rays_before := CoverFinder.rays_cast
+		await _ticks(1)
+		ticks_run += 1
+		var used := CoverFinder.rays_cast - rays_before
+		max_rays = maxi(max_rays, used)
+		total_rays += used
+		frames += 1
+		elapsed += 1.0 / 60.0
+		if ticks_run % 15 != 0:
+			continue
+		for bot in director.bots:
+			if not bot.is_alive():
+				continue
+			var uid := bot.get_instance_id()
+			var brain := bot.get_brain()
+			if brain.state == BotBrain.State.PEEK:
+				peek_seen += 1
+			if last_state.get(uid, -1) != brain.state:
+				last_state[uid] = brain.state
+				last_change[uid] = elapsed
+			if brain._cover_engage and brain._cover != null and brain._cover_mode != BotBrain.CoverMode.NONE:
+				if brain._cover_arrived:
+					engaged_samples += 1
+					worst_tether = maxf(worst_tether, _flat(bot.global_position, brain._cover.point))
+				worst_still = maxf(worst_still, elapsed - (last_change.get(uid, elapsed) as float))
+			else:
+				last_change[uid] = elapsed
+	_check(engaged_samples > 30, "bots fought from engaged cover (%d samples)" % engaged_samples)
+	_check(peek_seen > 5, "and peeked (%d samples)" % peek_seen)
+	_check(worst_tether <= BotBrain.TETHER + 0.3, "engaged bots stayed within the tether (worst %.2f m)" % worst_tether)
+	_check(worst_still < FROZEN_LIMIT, "no engaged bot went %.0f s without changing state (worst %.1f s)" % [FROZEN_LIMIT, worst_still])
+	_check(max_rays <= 70, "no tick used more than 70 cover rays (max %d)" % max_rays)
+	_check(float(total_rays) / float(maxi(frames, 1)) <= 30.0, "the average is a low %.1f rays a tick" % (float(total_rays) / float(maxi(frames, 1))))
