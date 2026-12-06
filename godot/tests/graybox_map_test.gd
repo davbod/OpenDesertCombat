@@ -167,7 +167,8 @@ func _test_vehicle_spawns() -> void:
 	var usmc: PackedStringArray = []
 	var opfor: PackedStringArray = []
 	for vs in vspawns:
-		var kind := vs.usmc_vehicle_scene.resource_path.get_file().get_basename()
+		var scene := vs.usmc_vehicle_scene if vs.usmc_vehicle_scene else vs.opfor_vehicle_scene
+		var kind := scene.resource_path.get_file().get_basename()
 		if vs.capture_point == base_usmc:
 			usmc.append(kind)
 		elif vs.capture_point == base_opfor:

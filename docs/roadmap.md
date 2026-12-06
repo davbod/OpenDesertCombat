@@ -259,6 +259,12 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 - [ ] Open: **proper licensing of the drafts.** Every sound is an AI-generated draft whose model and licence are to be confirmed by the owner; replace or license them before a public release (see `godot/assets/audio/CREDITS.md`)
 - [ ] Open: more surfaces (footsteps and impacts are sand only), a focus-change tick, enemy flag-capture cues
 
+## APCs
+
+- [x] One 8x8 APC per side: USMC LAV-25 (25 mm cannon) and OPFOR BTR-60PB (heavy MG), `VehicleBody3D` with eight wheels, 90 km/h, strong brakes; seats for a driver, a gunner and four passengers behind one seat API (`free_seat`, `occupy`, `leave`, `is_full`, `occupant_changed`, `drive`, `aim_at`, `fire_gun`) that people and bots share; team-locked; hull health 350, wreck and respawn like the other vehicles; spawns at both main bases (two per team on Desert Outpost). See [Gameplay Systems § 15](gameplay_systems.md#15-apc). Play-test needed (handling, seat comfort, the gunner's view)
+- [ ] Bots board and drive APCs to flags and combat zones (stream E of the second follow-up round)
+- [ ] An APC cannon sound of its own (it reuses the jet cannon), seat switching without leaving, a turret stabiliser
+
 ## Sprint 6: Multiplayer & Linux Release
 - [ ] Headless dedicated server mode (`--headless`)
 - [ ] Server-authoritative vehicle ownership, hit registration (damage applied by the server, not the shooter), and `MultiplayerSynchronizer` replication

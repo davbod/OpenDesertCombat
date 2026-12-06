@@ -23,6 +23,7 @@ defaults unless noted; the test map can override them per node.
 12. [Tank](#12-tank)
 13. [Jet](#13-jet)
 14. [Maps](#14-maps)
+15. [APC](#15-apc)
 
 ---
 
@@ -374,7 +375,7 @@ health; the actor is its parent (used for the friendly-fire check).
 Signals: `damaged(amount, attacker)`, `healed(amount)`, `died(attacker)`,
 `health_changed(current, maximum)`.
 
-**Health pools:** Player 100 (kit 75–110), utility vehicle 200, jet 250, helicopter 300, tank 500.
+**Health pools:** Player 100 (kit 75–110), utility vehicle 200, jet 250, helicopter 300, APC 350, tank 500.
 
 **Damage sources:**
 
@@ -387,6 +388,7 @@ Signals: `damaged(amount, attacker)`, `healed(amount)`, `died(attacker)`,
 | Jet 20 mm | 18 per round, every 0.07 s | Hitscan 1.5 km, ray mask World + Players + Vehicles | Everything |
 | Jet bomb | Direct hit: 450 to a vehicle / 200 to a soldier. Splash: the same × falloff over 16 m | `RocketProjectile` with `speed = 0` and full gravity | Everything |
 | Jet crash | 40 + 12 per m/s of velocity change beyond 15 m/s within 0.15 s while touching something, once per impact | `JetController` | The jet |
+| APC gun (LAV-25 25 mm / BTR-60PB heavy MG) | 40 per round every 0.22 s / 22 per round every 0.10 s | Hitscan 1 km along the barrel, ray mask World + Players + Vehicles, tracer in the team colour | Everything |
 | Vehicle destroyed | Kills the occupant (credited to the vehicle's attacker) | `PlayerController._on_vehicle_destroyed` | Occupant |
 | *Suicide* (pause menu) | All remaining health, attacker = self | `MatchManager.request_suicide()` | Self (counts as a death) |
 
@@ -857,6 +859,8 @@ the utility vehicle):
 | `OPFORTankSpawn` | `OPFORTank` | OPFOR base | 60 s |
 | `OPFORHumveeSpawn` | `OPFORHumvee` | OPFOR base | 30 s |
 | `AlphaHumveeSpawn` | `AlphaHumvee` | Alpha (whoever holds it) | 30 s |
+| `APCSpawn` | `APC` (LAV-25) | USMC base | 60 s |
+| `OPFORAPCSpawn` | `OPFORAPC` (BTR-60PB) | OPFOR base | 60 s |
 
 ---
 
@@ -1094,13 +1098,13 @@ bots: bases 2.8 km apart, every flag within 1 km of its neighbours.
 
 | Flag | Position (x, z) | Ground | At start | Around it | Vehicles |
 |---|---|---|---|---|---|
-| USMC Base | (0, 1400) | 0 m | USMC, uncapturable | 5 base buildings, helipad, runway 450 m east (z 1000–1900) | Helicopter, Jet, Tank, 2 utility vehicles |
+| USMC Base | (0, 1400) | 0 m | USMC, uncapturable | 5 base buildings, helipad, runway 450 m east (z 1000–1900) | Helicopter, Jet, Tank, 2 utility vehicles, 2 LAV-25 |
 | Depot | (−150, 700) | +6 m | **USMC** | Walled compound 80 × 80 m, gates north and south | Utility vehicle |
 | Quarry | (−650, −100) | −5 m (pit) | neutral | Sheds | Utility vehicle |
 | Town | (0, 0) | 0 m | neutral | Town of 6 × 6 lots (≈ 20 buildings) around a 34 m square | — |
 | Oasis | (650, 100) | 0 m | neutral | Hamlet | Utility vehicle |
 | Ridge | (150, −700) | +6 m | **OPFOR** | Walled compound 80 × 80 m, gates north and south | Utility vehicle |
-| OPFOR Base | (0, −1400) | 0 m | OPFOR, uncapturable | 5 base buildings, helipad | Helicopter, 2 Tanks, 2 utility vehicles |
+| OPFOR Base | (0, −1400) | 0 m | OPFOR, uncapturable | 5 base buildings, helipad | Helicopter, 2 Tanks, 2 utility vehicles, 2 BTR-60PB |
 
 Every flag and base has one spawn point 12–18 m from the flag. Vehicles at a flag spawn for
 whoever holds it, so at the start USMC also has the Depot's and OPFOR the Ridge's.
@@ -1167,3 +1171,70 @@ To retune, edit the lists and numbers in `graybox_desert.tscn` (or the inspector
 markers sit on pads at known heights, so move a flag together with its pad, spawns and
 vehicle spawns. `graybox_map_test.gd` checks the result.
 
+---
+
+## 15. APC
+
+Script: [`apc_controller.gd`](../godot/scripts/vehicles/apc_controller.gd) ·
+Scenes: [`apc_lav25.tscn`](../godot/scenes/vehicles/apc_lav25.tscn) (USMC **LAV-25**, 25 mm cannon),
+[`apc_btr60pb.tscn`](../godot/scenes/vehicles/apc_btr60pb.tscn) (OPFOR **BTR-60PB**, heavy MG) ·
+Test: [`apc_test.gd`](../godot/tests/apc_test.gd)
+
+An 8×8 armoured personnel carrier for each side: our own low-poly models, one script. A
+`VehicleBody3D` tuned like the utility vehicle (§ 11) but heavier: 12,000 kg, centre of mass at
+(0, −0.45, 0), health 350 (three RPG hits), eight `VehicleWheel3D`s on four axles (radius 0.6 m,
+the front axle steers, all eight drive), stiffness 14, dampers 1.0 / 4.0, `suspension_max_force`
+75,000 N (≈ 5 × a wheel's share of the weight), friction slip 1.3, roll influence 1.0.
+
+| Behaviour | Value (measured on flat ground, Jolt) |
+|---|---|
+| Top speed | 25 m/s (90 km/h), governed over the last 3 m/s; reverse 8 m/s |
+| 0 → 15 m/s | ≈ 5.7 s (5,200 N per wheel) |
+| Steering | 0.5 rad at a standstill, 0.16 rad at top speed; full lock at speed turns ≈ 18°/s with ≈ 2° of roll |
+| Brakes | `max_brake_force` 250 (≈ 1 g): ≈ 22 m from 23 m/s. Brake values are impulses per wheel per tick, so deceleration ≈ force × 8 × 60 / mass |
+| Parked or driverless | brake 100: it stays put on a slope; coasting with a driver brakes lightly (12) |
+
+**Seats:** 0 driver, 1 gunner (the turret), 2–5 passengers (inside; they fire nothing).
+`seat_count` is 6. One API for humans and bots, none of it needs `Input`:
+
+| Call | Notes |
+|---|---|
+| `free_seat() -> int` | First free seat (driver first), `-1` when full or wrecked |
+| `occupy(soldier, seat) -> bool` | False for the wrong team, a taken or bad seat, a soldier already aboard, a wreck |
+| `leave(soldier)` | No-op when not aboard; a soldier who leaves the tree leaves the seat |
+| `is_full()`, `crew_count()`, `seat_of(soldier)`, `can_enter(soldier)` | |
+| `occupants: Array[Node3D]` | One entry per seat, `null` when free |
+| `occupant_changed(seat, soldier)` | `soldier` is `null` when a seat was vacated |
+| `drive(throttle, steer, brake)` | Driver controls for a bot, −1..1 / −1..1 (left positive) / 0..1; held until the next call. Ignored while a person drives |
+| `aim_at(point)`, `is_aimed(tol)`, `fire_gun() -> bool` | The gunner seat for a bot: the turret slews onto a world point (1.6 rad/s yaw, 1.0 rad/s elevation); `fire_gun` honours `gun_interval` |
+| `set_turret(yaw, pitch)` | Direct set; yaw wraps with no stop, elevation −8° … +40° |
+
+Only the owning team may board (`owner_team`: LAV-25 USMC, BTR-60PB OPFOR); the interaction
+prompt does not appear for the other team and `enter_vehicle` returns `-1`. While nobody is
+aboard `team` is `NONE`, like every vehicle, so an empty APC can be shot by anyone.
+
+**People:** `E` takes the first free seat (driver, then gunner, then a passenger place) and `E`
+leaves. A person driving uses the move keys (`W` / `S` / `A` / `D`) and `Space` as the
+brake; `V` toggles the chase camera as for any vehicle. A person in seat 1 turns the turret and
+elevates the gun with the mouse and fires with the fire button (held: automatic); the gunner's
+chase camera rides on the turret and the sight view (`V`) on the gun. The turret is not
+stabilised: it turns with the hull. Passengers see the chase view only (and a seat view inside
+the hull). The HUD vehicle panel shows `LAV-25` / `BTR-60PB` with the person's seat under the
+speed. Anyone seated through the API who is not a person (a bot) is driven through the calls
+above; whether a seat is held by a person is decided by `is_bot` on the soldier.
+
+**Gun:** hitscan along the barrel from the muzzle, ray mask World + Players + Vehicles, credit
+to the gunner. LAV-25: 40 damage, 0.22 s, 0.004 rad spread. BTR-60PB: 22 damage, 0.10 s, 0.009 rad.
+Sound is the jet cannon's at −5 dB (a placeholder until an APC cannon sound is cut); the tracer
+is the shared `TracerPool` streak (USMC red, OPFOR green).
+
+**Destruction:** the hull's `HealthComponent` dies → the wreck stays dark (every mesh scorched),
+no one can board, nothing drives or fires; anyone aboard dies (people through
+`PlayerController._on_vehicle_destroyed`, others killed by the APC itself, credited to the
+attacker), `VehicleEngineAudio` plays the heavy explosion. The `VehicleSpawn` removes the wreck
+after `wreck_time` and respawns a fresh APC after `respawn_delay` (60 s). The engine is the
+utility vehicle's loop at a lower pitch (`VehicleEngineAudio.Kind.APC`).
+
+**Spawns:** one per team at its main base on the test desert (`APCSpawn`, `OPFORAPCSpawn`), two
+per team on Desert Outpost (`APCSpawn`, `APC2Spawn`, `OPFORAPCSpawn`, `OPFORAPC2Spawn`). The bot
+driving that uses these seats is separate (bots do not yet board APCs).

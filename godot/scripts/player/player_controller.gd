@@ -405,6 +405,9 @@ func _get_targeted_vehicle() -> Node3D:
 		var node: Node = interaction_ray.get_collider()
 		while node:
 			if node.has_method("enter_vehicle"):
+				# A vehicle with seats says whether this soldier may board (team, free seat)
+				if node.has_method("can_enter") and not node.call("can_enter", self):
+					return null
 				return node as Node3D
 			node = node.get_parent()
 	return null
@@ -417,9 +420,12 @@ func _try_enter_vehicle() -> void:
 
 
 func _enter_vehicle(vehicle: Node3D) -> void:
+	var seat: int = vehicle.enter_vehicle(self)
+	if seat < 0:
+		return  # Refused: wrong team, or every seat taken
 	is_in_vehicle = true
 	current_vehicle = vehicle
-	current_seat = vehicle.enter_vehicle(self)
+	current_seat = seat
 	use_chase_camera = true
 
 	visible = false
@@ -445,7 +451,12 @@ func _apply_vehicle_camera_offset() -> void:
 	if not current_vehicle:
 		return
 	var mount: Node3D = current_vehicle
-	if current_vehicle.has_method("get_camera_mount"):
+	if current_vehicle.has_method("get_seat_camera_mount"):
+		# Seats that ride a turret (the APC's gunner); null: the camera rides on the hull
+		var seat_mount := current_vehicle.call("get_seat_camera_mount", current_seat, use_chase_camera) as Node3D
+		if seat_mount:
+			mount = seat_mount
+	elif current_vehicle.has_method("get_camera_mount"):
 		var offered := current_vehicle.call("get_camera_mount", use_chase_camera) as Node3D
 		if offered:
 			mount = offered
