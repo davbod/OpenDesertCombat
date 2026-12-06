@@ -4,12 +4,17 @@ An open-source, modern-military combined-arms shooter inspired by *Desert Combat
 with **Godot 4.7**. The *Open* in the name is about open terrain and
 long-range battles — it also happens to be open source.
 
-> [!NOTE] **Early prototype — Sprint 4 (the Conquest loop) is in progress.** Red vs blue
-> teams, flag capture, spawning at captured flags, vehicles that belong to flags, and the
-> menus (main menu with match options, deploy screen with a map, pause, settings,
-> scoreboard, round end) all work. The attack helicopter, multirole fighter jet, utility vehicle,
-> main battle tank and the LAV-25 / BTR-60PB armoured personnel carriers are driveable. Simple bots (Sprint 5.1) fill both teams and
-> hunt you from the first second, with poor aim at range. There is sound: positional gunfire, impacts, explosions, footsteps, engine loops, hit and death sounds, UI cues, desert wind and per-channel volume sliders (the sounds are AI-generated drafts of unconfirmed licence, see [audio credits](godot/assets/audio/CREDITS.md)); multiplayer arrives in Sprint 6. See the [roadmap](docs/roadmap.md).
+> [!NOTE] **Pre-alpha, single-player for now.** A full Conquest match runs against bots: red vs
+> blue teams, flag capture, spawning at captured flags, vehicles that belong to flags, ticket
+> bleed, and the menus (match options, deploy screen with a map, pause, settings, scoreboard,
+> round end). Bots fill both teams, fight in squads with fire and manoeuvre, suppression and
+> cover, and ride APCs to far flags. You can drive the utility vehicle, the main battle tank,
+> the LAV-25 and BTR-60PB armoured personnel carriers, the attack helicopter and the multirole
+> fighter jet. Each side has its 1991 weapons (M16A2 / AKM, SMAW / RPG-7) with magazines,
+> reloads and flag resupply. Soldiers and weapons are low-poly placeholders built in code, and
+> every sound is an AI-generated draft of unconfirmed licence (see
+> [audio credits](godot/assets/audio/CREDITS.md)). Not there yet: multiplayer (Sprint 6),
+> anti-air, particle effects and real character models. See the [roadmap](docs/roadmap.md).
 
 ODC is an independent, original game. It is not affiliated with or endorsed by Electronic
 Arts, DICE or the original *Desert Combat* team, and contains no assets from their games
@@ -176,8 +181,8 @@ Scripts in `tests/visual/` open a window, so `run_all.sh` and CI skip them.
   — tickets (default 300), respawn time (default 10 s), bots per team (default 4, 0 to 16)
   friendly fire (default off) and time of day (*Day* by default, or *Night*) —
   then drops you on the deploy screen. *Settings* (also in the pause menu) holds mouse
-  sensitivity, invert Y, field of view, master volume and fullscreen, saved to
-  `user://settings.cfg`.
+  sensitivity, invert Y, field of view, fullscreen and a volume for each channel (master,
+  effects, UI, ambience, music), saved to `user://settings.cfg`.
 - Two teams: **USMC** (blue) and **OPFOR** (red), 300 tickets each by default.
 - **Flags:** stand on a flag (or drive onto it) to capture it. An enemy flag lowers and turns
   neutral first, then rises in your colour. Capturing takes 10 s alone, faster with more
@@ -209,7 +214,8 @@ Scripts in `tests/visual/` open a window, so `run_all.sh` and CI skip them.
   range and hit reliably up close. They move in squads of up to four, in formation, and when
   they meet the enemy they fan out and advance by bounds, half running while the rest cover
   them. Rounds that pass close, and hits, suppress them: a suppressed bot returns less fire
-  and runs for cover until it has recovered. The local player gets a whiz-by sound and a dark vignette when rounds pass close. Rifle shots leave tracers (red for USMC, green
+  and runs for cover until it has recovered. A squad whose flag is far away boards a friendly APC
+  parked near it and rides there. The local player gets a whiz-by sound and a dark vignette when rounds pass close. Rifle shots leave tracers (red for USMC, green
   for OPFOR). Set bots per team to 0 for an empty match. Details:
   [Gameplay Systems § 8b](docs/gameplay_systems.md#8b-bots).
 
@@ -366,7 +372,8 @@ and [Contributing](CONTRIBUTING.md#adding-a-sound).
 | [Design Goals](docs/design_goals.md) | Gameplay pillars, reference match, gap analysis, original-content policy |
 | [Architecture](docs/architecture.md) | Engine and platforms, physics layers, scene tree, game-state layer, vehicle contract, testing |
 | [Gameplay Systems](docs/gameplay_systems.md) | Teams, match & spawning, flags & tickets, deploy menu, HUD, damage, infantry, every vehicle |
-| [Roadmap](docs/roadmap.md) | Community track, sprint progress, known issues |
+| [Weapons & Ammo Design](docs/weapons_ammo_design.md) | Plan for the weapon phases, the owner's decisions, the 1991 equipment per side |
+| [Roadmap](docs/roadmap.md) | Current status, what comes next (consolidation), community track, sprint progress, known issues |
 | [Contributing](CONTRIBUTING.md) | Original-content rule, setup, tests, adding a sound, pull requests |
 
 ## Tech Stack
@@ -377,7 +384,7 @@ and [Contributing](CONTRIBUTING.md#adding-a-sound).
 | Physics | Jolt (Godot's built-in `"Jolt Physics"`) | 60 ticks/s |
 | Renderer | Forward+ | Vulkan on Linux/Windows, Metal on macOS; MSAA 2× |
 | Language | GDScript | Typed; untyped declarations are errors |
-| Platforms | Linux `x86_64` first | Developed on macOS and Linux; macOS/Windows builds planned |
+| Platforms | Linux `x86_64` first | Developed on macOS and Linux; the release workflow builds Linux, Windows and macOS on version tags (none tagged yet) |
 
 ## License
 
