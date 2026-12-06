@@ -615,7 +615,7 @@ Tests: [`bots_test.gd`](../godot/tests/bots_test.gd),
 
 Bots are the same `player.tscn` as a human, with `is_bot` set, so they are ordinary match
 participants (registry, tickets, score, spawn rules, scoreboard row). They fight on foot, ride
-APCs as a squad (Bots and APCs), and crew tanks and utility vehicles (Bot vehicle crews).
+APCs as a squad (Bots and APCs), and crew tanks, APCs and utility vehicles (Bot vehicle crews).
 Aircraft stay human-only.
 
 **What an individual bot does.** A bot picks the nearest living enemy straight away (re-checked every second)
@@ -628,7 +628,7 @@ reloads when empty, or when idle at a third of a magazine or less, and always ca
 rifle. With no enemy alive it walks to the nearest flag its team does not own (never a main
 base), so it may capture flags on the way, as any soldier would. Enemies seated in a vehicle are
 targeted. Bots board and drive APCs as part of a squad trip (see Bots and APCs below), and
-crew tanks and utility vehicles (see Bot vehicle crews).
+crew tanks, APCs and utility vehicles (see Bot vehicle crews).
 
 **Poor aim.** Each burst gets one random aim offset inside a cone of 3.5° (half-angle), and
 the shot is a hit only if it passes within 0.35 m of the chest. The chance of a hit on a still
@@ -808,7 +808,8 @@ APC stays where it is (the `VehicleSpawn` removes it after 60 s abandoned, as fo
 
 ### Bot vehicle crews
 
-A bot that deploys can take a free tank or utility vehicle at its base instead of going on foot.
+A bot that deploys can take a free tank, APC or utility vehicle at its base instead of going on
+foot.
 `BotCrew` (`scripts/bots/bot_crew.gd`, one `RefCounted` per vehicle) runs it; `BotDirector` makes
 and ticks the crews; the driving is `BotDriver`, the same AI the APC trips use. The vehicles'
 own API does the rest: `drive()`, `forward_speed()`, and on the tank `aim_at()` / `is_aimed()`
@@ -817,12 +818,15 @@ own API does the rest: `drive()`, `forward_speed()`, and on the tank `aim_at()` 
 
 **Who crews what.** When a dead bot may deploy again, the director looks for a vehicle that:
 - belongs to the bot's team (its `VehicleSpawn` does), is intact and has nobody aboard;
-- has stood at its spawn (within 25 m) for `crew_idle_time` (20 s) with no person within 40 m:
-  a person nearby, or one who just got out, keeps it for themselves;
+- has stood at its spawn (within 25 m) for `crew_idle_time` (20 s) with no person within 40 m
+  and no person of that team still to deploy (on the deploy screen or waiting to respawn; a
+  person with no team yet holds every team's): a person nearby, one who just got out, or one
+  about to deploy keeps it for themselves;
 - has a team spawn point within 150 m, where the bot deploys before it boards;
 - is no APC trip's or other crew's (the two systems share one claim list).
-Tanks go first. At most a third of a team's bots crew vehicles at once (`crew_share` 0.34,
-rounded down). A crewman's squad leaves it out (`BotSquad.living()` skips `crew_of`) until it
+An APC crew still waiting at home for its gunner is filled first; then tanks, APCs and utility
+vehicles in that order. At most a third of a team's bots crew vehicles at once (`crew_share`
+0.34, rounded down). A crewman's squad leaves it out (`BotSquad.living()` skips `crew_of`) until it
 is out again. The bot's body rides at the vehicle's position, so flags and the enemy see it there.
 
 **Tank.** The driver heads for the team's objective (the nearest flag it doesn't own, else the
@@ -834,6 +838,14 @@ never HE with a teammate within 6 m of the aim point. Each shot has an aim error
 (rolled per shot), and fires once the sight is within 0.008 rad. Out of both shells, it drives to
 the nearest zone its team holds and waits there until it has 8 of each again.
 
+**APC.** The first bot drives. The APC waits at home up to 10 s (`GUNNER_WAIT`) for a second
+bot to deploy into the gunner's seat. With a gunner it drives to 70 to 90 m from the objective
+and holds (closing into the flag zone after 12 s quiet, like the tank), and the gun takes the
+nearest enemy it can see within 300 m: `aim_at`, then `fire_gun` while `is_aimed` (0.03 rad),
+with an aim error of up to 0.8° rolled once a second so its bursts walk. With no gunner it
+drives to that range and everyone gets out; if the gunner is killed while it holds, the
+driver gets out too. Squad trips (Bots and APCs) still use the APCs no crew has.
+
 **Utility vehicle.** The driver heads for the objective flag, stops 12 m from it and gets out:
 an ordinary soldier again.
 
@@ -843,8 +855,8 @@ ends, or `crews_enabled` is switched off (everyone out where they are). `BotDire
 is the static switch for new directors; `test_base.gd` turns it off, so the other bot suites
 keep the base vehicles free.
 
-**Not done yet.** Bots in the tank's roof-gun seat or the APC gunner's seat (the gunner's seat
-sits empty), the coaxial gun, bots using the launcher against armour, and a navmesh (the driver steers a straight line round what its whiskers
+**Not done yet.** Bots in the tank's roof-gun seat (and the APC gunner's seat on a squad trip),
+the coaxial gun, bots using the launcher against armour, and a navmesh (the driver steers a straight line round what its whiskers
 see, so a large obstacle or a long wall can still defeat it; the time cap then puts everyone down).
 
 ### Suppression and cover

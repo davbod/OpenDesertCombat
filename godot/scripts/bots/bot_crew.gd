@@ -1,4 +1,4 @@
-## BotCrew — a bot-crewed tank or utility vehicle. One RefCounted per vehicle; BotDirector
+## BotCrew — a bot-crewed tank, APC or utility vehicle. One RefCounted per vehicle; BotDirector
 ## makes it when a bot deploys at a free friendly vehicle (see BotDirector._try_crew) and ticks
 ## it every physics frame. The seats are the vehicles' own API (occupy / enter_vehicle, leave /
 ## exit_vehicle, drive, aim_at, fire_cannon), so there is no bot-only vehicle code.
@@ -9,6 +9,9 @@
 ## engages the nearest enemy it can see: AP at vehicles, HE at soldiers (never HE with a
 ## teammate within the blast), with an aim error rolled per shot. Out of shells, it goes back to
 ## the nearest friendly zone and waits there until it has refilled some.
+## APC: a driver and, when a second bot deploys while it waits at home (up to GUNNER_WAIT), a
+## gunner. With a gunner it holds 70 to 90 m out and the gun engages what it sees (aim_at,
+## is_aimed, fire_gun); with none it drives to that range and everyone gets out.
 ## Utility vehicle: the bot drives to the flag and gets out there, as infantry again.
 ## Ends when the vehicle is wrecked, the crew is dead or gone, the driver gives up (stuck,
 ## flipped, out of time: everyone gets out), or the round ends.
@@ -16,7 +19,7 @@
 class_name BotCrew
 extends RefCounted
 
-enum Phase { DRIVING, HOLDING, REFILLING, DONE }
+enum Phase { WAITING, DRIVING, HOLDING, REFILLING, DONE }
 
 const THINK_INTERVAL: float = 0.25
 const REPLAN_INTERVAL: float = 1.0
@@ -26,6 +29,12 @@ const TANK_STANDOFF_MAX: float = 130.0
 const TANK_CLOSE_IN: float = 8.0  ## m from the flag once it closes in (inside the zone)
 const CLOSE_IN_AFTER: float = 12.0  ## s holding with nothing in sight before it closes in
 const CAR_STOP: float = 12.0  ## m from the flag a utility vehicle stops and its crew gets out
+const APC_STANDOFF_MIN: float = 70.0  ## m short of the objective an APC stops
+const APC_STANDOFF_MAX: float = 90.0
+const APC_ENGAGE_RANGE: float = 300.0
+const APC_AIM_TOLERANCE: float = 0.03  ## rad
+const APC_AIM_ERROR_DEG: float = 0.8  ## Half-angle, rolled once a second (bursts)
+const GUNNER_WAIT: float = 10.0  ## s an APC waits at home for a gunner before it sets off
 const ENGAGE_RANGE: float = 450.0  ## m: what the tank's gun takes on
 const SIGHT_MASK: int = 1  ## World: line of sight
 const AIM_ERROR_DEG: float = 0.35  ## Half-angle of the per-shot aim error
@@ -58,6 +67,8 @@ var _quiet_for: float = 0.0  ## s holding with nothing in sight
 var _closing_in: bool = false
 var _aim_error: Vector3 = Vector3.ZERO  ## Offset at the target for the next shot, m per m of range
 var _standoff: float = TANK_STANDOFF_MIN
+var _wait_left: float = GUNNER_WAIT
+var _error_left: float = 0.0  ## s until an APC gunner's aim error is rolled again
 
 
 func _init(for_vehicle: RigidBody3D = null, crew_team: int = Teams.NONE, match_mgr: MatchManager = null,
@@ -66,13 +77,17 @@ func _init(for_vehicle: RigidBody3D = null, crew_team: int = Teams.NONE, match_m
 	team = crew_team
 	_match = match_mgr
 	_rng.seed = seed_value if seed_value != 0 else randi()
-	_standoff = _rng.randf_range(TANK_STANDOFF_MIN, TANK_STANDOFF_MAX)
+	if vehicle is ApcController:
+		_standoff = _rng.randf_range(APC_STANDOFF_MIN, APC_STANDOFF_MAX)
+		phase = Phase.WAITING
+	else:
+		_standoff = _rng.randf_range(TANK_STANDOFF_MIN, TANK_STANDOFF_MAX)
 	_roll_aim_error()
 
 
-## A vehicle a crew can take: tanks and utility vehicles.
+## A vehicle a crew can take: tanks, APCs and utility vehicles.
 static func is_crewable(node: Node) -> bool:
-	return node is TankController or node is HumveeController
+	return node is TankController or node is ApcController or node is HumveeController
 
 
 ## Intact, nobody aboard.
@@ -82,6 +97,9 @@ static func is_free(node: Node) -> bool:
 	if node is TankController:
 		var t := node as TankController
 		return not t.is_wrecked() and t.crew_count() == 0
+	if node is ApcController:
+		var a := node as ApcController
+		return not a.is_wrecked() and a.crew_count() == 0
 	var hc := (node as Node).find_child("HealthComponent", true, false) as HealthComponent
 	return not (node as HumveeController).is_occupied and (hc == null or not hc.is_dead())
 
@@ -90,18 +108,44 @@ func is_tank() -> bool:
 	return vehicle is TankController
 
 
+func is_apc() -> bool:
+	return vehicle is ApcController
+
+
+## An APC still at home waiting for its gunner: a deploying bot can take the seat.
+func wants_gunner() -> bool:
+	return phase == Phase.WAITING and is_apc() and (vehicle as ApcController).occupants[ApcController.SEAT_GUNNER] == null
+
+
+func _has_gunner() -> bool:
+	if not is_apc():
+		return false
+	var g: Variant = (vehicle as ApcController).occupants[ApcController.SEAT_GUNNER]
+	return g != null and g is PlayerController and (g as PlayerController).crew_of == self
+
+
 func is_done() -> bool:
 	return phase == Phase.DONE
 
 
 ## Seats `bot` (the driver's seat first). False when the vehicle refuses.
 func add(bot: PlayerController) -> bool:
-	if phase == Phase.DONE or bot == null or not bot.board_vehicle(vehicle, 0 if is_tank() else -1):
+	if phase == Phase.DONE or bot == null or not bot.board_vehicle(vehicle, _seat_for_next()):
 		return false
 	crew.append(bot)
 	bot.crew_of = self
 	_sync_bodies()
 	return true
+
+
+## The driver's seat first; then an APC's gunner seat.
+func _seat_for_next() -> int:
+	if is_apc():
+		var apc := vehicle as ApcController
+		if apc.occupants[ApcController.SEAT_DRIVER] == null:
+			return ApcController.SEAT_DRIVER
+		return ApcController.SEAT_GUNNER
+	return 0 if is_tank() else -1
 
 
 func tick(delta: float) -> void:
@@ -121,6 +165,11 @@ func tick(delta: float) -> void:
 		_replan_left = REPLAN_INTERVAL
 		_replan()
 	match phase:
+		Phase.WAITING:
+			_stop_vehicle()
+			_wait_left -= delta
+			if _wait_left <= 0.0 or not wants_gunner():
+				phase = Phase.DRIVING
 		Phase.DRIVING:
 			_tick_driving(delta)
 		Phase.HOLDING:
@@ -135,6 +184,14 @@ func tick(delta: float) -> void:
 			_think_left = THINK_INTERVAL
 			_gunnery()
 		_fire_if_aimed()
+	elif _has_gunner():
+		_think_left -= delta
+		if _think_left <= 0.0:
+			_think_left = THINK_INTERVAL
+			_apc_gunnery()
+		var apc := vehicle as ApcController
+		if target != null and is_instance_valid(target) and apc.is_aimed(APC_AIM_TOLERANCE) and apc.fire_gun():
+			shots_fired += 1
 
 
 ## Everyone out where they are (round end, director switched off).
@@ -155,8 +212,8 @@ func _tick_driving(delta: float) -> void:
 	match driver.status:
 		BotDriver.Status.ARRIVED:
 			driver = null
-			if not is_tank():
-				_dismount("arrived")
+			if not is_tank() and not _has_gunner():
+				_dismount("arrived")  # A car, or an APC with nobody on the gun: everyone out
 				return
 			phase = Phase.HOLDING
 			_quiet_for = 0.0
@@ -166,6 +223,9 @@ func _tick_driving(delta: float) -> void:
 
 func _tick_holding(delta: float) -> void:
 	_stop_vehicle()
+	if is_apc() and not _has_gunner():
+		_dismount("gunner_lost")  # Nobody left on the gun: everyone out to fight on foot
+		return
 	_quiet_for = 0.0 if target != null else _quiet_for + delta
 	# Nothing to shoot for a while: close into the flag, where the crew counts for the capture
 	if not _closing_in and objective_flag != null and _quiet_for >= CLOSE_IN_AFTER:
@@ -200,15 +260,19 @@ func _start_driving(stop: float) -> void:
 
 
 func _stop_for_phase() -> float:
-	if not is_tank():
-		return CAR_STOP
-	return TANK_CLOSE_IN if _closing_in else _standoff
+	if _closing_in:
+		return TANK_CLOSE_IN
+	if is_tank() or is_apc():
+		return _standoff
+	return CAR_STOP
 
 
 # --- Objective ---
 
 func _replan() -> void:
-	if phase == Phase.REFILLING:
+	if phase == Phase.REFILLING or phase == Phase.WAITING:
+		if phase == Phase.WAITING:
+			_pick_objective()
 		return
 	if is_tank() and _out_of_shells():
 		_go_refill()
@@ -287,7 +351,7 @@ func _go_refill() -> void:
 
 func _gunnery() -> void:
 	var tank := vehicle as TankController
-	target = _nearest_visible_enemy()
+	target = _nearest_visible_enemy(tank.get_sight_origin(), ENGAGE_RANGE)
 	if target == null:
 		tank.clear_aim()
 		return
@@ -297,6 +361,20 @@ func _gunnery() -> void:
 		want = TankController.Shell.HE if want == TankController.Shell.AP else TankController.Shell.AP
 	tank.select_shell(want)
 	tank.aim_at(_aim_point_for(target))
+
+
+## The APC gunner: the nearest enemy it can see within APC_ENGAGE_RANGE; the aim error is rolled
+## once a second, so the gun walks its bursts.
+func _apc_gunnery() -> void:
+	var apc := vehicle as ApcController
+	target = _nearest_visible_enemy(apc.muzzle.global_position, APC_ENGAGE_RANGE)
+	if target == null:
+		return
+	_error_left -= THINK_INTERVAL
+	if _error_left <= 0.0:
+		_error_left = 1.0
+		_roll_aim_error(APC_AIM_ERROR_DEG)
+	apc.aim_at(_aim_point_for(target))
 
 
 func _fire_if_aimed() -> void:
@@ -318,23 +396,21 @@ func _aim_point_for(body: Node3D) -> Vector3:
 	return point + _aim_error * dist
 
 
-func _roll_aim_error() -> void:
-	var spread := tan(deg_to_rad(AIM_ERROR_DEG))
+func _roll_aim_error(degrees: float = AIM_ERROR_DEG) -> void:
+	var spread := tan(deg_to_rad(degrees))
 	var r := spread * sqrt(_rng.randf())
 	var a := _rng.randf_range(0.0, TAU)
 	_aim_error = Vector3(cos(a) * r, sin(a) * r * 0.5, sin(a) * r)
 
 
-## The nearest living enemy (a soldier, or the vehicle carrying one) within ENGAGE_RANGE that
-## the gunner can see.
-func _nearest_visible_enemy() -> Node3D:
+## The nearest living enemy (a soldier, or the vehicle carrying one) within `reach` of `eye`
+## that the gunner can see from there.
+func _nearest_visible_enemy(eye: Vector3, reach: float) -> Node3D:
 	if _match == null or not is_instance_valid(_match):
 		return null
-	var tank := vehicle as TankController
-	var eye := tank.get_sight_origin()
 	var space := vehicle.get_world_3d().direct_space_state
 	var best: Node3D = null
-	var best_d := ENGAGE_RANGE
+	var best_d := reach
 	for p in _match.get_participants():
 		if not p.alive or p.team == team or p.team == Teams.NONE:
 			continue

@@ -5,9 +5,11 @@
 ## refuses a second occupant.
 ## Part 2: BotCrew. A tank crew drives to stand-off range of the flag and holds; its gun takes on
 ## an enemy soldier with HE and a vehicle with AP, and holds HE with a teammate near the target;
-## a utility-vehicle crew drives to the flag and gets out; a wreck ends the crew; through the
-## director, a deploying bot crews a vehicle that has stood idle at its base, never one a person
-## is near, and its squad leaves it out meanwhile.
+## an APC crew takes a gunner while it waits at home, holds 70 to 90 m out and fires, and
+## gets out when the gunner is lost, or sets off without one; a utility-vehicle crew drives to
+## the flag and gets out; a wreck ends the crew; through the director, a deploying bot crews a
+## vehicle that has stood idle at its base (the tank, then the APC), never one a person is near
+## or while a person of that team is still to deploy, and its squad leaves it out meanwhile.
 ## Run with godot/tests/run_all.sh, or alone from the repository root (after an --import pass):
 ##   <godot> --headless --path godot/ --script res://tests/bot_crew_test.gd
 
@@ -31,6 +33,8 @@ func _run() -> void:
 		_fail("test_desert.tscn is missing the Tank, Humvee or Player")
 		_finish()
 		return
+	for node: Node in get_nodes_in_group(VehicleSpawn.GROUP):
+		(node as VehicleSpawn).abandon_time = 1.0e9  # This suite moves vehicles far and leaves them
 	await _ticks(30)
 	await _test_no_input_leak()
 	await _test_tank_drive()
@@ -38,6 +42,7 @@ func _run() -> void:
 	await _test_humvee()
 	_release_all()
 	await _test_tank_crew()
+	await _test_apc_crew()
 	await _test_car_crew()
 	await _test_wreck_ends_crew()
 	await _test_director()
@@ -330,6 +335,49 @@ func _test_tank_crew() -> void:
 	await _ticks(2)
 
 
+func _test_apc_crew() -> void:
+	print("\n-- A bot APC crew: a gunner while it waits, hold at 70 to 90 m, fire")
+	var mm := _find("MatchManager") as MatchManager
+	var apc := _find("APC") as ApcController
+	if apc == null:
+		_fail("test_desert.tscn has no APC")
+		return
+	await _place(apc, Vector3(-60, 1.5, 240))
+	var driver_bot := await _new_bot(Teams.USMC, Vector3(-68, 0, 240))
+	var crew := BotCrew.new(apc, Teams.USMC, mm, 17)
+	_check(crew.add(driver_bot) and apc.occupants[ApcController.SEAT_DRIVER] == driver_bot, "the first bot takes the driver's seat")
+	await _run_crew(crew, 1.0)
+	_check(crew.phase == BotCrew.Phase.WAITING and crew.wants_gunner(), "and waits at home for a gunner")
+	var gunner_bot := await _new_bot(Teams.USMC, Vector3(-68, 0, 236))
+	_check(crew.add(gunner_bot) and apc.occupants[ApcController.SEAT_GUNNER] == gunner_bot, "a second bot takes the gun")
+	await _run_crew(crew, 45.0, func() -> bool: return crew.phase == BotCrew.Phase.HOLDING)
+	var dist := Vector2(apc.global_position.x - BRAVO.x, apc.global_position.z - BRAVO.z).length()
+	_check(crew.phase == BotCrew.Phase.HOLDING and dist >= BotCrew.APC_STANDOFF_MIN - 12.0 and dist <= BotCrew.APC_STANDOFF_MAX + 5.0,
+			"it drives to %.0f m from the flag and holds (%s)" % [dist, BotCrew.Phase.keys()[crew.phase]])
+	var toward := Vector3(BRAVO.x - apc.global_position.x, 0, BRAVO.z - apc.global_position.z).normalized()
+	var soldier := _make_soldier(Teams.OPFOR, apc.global_position * Vector3(1, 0, 1) + toward.rotated(Vector3.UP, 0.6) * 60.0)
+	await _run_crew(crew, 12.0, func() -> bool: return _hc(soldier).current_health < 100.0)
+	_check(crew.shots_fired > 0 and _hc(soldier).current_health < 100.0,
+			"the gunner fires at an enemy soldier (%d rounds, %.0f hp left)" % [crew.shots_fired, _hc(soldier).current_health])
+	soldier.queue_free()
+	_hc(gunner_bot).take_damage(1000.0, null)
+	await _run_crew(crew, 0.5)
+	_check(crew.is_done() and crew.end_reason == "gunner_lost" and not driver_bot.is_in_vehicle,
+			"the gunner killed: the driver gets out to fight on foot (%s)" % crew.end_reason)
+	# One bot only: it waits GUNNER_WAIT for a gunner, then sets off anyway
+	await _place(apc, Vector3(-60, 1.5, 240))
+	var lone := await _new_bot(Teams.USMC, Vector3(-68, 0, 244))
+	var solo := BotCrew.new(apc, Teams.USMC, mm, 19)
+	solo.add(lone)
+	await _run_crew(solo, BotCrew.GUNNER_WAIT + 0.5)
+	_check(solo.phase == BotCrew.Phase.DRIVING, "with no gunner it sets off after %d s" % int(BotCrew.GUNNER_WAIT))
+	solo.end_round()
+	for b: Node in [driver_bot, gunner_bot, lone]:
+		b.queue_free()
+	apc.global_transform = Transform3D(Basis.IDENTITY, LANE + Vector3(-300, 1.5, 300))
+	await _ticks(2)
+
+
 func _test_car_crew() -> void:
 	print("\n-- A bot utility-vehicle crew: drive to the flag, get out")
 	var mm := _find("MatchManager") as MatchManager
@@ -380,7 +428,7 @@ func _test_director() -> void:
 	BotDirector.enabled = true
 	BotDirector.crew_default = true
 	var s := MatchSettings.new()
-	s.bots_per_team = 3
+	s.bots_per_team = 6
 	s.respawn_time = 1.0
 	var loaded := _load_map(TEST_DESERT, s)
 	BotDirector.crew_default = false
@@ -398,22 +446,37 @@ func _test_director() -> void:
 	_check(director.crews_enabled, "crews are on")
 	director.crew_idle_time = 2.0
 	director.transport_enabled = false
-	# The person stands by the USMC tank
 	var usmc_tank := _find("Tank") as TankController
 	var opfor_tank := _find("OPFORTank") as TankController
-	mm.request_spawn(player.participant, Teams.USMC, 0, _find("SpawnUSMC") as SpawnPoint)
+	var usmc_apc := _find("APC") as ApcController
+	# The person is dead, waiting to deploy again (USMC): their team's vehicles wait for them
+	_teleport(player, Vector3(300, 1, 300))
 	await _ticks(2)
-	_teleport(player, usmc_tank.global_position + Vector3(8, 1, 0))
+	_hc(player).take_damage(1000.0, null)
+	await _ticks(2)
+	_check(not player.participant.alive and player.participant.team == Teams.USMC, "the person is waiting to deploy")
 	await _seconds(3.0)
 	_kill_bots(director)
 	await _seconds(1.6)
 	var opfor_crew := _crew_of_team(director, Teams.OPFOR)
 	_check(opfor_crew != null and opfor_crew.vehicle == opfor_tank, "an OPFOR bot deploys into the idle OPFOR tank (tanks first)")
-	_check(_crew_of_team(director, Teams.USMC) == null and usmc_tank.crew_count() == 0, "no bot takes the USMC tank while the person stands by it")
-	var crew_size := 0
+	_check(_crew_of_team(director, Teams.USMC) == null and usmc_tank.crew_count() == 0,
+			"no USMC vehicle is taken while a USMC person is still to deploy")
+	var opfor_men := 0
 	for c in director.crews:
-		crew_size += c.crew.size()
-	_check(crew_size <= 2, "one crewman a team at 3 bots (%d)" % crew_size)
+		if c.team == Teams.OPFOR:
+			opfor_men += c.crew.size()
+	_check(opfor_men == 2, "two OPFOR crewmen at 6 bots, a third of the team (%d)" % opfor_men)
+	# Deployed, the person stands by the USMC tank
+	var why := mm.request_spawn(player.participant, Teams.USMC, 0, _find("SpawnUSMC") as SpawnPoint)
+	_check(why.is_empty() and player.participant.alive, "the person deploys (%s)" % why)
+	_hc(player).is_invincible = true  # The bots are live: keep the person standing
+	await _ticks(2)
+	_teleport(player, usmc_tank.global_position + Vector3(8, 1, 0))
+	await _seconds(3.0)
+	_kill_bots(director, Teams.USMC)
+	await _seconds(1.6)
+	_check(_crew_of_team(director, Teams.USMC) == null and usmc_tank.crew_count() == 0, "no bot takes the USMC tank while the person stands by it")
 	if opfor_crew != null and not opfor_crew.crew.is_empty():
 		var crewman := opfor_crew.crew[0]
 		var squad := director.squad_of(crewman)
@@ -427,8 +490,12 @@ func _test_director() -> void:
 	await _seconds(2.5)
 	_kill_bots(director, Teams.USMC)
 	await _seconds(1.6)
-	var usmc_crew := _crew_of_team(director, Teams.USMC)
-	_check(usmc_crew != null and usmc_crew.vehicle == usmc_tank, "with the person gone, a USMC bot takes the tank")
+	var usmc_vehicles: Array = []
+	for c in director.crews:
+		if c.team == Teams.USMC:
+			usmc_vehicles.append(c.vehicle)
+	_check(usmc_vehicles.has(usmc_tank), "with the person gone, a USMC bot takes the tank")
+	_check(usmc_apc != null and usmc_vehicles.has(usmc_apc), "and the next one the base APC")
 	director.crews_enabled = false
 	await _ticks(3)
 	_check(director.crews.is_empty() and usmc_tank.crew_count() == 0 and opfor_tank.crew_count() == 0, "crews switched off: everyone gets out")

@@ -33,7 +33,7 @@ var transport_enabled: bool = true
 var ride_chance: float = 1.0  ## Chance a squad that could ride does (rolled once per plan)
 var trip_time_scale: float = 1.0  ## Multiplies the travel-time cap of a trip
 var transports: Array[BotTransport] = []  ## Trips under way
-## Vehicle crews (BotCrew): a deploying bot may take a free tank or utility vehicle at its base.
+## Vehicle crews (BotCrew): a deploying bot may take a free tank, APC or utility vehicle at its base.
 var crews_enabled: bool = crew_default
 var crew_share: float = 0.34  ## At most this share of a team's bots crew vehicles
 var crew_idle_time: float = 20.0  ## s a vehicle must stand empty at its spawn before a bot takes it
@@ -160,9 +160,17 @@ func _end_crews() -> void:
 ## crew_human_radius (reset to 0 otherwise). A person near, or one who just got out, keeps it.
 func _update_vehicle_idle(delta: float) -> void:
 	var humans: Array[Vector3] = []
+	var waiting_teams: Dictionary = {}  ## Teams with a person not deployed yet (deploy screen, respawn wait)
 	for p in match_manager.get_participants():
-		if p.alive and not p.is_bot and p.actor != null and is_instance_valid(p.actor) and p.actor.is_inside_tree():
+		if p.is_bot:
+			continue
+		if p.alive and p.actor != null and is_instance_valid(p.actor) and p.actor.is_inside_tree():
 			humans.append(p.actor.global_position)
+		elif p.team in Teams.PLAYABLE:
+			waiting_teams[p.team] = true
+		else:
+			for t: int in Teams.PLAYABLE:  # No team picked yet: every team's vehicles wait for them
+				waiting_teams[t] = true
 	var seen: Dictionary = {}
 	for node in get_tree().get_nodes_in_group(VehicleSpawn.GROUP):
 		var spawn := node as VehicleSpawn
@@ -171,7 +179,8 @@ func _update_vehicle_idle(delta: float) -> void:
 		var v := spawn.vehicle
 		var id := v.get_instance_id()
 		seen[id] = true
-		var idle := BotCrew.is_free(v) and _flat(v.global_position, spawn.global_position) <= crew_home_radius
+		var idle := BotCrew.is_free(v) and _flat(v.global_position, spawn.global_position) <= crew_home_radius \
+				and not waiting_teams.has(spawn.get_team())
 		for h in humans:
 			if idle and _flat(h, v.global_position) <= crew_human_radius:
 				idle = false
@@ -183,8 +192,10 @@ func _update_vehicle_idle(delta: float) -> void:
 
 ## Deploys `bot` into a free friendly vehicle at its base and starts a crew, if one qualifies:
 ## the team's share of crews isn't used up, the vehicle has stood free at home for
-## crew_idle_time with no person near, and a team spawn is within crew_spawn_reach. Tanks first.
-## True when the bot was deployed (crewing, or on foot if the seat was refused).
+## crew_idle_time with no person near (or none of the team waiting to deploy), and a team spawn
+## is within crew_spawn_reach. An APC crew waiting at home for its gunner is filled first; then
+## tanks, APCs, utility vehicles. True when the bot was deployed (crewing, or on foot if the
+## seat was refused).
 func _try_crew(bot: PlayerController, p: Participant) -> bool:
 	var team_bots := 0
 	for b in bots:
@@ -196,6 +207,12 @@ func _try_crew(bot: PlayerController, p: Participant) -> bool:
 			crewing += c.crew.size()
 	if crewing + 1 > int(floor(team_bots * crew_share)):
 		return false
+	for c: BotCrew in crews:
+		if c.team == p.team and c.wants_gunner():
+			var at := _spawn_near(p.team, c.vehicle.global_position)
+			if at != null and match_manager.request_spawn(p, p.team, choose_kit(p.team), at).is_empty():
+				c.add(bot)
+				return true
 	var claimed := _claimed_vehicles()
 	var pick: Node3D = null
 	var pick_spawn: SpawnPoint = null
@@ -211,7 +228,7 @@ func _try_crew(bot: PlayerController, p: Participant) -> bool:
 		var sp := _spawn_near(p.team, v.global_position)
 		if sp == null:
 			continue
-		if pick == null or (v is TankController and not (pick is TankController)):
+		if pick == null or _crew_rank(v) > _crew_rank(pick):
 			pick = v
 			pick_spawn = sp
 	if pick == null:
@@ -223,6 +240,12 @@ func _try_crew(bot: PlayerController, p: Participant) -> bool:
 		crews.append(crew)
 		_vehicle_idle[pick.get_instance_id()] = 0.0
 	return true
+
+
+static func _crew_rank(v: Node) -> int:
+	if v is TankController:
+		return 3
+	return 2 if v is ApcController else 1
 
 
 func _spawn_near(team: int, pos: Vector3) -> SpawnPoint:

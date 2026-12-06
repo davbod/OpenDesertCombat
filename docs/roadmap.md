@@ -240,7 +240,7 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 - [ ] Open: humans who change team on the deploy screen after the fill can unbalance the teams (no trim or top-up yet)
 - [ ] Open: bots capture flags they walk through, because any `PlayerController` counts. Accepted for now
 - [x] **Bots use APCs.** A squad with a far objective (> 220 m) boards a friendly APC within 70 m, rides it to 70 to 90 m short of the objective and dismounts facing any threat (`BotTransport`, `BotDriver`, `bot_transport_test`, `bot_transport_edge_test`)
-- [ ] Open: bots use only the rifle, never a launcher or gadgets, and pick a random kit. They ride APCs as a squad and crew tanks and utility vehicles (BotCrew); they never fly, and never take the tank roof gun or the APC gun
+- [ ] Open: bots use only the rifle, never a launcher or gadgets, and pick a random kit. They ride APCs as a squad and crew tanks, APCs (driver and gunner) and utility vehicles (BotCrew); they never fly, and never take the tank roof gun
 - [ ] Open: no navmesh. Bots steer with whisker rays and an unstick routine, so they can get lost behind large obstacles on Desert Outpost
 - [x] Audio: see the Audio section below (phase 1 done). The open follow-ups are listed there
 - [ ] Open: tune the aim cone and reaction times by play-testing
