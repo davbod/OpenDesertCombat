@@ -63,8 +63,7 @@ tension. It is a gameplay target, not a blueprint.
 
 ## Gap Analysis vs. Reference
 
-*Updated 2026-12-06: master plus the open pull-request stack (#15–#23), single-player against
-bots.*
+*Updated 2026-12-06, after merging #15–#23: single-player against bots.*
 
 | Pillar | Already built | Missing |
 |---|---|---|

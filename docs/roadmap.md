@@ -5,15 +5,15 @@
 > bots on the Desert Outpost graybox, with infantry, the utility vehicle, the tank, two APCs, the
 > attack helicopter and the jet. Done and merged: Sprints 1–3 and Sprint 4's core (4.1–4.3,
 > Hardening, the Godot 4.7.2 upgrade, Jolt), the 4.4 graybox map, weapons phase 1 and simple
-> bots. Built in the open pull-request stack #15–#23 and being play-tested and merged: squad
-> tactics, the death view, audio, weapons phase 2, APCs that bots ride, and the first weapon and
-> soldier models. Multiplayer (Sprint 6) has not started.*
+> bots. Merged on 2026-12-06 from the pull-request stack #15–#23, with parts still to play-test:
+> squad tactics, the death view, audio, weapons phase 2, APCs that bots ride, and the first weapon
+> and soldier models. Multiplayer (Sprint 6) has not started.*
 > Known problems are tracked under [Known issues](#known-issues), each with the milestone
 > that fixes it.
 >
 > **Current focus: [Consolidation](#consolidation--next).** Finish what is built before
-> starting new features: flaky tests, CI headroom, the audio licences, play-testing and merging
-> the stack, v0.2.0. Then the Community track's visual baseline (C1) for the first devlog, and
+> starting new features: CI headroom, the audio licences, the play-tests still open, v0.2.0.
+> Then the Community track's visual baseline (C1) for the first devlog, and
 > the vehicle-input split (5.0) that multiplayer needs.
 
 ## Order of Work
@@ -23,7 +23,7 @@
 3. ✅ **Physics: Jolt + vehicle fixes** — its own PR, alongside 4.3; play-tested
 4. ✅ **4.3 Menus**
 5. **4.4 Large maps** — the Desert Outpost graybox is done; Terrain3D, the HUD minimap and the out-of-bounds zone come later
-6. **Sprint 5** — controls split (minimal), bots, squad tactics, APC rides, weapons phase 2, audio, weapon and soldier models: built, being play-tested and merged (#15–#23)
+6. **Sprint 5** — controls split (minimal), bots, squad tactics, APC rides, weapons phase 2, audio, weapon and soldier models: built and merged (#15–#23), some parts still to play-test
 7. **Consolidation** (next) — see [below](#consolidation--next)
 8. **C1 visual baseline** — real soldier and vehicle models and particle effects, then the first devlog
 9. **5.0 vehicle-input split**, then **Sprint 6** multiplayer and **Sprint 7** atmosphere & air defence
@@ -38,7 +38,8 @@
 ## Consolidation — next
 
 From the 2026-12-06 review: building ran well ahead of merging and play-testing (eight stacked
-pull requests, #15–#22, plus this status update as #23, about half the code). Finish what is
+pull requests, #15–#22, plus the status update #23, about half the code; all merged on
+2026-12-06). Finish what is
 built before starting new features.
 
 - [x] Flaky `bot_transport_edge_test` ("once the person is out the squad rides", once in CI on
@@ -56,7 +57,7 @@ built before starting new features.
 - [ ] Play-test what has not been tried yet: reload or switch mid-burst, the kit cards, a
   controller, the first-person weapon, driving the APCs, bots riding APCs, the class gear, legs
   and cover; re-check the round-3 fixes (settings scroll, rifle shot length, tank sight, arms)
-- [ ] Merge the stack in order (#15 → #23), with merge commits
+- [x] Merge the stack in order (#15 → #23), with merge commits: done 2026-12-06
 - [ ] v0.2.0: tag, `CHANGELOG.md` and a "Bots alpha" pre-release (the release workflow builds
   Linux, Windows and macOS on the tag), once the audio licences are settled
 - [ ] A frame-time check for 16 bots a side on Desert Outpost (today the frame rate is judged by eye)
@@ -346,7 +347,7 @@ italic note says which milestone fixes it.*
 - [x] `.gitignore` excluded `*.import` files; Godot 4 expects them committed, which matters once real textures and models arrive. *Fixed in Hardening: committed.*
 - [x] GDScript warnings weren't raised to errors (the docs used to claim they were). *Fixed in Hardening: untyped declarations and a few other warnings are errors (see [Architecture §7](architecture.md#7-code-conventions)).*
 - [x] `test_desert.gd` had stale comments and hard-coded "v0.1.0". *Fixed in Hardening: it prints `application/config/version`. The version itself (0.1.0) goes to 0.2.0 at Sprint 4 wrap-up.*
-- [ ] Merged branches are still around: 29 of the 37 remote branches besides `master` are merged or folded into the open stack, and leftover worktrees from scripted runs are still on disk. *Consolidation, with the owner's OK*
+- [ ] Merged branches are still around: all 38 remote branches besides `master` are merged (the stack landed on 2026-12-06), and leftover worktrees from scripted runs are still on disk. *Consolidation, with the owner's OK*
 - [x] **A flaky suite:** `bot_transport_edge_test` ("once the person is out the squad rides") failed now and then, once in CI on #20: a timing race in the test, not in the game. *Fixed in Consolidation (#20, #23)*
 - [ ] **CI is close to its time limit:** about 15.5 of 20 minutes, and its actions still target the deprecated Node.js 20. *Consolidation*
 - [ ] **No performance test:** the frame rate is only judged by eye in play-tests (fine at 16 bots a side). *Consolidation*
