@@ -593,6 +593,26 @@ until the suppression has worn off. Every rifle shot draws a tracer.
 
 `WeaponModel.build(id, team)` makes each weapon from boxes and cylinders (each under 700 triangles, shared meshes and materials; USMC olive drab and black, OPFOR dark wood and steel). The local player sees it as a viewmodel on the camera at the lower right: a small kick on every shot, a lower-and-raise through the reload (over the reload time), a raise when the weapon changes, and a two-frame flash at the muzzle. It is hidden while dead, in a vehicle, spectating or without a weapon, casts no shadow and has no collision. Every soldier also carries the model at chest height (pitching with the aim), hidden with the body; the local player's own copy is on render layer 2, which their camera skips.
 
+### Soldier models (classes)
+
+`SoldierModel.build(kit, team)` (`scripts/player/soldier_model.gd`) gives each soldier a body of
+boxes and a few cylinders and spheres (about 1.7 m, feet on the ground, under 1400 triangles, shared
+materials). The USMC wears desert tan with a PASGT-style helmet; OPFOR wears Iraqi olive khaki with a
+steel-pattern helmet; a shoulder patch in the team colour keeps the sides readable. Each class has
+its own gear:
+
+| Class | Look |
+|---|---|
+| Assault | Helmet, chest rig, small pack |
+| Engineer | Helmet with yellow tape, chest rig, big pack with a shovel |
+| Medic | Helmet with a red cross on white, white medical pack and a bandolier, no heavy rig |
+| Sniper | Boonie hat instead of a helmet, light rig, leafy strips on the shoulders and back |
+
+The legs swing with ground speed and settle when the soldier stops. The model is built when a
+soldier spawns and only rebuilt when the team or class changes. Bots and everyone else see it; the
+local player's own body is hidden in their view (the camera is in the head). The old capsule
+mesh is hidden. Collision is unchanged.
+
 ### Tracers
 
 Tracers start at the first-person weapon's muzzle (`WeaponModelView.muzzle_position()`), or at the old fixed offset when the shooter has no viewmodel (bots).
