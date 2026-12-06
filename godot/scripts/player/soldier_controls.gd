@@ -17,6 +17,7 @@ var jump_pressed: bool = false
 var interact_pressed: bool = false
 var reload_pressed: bool = false
 var chase_toggle_pressed: bool = false
+var fire_mode_pressed: bool = false
 var weapon_slot: int = 0  ## 0 = none, 1 = weapon_1, 2 = weapon_2
 
 
@@ -37,6 +38,7 @@ func clear_edges() -> void:
 	interact_pressed = false
 	reload_pressed = false
 	chase_toggle_pressed = false
+	fire_mode_pressed = false
 	weapon_slot = 0
 
 

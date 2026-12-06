@@ -8,3 +8,4 @@ script = ExtResource("2_v4ccx")
 id = &"akm"
 display_name = "AKM"
 ammo = ExtResource("1_ghw54")
+fire_modes = Array[int]([2, 0])

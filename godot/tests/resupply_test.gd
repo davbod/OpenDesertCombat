@@ -27,6 +27,9 @@ func _run() -> void:
 		_finish()
 		return
 	player = _find("Player") as PlayerController
+	if player:
+		player.active_kit_id = Kits.ENGINEER  # Only the Engineer carries a launcher
+		player.weapons.setup(player.get_loadout())
 	match_mgr = _find("MatchManager") as MatchManager
 	alpha = _find("CapturePointAlpha") as CapturePoint
 	bravo = _find("CapturePointBravo") as CapturePoint
@@ -227,7 +230,7 @@ func _test_death_and_respawn() -> void:
 	var rounds := player.weapons.states[0].in_mag
 	await _seconds(RESUPPLY_SECONDS + 0.4)
 	_check(tracker.state == ResupplyTracker.IDLE and player.weapons.states[0].in_mag == rounds, "a dead body inside the zone accrues no time")
-	player.spawn_at(Transform3D(Basis(), RANGE_POS), Teams.USMC, 0)
+	player.spawn_at(Transform3D(Basis(), RANGE_POS), Teams.USMC, Kits.ENGINEER)
 	await _ticks(5)
 	var loadout := player.get_loadout()
 	_check(player.is_alive() and tracker.state == ResupplyTracker.IDLE, "respawn starts with an idle tracker")

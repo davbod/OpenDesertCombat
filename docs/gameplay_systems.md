@@ -193,15 +193,16 @@ Test: [`deploy_screen_test.gd`](../godot/tests/deploy_screen_test.gd)
 
 **Kits** (`Kits.ALL`, shared by the screen, `MatchManager` and `PlayerController`):
 
-| ID | Name | Listed weapon | Health | Speed |
+| ID | Name | Weapons (USMC / OPFOR) | Health | Speed |
 |---|---|---|---|---|
-| 0 | Assault | Assault Rifle + Grenades | 100 | 1.0× |
-| 1 | Engineer | SMG + AT Mines | 85 | 1.05× |
-| 2 | Medic | LMG + Medkits | 110 | 0.9× |
-| 3 | Sniper | Sniper Rifle + C4 | 75 | 1.1× |
+| 0 | Assault | M16A2 / AKM | 100 | 1.0× |
+| 1 | Engineer | M16A2 + SMAW / AKM + RPG-7 | 85 | 1.05× |
+| 2 | Medic | M16A2 / AKM | 110 | 0.9× |
+| 3 | Sniper | M16A2 / AKM | 75 | 1.1× |
 
-⚠ Kits only change health and movement speed so far. Every kit carries the same rifle and
-RPG; the listed weapons and gadgets are placeholders.
+⚠ Kits change health and movement speed; the weapons come from the team (`Kits.weapon_names`
+is what the cards show). Only the Engineer carries a launcher (SMAW for USMC, RPG-7 for OPFOR);
+every other kit has the rifle only. Grenades, mines, medkits and C4 do not exist yet.
 
 **Screen:** full screen over the dimmed game. On top, the title in your team's colour
 ("DEPLOY — USMC", or "CHANGE TEAM / KIT — USMC") and the two team buttons with their player
@@ -463,11 +464,30 @@ no repacking and no chambered extra round.
 
 | Weapon | Slot | Magazine | Reserve | Fire | Reload (tactical / empty) | Damage |
 |---|---|---|---|---|---|---|
-| M16A2 / AKM (5.56 mm / 7.62x39 mm) | 1 | 30 | 150 | automatic, 0.11 s between shots | 2.0 s / 2.6 s | 25 to soldiers, 0 to vehicles |
-| SMAW / RPG-7 (83 mm / PG-7) | 2 | 1 | 3 | one shot per press, 1.1 s cooldown | 3.5 s / 3.5 s | in the rocket (see below) |
+| M16A2 (5.56 mm) | 1 | 30 | 150 | 3-round burst (0.07 s between rounds, 0.19 s after the last, so 9 rounds a second like the AKM) or single | 2.0 s / 2.6 s | 25 to soldiers, 0 to vehicles |
+| AKM (7.62x39 mm) | 1 | 30 | 150 | automatic (0.11 s between shots) or single | 2.0 s / 2.6 s | 25 to soldiers, 0 to vehicles |
+| SMAW / RPG-7 (83 mm / PG-7), Engineer only | 2 | 1 | 3 | one shot per press, 1.1 s cooldown | 3.5 s / 3.5 s | in the rocket (see below) |
 
-The rifles are the same in phase 1; the flavour difference (M16A2 burst, AKM harder hitting)
-comes in phase 2.
+Every kit carries its team's rifle in slot 1; only the Engineer also has the launcher (slot 2).
+Medic and Sniper keep the rifle until their own weapons (M249 / RPK, M40A1 / SVD) exist. The
+deploy cards list each team's real weapons (`Kits.weapon_names`), e.g. `M16A2 + SMAW` for the USMC
+Engineer and `AKM` for the OPFOR Medic.
+
+- **Fire modes.** `WeaponDef.fire_modes` lists them (first = spawn mode), `B` (action
+  `fire_mode`) cycles the active weapon (`WeaponInventory.cycle_fire_mode`, signal
+  `fire_mode_changed`; the mode lives in `WeaponState.mode_index` and survives reloads and
+  resupply). AUTO fires while held, SEMI once per press, BURST `burst_count` rounds per press.
+  A burst that has started finishes even if the trigger is released; a held trigger gives one
+  burst and the next needs a new press. A reload, a weapon switch, death or a resupply cancels
+  the rest of a burst (no rounds lost), the mode cannot change mid-burst, and a magazine that
+  runs out ends the burst without a dry click. Bots set `held_trigger_repeats`, so a held
+  trigger starts the next burst by itself and their burst/pause brain logic is unchanged.
+  `WeaponDef.burst_pause` sets the gap after the last round (default `fire_interval`); the M16A2
+  uses 0.19 s, so a 3-round burst cycle (0.33 s) matches the 0.11 s auto rate. Boarding a
+  vehicle, dying or the round ending also stops a burst (`cancel_burst`).
+- **Empty slot 2.** Kits without a launcher have one `WeaponState`; key `2` does nothing (no
+  sound) and the HUD keeps showing the rifle. The weapon panel shows the mode (`BURST  [B]`,
+  the launcher just `SEMI`).
 
 - **Firing.** Weapons fire from `_physics_process` through `WeaponInventory.tick(delta,
   trigger)`. The cooldown cannot store idle time, so holding fire after a pause does not give
@@ -485,8 +505,8 @@ comes in phase 2.
   (`"full"`) or no reserve (`"no_ammo"`). Switching weapon or dying cancels it without losing
   rounds (`reload_cancelled`). Reloads and cooldowns keep running while the soldier is dead
   or in a vehicle; reloads count down for the active weapon only.
-- **Switching.** `1` and `2` (actions `weapon_1`, `weapon_2`). Ignored while dead, while input
-  is off and while in a vehicle.
+- **Switching.** `1` and `2` (actions `weapon_1`, `weapon_2`); `2` is refused without a launcher.
+  Ignored while dead, while input is off and while in a vehicle.
 - **Loadout.** A full loadout on every spawn, and a refill to the loadout on resupply, never
   above it.
 
@@ -638,6 +658,10 @@ inside 35 m switches to the individual charge.
 
 ### Suppression and cover
 
+The local player sees it too: a dark vignette (alpha = value x 0.6, hidden at 0, in the HUD under
+the damage overlay) and a near miss plays `bullet_whiz` at the nearest point of the shot's path.
+Neither changes aim or look.
+
 Each soldier carries a `Suppression` value from 0 to 1.
 
 | Event | Effect |
@@ -650,7 +674,7 @@ The soldier is **suppressed** from 0.5 and recovers below 0.2. The value and the
 position are remembered for 8 s. In cover means a ray from the shooter to the chest is blocked
 by the world. Near misses are worked out by geometry, with no physics query. They skip the
 shooter's own team, the soldier who was hit, the dead and anyone in a vehicle. The value resets
-on spawn and despawn. For humans the value is tracked but nothing shows it yet.
+on spawn and despawn. For the local human the HUD vignette shows it and near misses play a whiz-by.
 
 **Less return fire.** A bot reads its value and turns it into worse shooting. At value *v*:
 aim cone times (1 + 1.5 v); pause between bursts times (1 + 3 v); burst length cut by up to 50 %
@@ -687,8 +711,8 @@ suppressed holds where it stands.
 - A squad whose members are all suppressed holds: no bound is ordered, claims are released, and
   every member gets a `HOLD` facing the threat until one of them recovers.
 
-**Not done yet.** Flanking, grenades, medics, vehicles, a navmesh, and any sign of
-suppression on the human player's screen or in sound. See the [roadmap](roadmap.md).
+**Not done yet.** Flanking, grenades, medics, vehicles, a navmesh, bots using the
+launcher, and muffling or ringing under heavy suppression. See the [roadmap](roadmap.md).
 
 **Spawning and respawn.** `BotDirector` is added by `MatchManager` when `bots_per_team` is
 above 0. It also groups the bots into squads (see above). It gives each team `bots_per_team` bots on top of any humans (the human picks a team only
@@ -753,7 +777,7 @@ be re-checked, see CREDITS.md. No in-match music yet.
 | Desert wind | `loop_desert_wind` | Ambience | Flat, -10 dB, random start, plays during a match and stops at round end |
 
 Not done: vehicle enter and exit sounds (the drafts were clipped), in-match music, far and close gun layers,
-reverb zones, suppression whiz-by. See the [roadmap](roadmap.md).
+reverb zones, muffling or ringing under suppression. See the [roadmap](roadmap.md).
 
 ---
 

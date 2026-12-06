@@ -106,6 +106,7 @@ func _test_shots() -> void:
 func _test_weapon_cues() -> void:
 	print("\n-- Dry fire, reload, switch")
 	_stand_player(RANGE)
+	player.active_kit_id = Kits.ENGINEER  # Only the Engineer has a slot 2
 	player.weapons.setup(player.get_loadout())
 	await _ticks(2)
 	player.weapons.states[0].in_mag = 0

@@ -1,6 +1,6 @@
 ## How pinned down a soldier is, 0..1. Rounds passing close and hits add to it; it decays after
 ## a delay, faster in cover. Bots read it to take cover and to fire less. Humans carry the
-## value too, but nothing shows it on screen yet.
+## value too: the HUD's SuppressionVignette shows it and a near miss plays a whiz-by.
 class_name Suppression
 extends Node
 
@@ -18,6 +18,7 @@ const SUPPRESSED_AT: float = 0.5
 const RECOVERED_AT: float = 0.2
 const COVER_CHECK_INTERVAL: float = 0.3
 const THREAT_MEMORY: float = 8.0
+const WHIZ_VOLUME_DB: float = -4.0  ## The whiz-by is derived from an impact take: keep it modest
 
 var body: PlayerController = null
 var value: float = 0.0  ## 0..1
@@ -100,10 +101,20 @@ static func segment_distance(p: Vector3, a: Vector3, b: Vector3) -> float:
 	return p.distance_to(a + ab * t)
 
 
+## The point on the segment a-b nearest to p.
+static func nearest_point(p: Vector3, a: Vector3, b: Vector3) -> Vector3:
+	var ab := b - a
+	var len_sq := ab.length_squared()
+	if len_sq <= 0.000001:
+		return a
+	return a + ab * clampf((p - a).dot(ab) / len_sq, 0.0, 1.0)
+
+
 ## Near-miss suppression: every soldier whose chest is within NEAR_MISS_RADIUS of the segment
 ## from -> to gains near_miss_amount(distance). No physics query. It skips the shooter, the body
 ## that was hit (the hit handler covers it), teammates of the shooter, and soldiers who are
-## dead, out of the tree or in a vehicle. Returns how many it suppressed.
+## dead, out of the tree or in a vehicle. Returns how many it suppressed. A near miss on a human (the local player) also
+## plays Sfx.BULLET_WHIZ at the nearest point of the shot's path.
 static func report_shot(shooter: Node3D, from: Vector3, to: Vector3, hit: Object) -> int:
 	if shooter == null or not shooter.is_inside_tree():
 		return 0
@@ -118,10 +129,13 @@ static func report_shot(shooter: Node3D, from: Vector3, to: Vector3, hit: Object
 			continue
 		if shooter_team != Teams.NONE and Teams.of(soldier) == shooter_team:
 			continue
-		var d := segment_distance(soldier.global_position + Vector3(0.0, BotBrain.SOLDIER_CHEST, 0.0), from, to)
+		var chest := soldier.global_position + Vector3(0.0, BotBrain.SOLDIER_CHEST, 0.0)
+		var d := segment_distance(chest, from, to)
 		if d > NEAR_MISS_RADIUS:
 			continue
 		supp.add(near_miss_amount(d), from, shooter)
+		if not soldier.is_bot:
+			Sfx.play_3d(soldier, Sfx.BULLET_WHIZ, nearest_point(chest, from, to), WHIZ_VOLUME_DB)
 		count += 1
 	return count
 

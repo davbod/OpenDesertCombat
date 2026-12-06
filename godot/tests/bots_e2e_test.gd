@@ -14,6 +14,7 @@ const CLOSE_ENOUGH: float = 25.0
 
 func _run() -> void:
 	BotDirector.enabled = true
+	seed(4711)  # Spawn scatter uses the global generator
 	var s := MatchSettings.new()
 	s.bots_per_team = 2
 	s.respawn_time = 1.0
@@ -41,6 +42,11 @@ func _run() -> void:
 	player.global_position = spawn.global_position + Vector3(START_DISTANCE, 1.0, 0.0)
 	var human_pos := player.global_position
 	var seed_value := 100
+	director.rng.seed = 99
+	for squad in director.squads:
+		squad.rng.seed = seed_value + 50
+		seed_value += 1
+	seed_value = 100
 	for bot in director.bots:
 		bot._brain.rng.seed = seed_value
 		seed_value += 1
@@ -71,7 +77,14 @@ func _run() -> void:
 			hit_at = elapsed
 		if hit_at >= 0.0 and closest < CLOSE_ENOUGH:
 			break  # Both met; a long-range hit alone must not end the run before the bot closes in
-	_check(closest < CLOSE_ENOUGH, "a bot closes to under %.0f m of the human (%.1f m at %.1f s)" % [CLOSE_ENOUGH, closest, closest_at])
+	# The loop counts physics ticks, so load cannot cut it short. The original flake was seen
+	# once on a loaded machine and not reproduced; the seeding above removes the known random
+	# inputs but the root cause is NOT identified. If this check ever fails, the line below says
+	# whether the bots were alive and what state they were in, which is what to look at first.
+	var stall := ""
+	for bot in opfor:
+		stall += " [%s alive=%s state=%d]" % [bot.name, bot.is_alive(), bot._brain.state]
+	_check(closest < CLOSE_ENOUGH, "a bot closes to under %.0f m of the human (%.1f m at %.1f s)%s" % [CLOSE_ENOUGH, closest, closest_at, "" if closest < CLOSE_ENOUGH else stall])
 	_check(shots[0] > 0, "the bots fire (%d shots)" % shots[0])
 	_check(hit_at >= 0.0, "a bot lands a hit within %.0f s (at %.1f s)" % [TIME_LIMIT, hit_at])
 	_check(root.get_viewport().get_camera_3d() == cam_before, "the human's camera never changed")

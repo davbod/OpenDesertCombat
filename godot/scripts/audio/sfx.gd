@@ -34,6 +34,7 @@ const JET_CANNON: StringName = &"jet_cannon"
 const JET_BOMB_DROP: StringName = &"jet_bomb_drop"
 const IMPACT_SAND: StringName = &"impact_sand"
 const IMPACT_METAL: StringName = &"impact_metal"
+const BULLET_WHIZ: StringName = &"bullet_whiz"  ## A round passing close to the local player
 const FOOTSTEP_SAND: StringName = &"footstep_sand"
 const SOLDIER_HIT: StringName = &"soldier_hit"
 const SOLDIER_DEATH: StringName = &"soldier_death"

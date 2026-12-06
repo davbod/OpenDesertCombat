@@ -88,13 +88,14 @@ up automatically: name them `*_test.gd` and extend `res://tests/test_base.gd` (s
 | `deploy_screen_test.gd` | Deploy screen and map overview: team/kit/spawn picking, map clicks, captured and lost flags, queued deploy, change mode, minimap mode |
 | `scoreboard_test.gd` | Scoreboard sorting, highlighting and live updates; round-end screen, restart and back to menu |
 | `graybox_map_test.gd` | Desert Outpost from the main menu: bases and flags with their owners and distances, spawns and vehicles on the ground and clear of buildings, map area, terrain collision vs mesh, driveable routes and steep ridges, buildings and cover, deploy spawns per team, soldiers landing at each base, ticket bleed with five flags |
-| `weapons_test.gd` | Weapon inventory: magazine and reserve, reload timing (tactical and empty), dry fire, fire rate, launcher, weapon switching, per-team loadouts (M16A2 / AKM, SMAW / RPG-7), input gating, respawn loadout |
+| `weapons_test.gd` | Weapon inventory: magazine and reserve, reload timing (tactical and empty), dry fire, fire rate, fire modes and the M16A2 burst, Engineer-only launcher, weapon switching, per-team loadouts (M16A2 / AKM, SMAW / RPG-7), input gating, respawn loadout |
 | `resupply_test.gd` | Flag resupply: 10 s in an owned flag zone, reset on leaving, contest, loss, death or a vehicle, no loop after completion, `resupply_time` option |
 | `bots_test.gd` | Bot brain: picks a target at once, closes in, steers round a wall, gets unstuck, fires only with line of sight, poor aim at range and good aim up close, reloads, heads for a flag with nobody to fight, resets on death, leaves the camera and HUD alone |
 | `bot_match_test.gd` | Bot director: kill-switch, zero bots, filling both teams, squads of at most four, deploying at team spawns, spawn and kit choice, respawn timing, kill credit and ticket cost, a full 16-a-team scoreboard |
 | `bots_e2e_test.gd` | End to end on Test Desert with the director on: an enemy bot closes in on a standing human, fires and lands a hit; the human's camera and HUD are unchanged |
 | `squad_test.gd` | Bot squads: formations, fan-out, shared contacts, bounding overwatch, assault range, losses |
 | `suppression_test.gd` | Suppression: near misses and hits, decay, cover, and a suppressed bot returning less fire |
+| `suppress_feedback_test.gd` | The local player's suppression feedback: whiz-by at the nearest path point, vignette following the value, cleared on death and respawn |
 | `cover_test.gd` | Cover finding and the brain's take-cover and peek behaviour, orders from a squad |
 | `tracer_test.gd` | Tracers: one streak per shot, lifetime, the cap and reuse, team colours, no leaks |
 | `tactics_e2e_test.gd` | All of it together: a squad in formation, a pinned squad in cover, two squads fighting with bounding, suppression and tracers |
@@ -131,7 +132,8 @@ Scripts in `tests/visual/` open a window, so `run_all.sh` and CI skip them.
 | **Infantry** | Move | `W` `A` `S` `D` |
 | | Sprint / Crouch / Jump | `Left Shift` / `Left Ctrl` / `Space` |
 | | Fire (rifle or RPG) | `Left Mouse` |
-| | Switch weapon (rifle / RPG) | `1` / `2` |
+| | Switch weapon (rifle / launcher, Engineer only) | `1` / `2` |
+| | Fire mode (M16A2 burst / single, AKM auto / single) | `B` |
 | | Enter / exit vehicle | `E` |
 | **Helicopter** | Collective up / down | `W` / `S` |
 | | Yaw left / right | `A` / `D` |
@@ -204,18 +206,21 @@ Scripts in `tests/visual/` open a window, so `run_all.sh` and CI skip them.
   range and hit reliably up close. They move in squads of up to four, in formation, and when
   they meet the enemy they fan out and advance by bounds, half running while the rest cover
   them. Rounds that pass close, and hits, suppress them: a suppressed bot returns less fire
-  and runs for cover until it has recovered. Rifle shots leave tracers (red for USMC, green
+  and runs for cover until it has recovered. The local player gets a whiz-by sound and a dark vignette when rounds pass close. Rifle shots leave tracers (red for USMC, green
   for OPFOR). Set bots per team to 0 for an empty match. Details:
   [Gameplay Systems § 8b](docs/gameplay_systems.md#8b-bots).
 
-| Kit | Listed weapon | Health | Speed |
+| Kit | Weapons (USMC / OPFOR) | Health | Speed |
 |---|---|---|---|
-| Assault | Assault Rifle + Grenades | 100 | 1.0× |
-| Engineer | SMG + AT Mines | 85 | 1.05× |
-| Medic | LMG + Medkits | 110 | 0.9× |
-| Sniper | Sniper Rifle + C4 | 75 | 1.1× |
+| Assault | M16A2 / AKM | 100 | 1.0x |
+| Engineer | M16A2 + SMAW / AKM + RPG-7 | 85 | 1.05x |
+| Medic | M16A2 / AKM | 110 | 0.9x |
+| Sniper | M16A2 / AKM | 75 | 1.1x |
 
-Kits only change health and speed so far; every kit carries the rifle and RPG.
+Every kit carries its team's rifle; only the Engineer also has the anti-armour launcher (slot `2`).
+Medic and Sniper keep the rifle until their own weapons (M249 / RPK, M40A1 / SVD) exist. `B`
+cycles the fire mode: the M16A2 fires a 3-round burst or single shots, the AKM full auto or single.
+The deploy cards list each team's real weapons.
 
 ## Project Structure
 
@@ -292,6 +297,7 @@ OpenDesertCombat/
 │   │   │   ├── map_overview.gd             # Top-down map: flags, spawns, clicks (the 4.4 minimap reuses it)
 │   │   │   ├── main_menu.gd, settings_menu.gd, pause_menu.gd, community_links.gd
 │   │   │   ├── scoreboard.gd, score_table.gd, round_end_screen.gd
+│   │   │   ├── suppression_vignette.gd     # Dark vignette that follows the local player's suppression
 │   │   │   └── ui_style.gd                 # Shared colours, font sizes, button and panel styles
 │   │   ├── vehicles/
 │   │   │   ├── helicopter_controller.gd    # 6-DOF flight model + rocket pods
@@ -324,6 +330,7 @@ OpenDesertCombat/
 │       ├── bots_e2e_test.gd                # A bot hunts and hits a standing human on Test Desert
 │       ├── squad_test.gd                   # Squads: formations, fan-out, bounding
 │       ├── suppression_test.gd             # Suppression and a suppressed bot's fire
+│       ├── suppress_feedback_test.gd       # Whiz-by and vignette for the local player
 │       ├── cover_test.gd                   # Cover finder and the brain's cover behaviour
 │       ├── tracer_test.gd                  # Tracer pool
 │       ├── tactics_e2e_test.gd             # Formation, cover, bounding and tracers together
