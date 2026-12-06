@@ -9,7 +9,7 @@
 class_name VehicleEngineAudio
 extends Node
 
-enum Kind { TANK, HMMWV, HELICOPTER, JET }
+enum Kind { TANK, HMMWV, HELICOPTER, JET, APC }
 
 const GROUND_RANGE: float = 150.0
 const AIR_RANGE: float = 250.0
@@ -71,6 +71,8 @@ static func pitch_for(engine_kind: Kind, level: float) -> float:
 			return lerpf(0.75, 1.25, level)
 		Kind.HMMWV:
 			return lerpf(0.7, 1.4, level)
+		Kind.APC:
+			return lerpf(0.5, 0.95, level)  # The utility vehicle's loop, lower: a heavier engine
 		Kind.HELICOPTER:
 			return lerpf(0.85, 1.15, level)
 		_:
@@ -81,7 +83,7 @@ func _loop_id() -> StringName:
 	match kind:
 		Kind.TANK:
 			return Sfx.LOOP_TANK_ENGINE
-		Kind.HMMWV:
+		Kind.HMMWV, Kind.APC:
 			return Sfx.LOOP_HMMWV_ENGINE
 		Kind.HELICOPTER:
 			return Sfx.LOOP_HELI_ROTOR
@@ -106,6 +108,8 @@ func _target_intensity() -> float:
 			return 0.0
 		Kind.TANK:
 			return _ground_intensity(occupied, speed, 17.0)
+		Kind.APC:
+			return _ground_intensity(occupied, speed, 25.0)
 		_:
 			return _ground_intensity(occupied, speed, 25.0)
 

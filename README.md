@@ -7,8 +7,8 @@ long-range battles — it also happens to be open source.
 > [!NOTE] **Early prototype — Sprint 4 (the Conquest loop) is in progress.** Red vs blue
 > teams, flag capture, spawning at captured flags, vehicles that belong to flags, and the
 > menus (main menu with match options, deploy screen with a map, pause, settings,
-> scoreboard, round end) all work. The attack helicopter, multirole fighter jet, utility vehicle and
-> main battle tank are driveable. Simple bots (Sprint 5.1) fill both teams and
+> scoreboard, round end) all work. The attack helicopter, multirole fighter jet, utility vehicle,
+> main battle tank and the LAV-25 / BTR-60PB armoured personnel carriers are driveable. Simple bots (Sprint 5.1) fill both teams and
 > hunt you from the first second, with poor aim at range. There is sound: positional gunfire, impacts, explosions, footsteps, engine loops, hit and death sounds, UI cues, desert wind and per-channel volume sliders (the sounds are AI-generated drafts of unconfirmed licence, see [audio credits](godot/assets/audio/CREDITS.md)); multiplayer arrives in Sprint 6. See the [roadmap](docs/roadmap.md).
 
 ODC is an independent, original game. It is not affiliated with or endorsed by Electronic
@@ -79,6 +79,7 @@ up automatically: name them `*_test.gd` and extend `res://tests/test_base.gd` (s
 | `jet_flight_test.gd` | Jet takeoff, climb, cruise, hard turn, stall, gentle landing, crash |
 | `combat_test.gd` | Rifle and RPG against soldiers, friendly fire, tank HE direct hit and splash, helicopter rocket and bomb credit after the pilot bails out, splash on a multi-shape vehicle, bomb direct hit, ticket bleed rate |
 | `handling_test.gd` | Handling baseline: soldier walk, sprint and jump; utility vehicle, tank and helicopter speeds, braking, turn rates, climb and tilt, each checked against a pass band measured on Jolt; driving direction of the utility vehicle and tank; the tank holding on a slope; the utility vehicle crossing a ground crease without a hard roll jolt |
+| `apc_test.gd` | The LAV-25 and BTR-60PB: a spawn per team at its base on both maps, the seat API and team lock, driving, turret limits and gun, boarding with camera and HUD, destruction and respawn, no leaks |
 | `vehicle_camera_test.gd` | Tank chase camera following the turret, the stabilised turret while the hull pivots, the gun sight (`V`), and the camera handed back on exit |
 | `settings_test.gd` | User settings: defaults, missing or corrupt file, save/load round trip, clamping, change signals, look delta, test isolation from your real settings |
 | `session_test.gd` | Match settings injection and isolation between matches, deploy on join, pause, suicide, round end, restart, quit to menu, bad map path |

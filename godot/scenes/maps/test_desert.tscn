@@ -8,6 +8,8 @@
 [ext_resource type="Shader" uid="uid://cte7ory8nu71q" path="res://assets/materials/desert_terrain.gdshader" id="7"]
 [ext_resource type="PackedScene" path="res://scenes/vehicles/humvee.tscn" id="8"]
 [ext_resource type="PackedScene" path="res://scenes/vehicles/tank.tscn" id="9"]
+[ext_resource type="PackedScene" path="res://scenes/vehicles/apc_lav25.tscn" id="apc_lav"]
+[ext_resource type="PackedScene" path="res://scenes/vehicles/apc_btr60pb.tscn" id="apc_btr"]
 [ext_resource type="PackedScene" path="res://scenes/vehicles/jet.tscn" id="11"]
 [ext_resource type="Script" uid="uid://be3ug5bvj6i7a" path="res://scripts/game/match_manager.gd" id="12"]
 [ext_resource type="Script" uid="uid://1sf02l2rrwdn" path="res://scripts/game/spawn_point.gd" id="13"]
@@ -246,3 +248,19 @@ vehicle_name = "AlphaHumvee"
 capture_point = NodePath("../CapturePointAlpha")
 
 [node name="GameUI" parent="." instance=ExtResource("15")]
+
+[node name="APCSpawn" type="Marker3D" parent="." node_paths=PackedStringArray("capture_point")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 1.5, 24)
+script = ExtResource("14")
+usmc_vehicle_scene = ExtResource("apc_lav")
+vehicle_name = "APC"
+capture_point = NodePath("../BaseUSMC")
+respawn_delay = 60.0
+
+[node name="OPFORAPCSpawn" type="Marker3D" parent="." node_paths=PackedStringArray("capture_point")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 6, 1.5, -400)
+script = ExtResource("14")
+opfor_vehicle_scene = ExtResource("apc_btr")
+vehicle_name = "OPFORAPC"
+capture_point = NodePath("../BaseOPFOR")
+respawn_delay = 60.0
