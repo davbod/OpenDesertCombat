@@ -11,3 +11,4 @@ func _ready() -> void:
 	var version: String = ProjectSettings.get_setting("application/config/version", "")
 	print("OpenDesertCombat v%s — Test Desert Map Loaded" % version)
 	EnvironmentTimeOfDay.apply_from_match(self)
+	FogBanks.attach(self)

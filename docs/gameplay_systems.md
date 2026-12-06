@@ -1009,6 +1009,61 @@ reverb zones, muffling or ringing under suppression. See the [roadmap](roadmap.m
 
 ---
 
+## 8d. Smoke, dust and fog
+
+All of it is visual only: no physics, no damage, and bots see through smoke and fog. Particles
+are procedural soft round sprites (a radial gradient), lit, billboarded and faded where they
+meet the ground; nothing is a texture file.
+
+**Smoke and dust bursts.** `FxPool` (one per map, made on first use, group `fx_pool`) keeps a
+small ring of one-shot `GPUParticles3D` emitters per kind and moves and restarts one for each
+burst, so firing allocates nothing; when every slot of a kind is busy the oldest is reused.
+Particles live in world space, so a puff stays where it was made.
+
+| Kind | Made by | Slots | Life | Skipped beyond |
+|---|---|---|---|---|
+| Explosion smoke: a grey column that rises and spreads | every `Explosion.detonate` (rockets, bombs, tank HE and AP), scaled by the blast radius | 8 | ≈ 7 s | 3000 m |
+| Explosion dust: a tan ring thrown out low | the same | 8 | ≈ 3.5 s | 1500 m |
+| Impact dust: a small puff off the surface | rifle, tank coax and roof gun, APC gun and jet cannon rounds that hit sand, ground or walls; none off soldiers or metal (the same surface rule as the impact sounds) | 24 | ≈ 1 s | 220 m |
+| Muzzle smoke | the tank's main gun, pushed out along the barrel | 6 | ≈ 2.5 s | 1500 m |
+
+**Rocket trails.** A rocket trails smoke from launch (`FxPool.attach_trail`); when it hits, the
+trail is left where it is, stops emitting, fades and is freed. A dropped bomb (no speed of its
+own) trails none. At most 24 trails at once; past that a rocket flies without one.
+
+**Vehicle dust.** `DustTrail` puts an emitter behind each track of the tank and at the rearmost
+wheels of the APCs and the utility vehicle. It throws dust only while the vehicle is on the
+ground and moving faster than 1.5 m/s, more the faster it goes (full at 14 m/s), and not when
+the camera is more than 900 m away.
+
+**Fog weather.** Coastal fog banks that roll in off the sea and burn off again. `FogWeather` is
+the weather, `FogBanks` draws it on the map:
+- A weather level (0 clear to 1 thick) eases toward a target re-rolled every 4 to 10 minutes;
+  45 % of the rolls are clear spells. The level sets how many banks there may be (at most 5).
+- Banks form 150 to 600 m upwind (west) of the middle of the flags, no wider of it than the
+  flags reach plus 300 m. Each is a low ellipsoid 350 to 800 m across and 30 to 70 m high that
+  drifts east at about 2.5 m/s: it fades in over 1 minute, holds 3 to 6 minutes and fades out
+  over 1.5 minutes.
+- A match's first roll is always fog, and its first bank forms just upwind of the flags, so the
+  first fog arrives within about two minutes.
+- Each bank is a `FogVolume` of volumetric fog, seen from outside as a low white wall.
+  Volumetric fog is on only while there are banks, and reaches 600 m from the camera. As the
+  weather thickens the map's ordinary distance fog thickens too (up to three times), and with
+  the camera inside a bank it closes in to tens of metres.
+- It works on a copy of the map's Environment, after the time of day: at night the banks are
+  dark.
+
+**Switches.** `FxPool.enabled` turns off every smoke and dust effect, `FogBanks.enabled` the
+fog weather (no settings in the UI yet). The suites run without fog (`test_base`); `fx_test`
+turns it on.
+
+**Not done yet.** How it all looks has been checked only in headless runs, which draw nothing,
+so the sizes, colours and fog densities are first guesses for a play-test. Bots see through
+smoke and fog. Still to come: burning wrecks, rotor downwash, smoke grenades, muzzle smoke for
+the other guns.
+
+---
+
 ## 9. Vehicle spawns
 
 Script: [`vehicle_spawn.gd`](../godot/scripts/game/vehicle_spawn.gd) ·

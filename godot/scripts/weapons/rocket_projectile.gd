@@ -1,7 +1,8 @@
 ## Rocket projectile (helicopter rockets, RPG, jet bombs)
 ## Moves forward with optional gravity drop and sweeps a ray each tick for hits.
 ## On impact it detonates an Explosion: the body it struck takes full damage once, everything
-## else in the blast radius takes splash damage with falloff.
+## else in the blast radius takes splash damage with falloff. A rocket trails smoke (FxPool), left
+## behind to fade where it hits; a dropped bomb (no speed of its own) trails none.
 ##
 ## The attacker is fixed at launch: a vehicle's occupant, otherwise whoever fired it. A pilot
 ## who bails out (or whose vehicle is destroyed) before impact still gets the kill, and friendly
@@ -38,6 +39,8 @@ func launch(forward_dir: Vector3, inherited_velocity: Vector3 = Vector3.ZERO, ow
 		if crew:
 			attacker = crew
 	_face_velocity()
+	if speed > 0.0:
+		FxPool.attach_trail(self)
 
 
 func _physics_process(delta: float) -> void:
@@ -46,6 +49,7 @@ func _physics_process(delta: float) -> void:
 
 	age += delta
 	if age >= lifetime:
+		FxPool.release_trail(self)
 		queue_free()
 		return
 
@@ -80,4 +84,5 @@ func _explode(hit_pos: Vector3, hit_body: Object = null) -> void:
 	var credited: Node3D = attacker if is_instance_valid(attacker) else null
 	Explosion.detonate(self, hit_pos, blast_radius, vehicle_damage, infantry_damage, blast_impulse, credited, hit_body,
 			-1.0, damage_kind, velocity)
+	FxPool.release_trail(self)
 	queue_free()

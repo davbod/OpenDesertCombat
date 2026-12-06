@@ -1,5 +1,6 @@
 ## Explosion — one high-explosive detonation, shared by rockets, bombs and the tank cannon:
-## splash damage with linear falloff, a push for rigid bodies in the blast, and a flash.
+## splash damage with linear falloff, a push for rigid bodies in the blast, a flash, and smoke
+## and dust (FxPool).
 ##
 ## The body a projectile struck directly takes its direct-hit damage once and no splash on top.
 ## Every hit goes through Damage.deal() with `attacker`, so armour, the friendly-fire rule and
@@ -63,6 +64,7 @@ static func detonate(source: Node3D, origin: Vector3, radius: float, vehicle_dam
 
 	GameplayAudio.play_explosion(source, origin, radius)
 	_spawn_flash(source, origin, radius * FLASH_RADIUS_PER_METRE)
+	FxPool.explosion(source, origin, radius)
 
 
 ## Soldiers are on the Players layer; everything else that takes damage counts as a vehicle.

@@ -93,6 +93,7 @@ func _ready() -> void:
 	add_to_group(GROUP)
 	occupants.resize(seat_count)
 	VehicleEngineAudio.attach(self, VehicleEngineAudio.Kind.APC)
+	DustTrail.attach_to_wheels(self)
 	_chase_mount = _add_camera_mount(turret_pivot, "ChaseCameraMount", turret_pivot.position)
 	_sight_mount = _add_camera_mount(gun_pivot, "SightCameraMount", turret_pivot.position + gun_pivot.position)
 	if _health:
@@ -414,6 +415,7 @@ func fire_gun() -> bool:
 	if result:
 		var body: Object = result.get("collider")
 		GameplayAudio.play_impact(self, result.position, body, -6.0)
+		FxPool.impact(self, result.position, result.normal, body)
 		Damage.deal(body, gun_damage, shooter, Damage.Kind.HEAVY, forward)  # 25 mm cannon / 14.5 mm MG
 	if TracerPool.enabled:
 		var pool := TracerPool.pool_for(self)

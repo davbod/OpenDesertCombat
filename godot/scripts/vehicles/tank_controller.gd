@@ -429,6 +429,8 @@ func _ready() -> void:
 
 	# Camera mounts: placed so their frame is the hull's at rest (see get_camera_mount)
 	VehicleEngineAudio.attach(self, VehicleEngineAudio.Kind.TANK)
+	var dust_spots: Array[Vector3] = [Vector3(-2.1, -0.5, 3.0), Vector3(2.1, -0.5, 3.0)]  # Track ends
+	DustTrail.attach(self, dust_spots)
 	_chase_mount = _add_camera_mount(turret_pivot, "ChaseCameraMount", turret_pivot.position)
 	_sight_mount = _add_camera_mount(barrel_pivot, "SightCameraMount",
 			turret_pivot.position + barrel_pivot.position)
@@ -634,6 +636,7 @@ func _fire_cannon() -> void:
 
 	# Muzzle flash
 	_spawn_muzzle_flash(origin)
+	FxPool.muzzle_smoke(self, origin, forward)
 
 
 func _spawn_muzzle_flash(pos: Vector3) -> void:
@@ -833,6 +836,7 @@ func _machine_gun(origin: Vector3, forward: Vector3, spread: float, reach: float
 	if result:
 		var body: Object = result.get("collider")
 		GameplayAudio.play_impact(self, result.position, body, -6.0)
+		FxPool.impact(self, result.position, result.normal, body)
 		Damage.deal(body, damage, shooter, kind, forward)
 	if TracerPool.enabled:
 		var pool := TracerPool.pool_for(self)

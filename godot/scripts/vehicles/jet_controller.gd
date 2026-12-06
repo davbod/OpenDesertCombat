@@ -378,6 +378,7 @@ func _fire_gun() -> void:
 	if result:
 		var body: Object = result.get("collider")
 		GameplayAudio.play_impact(self, result.position, body, -6.0)
+		FxPool.impact(self, result.position, result.normal, body)
 		Damage.deal(body, gun_damage, occupant if occupant else self, Damage.Kind.HEAVY, forward)  # 20 mm cannon
 
 	var tracer := _tracer_scene.instantiate() as Node3D
