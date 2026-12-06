@@ -65,6 +65,7 @@ var view_model: WeaponModelView = null  ## First-person weapon on the camera (hu
 var carried_model: WeaponModelCarried = null  ## The weapon others see this soldier holding
 var body_model: SoldierModel = null  ## The uniform and class gear others see (hidden for the local player)
 var _body_model_key: String = ""
+var crew_of: RefCounted = null  ## The BotCrew this bot crews a vehicle for; its squad leaves it out meanwhile
 var suppression: Suppression = null  ## How pinned down this soldier is; bots read it; for the local human the HUD vignette shows it
 
 ## Every rifle shot, human or bot: where the muzzle ray started, where it ended, and what it hit (or null).

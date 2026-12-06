@@ -1,8 +1,13 @@
-## Bot crew test, part 1: the controls a bot crew uses on the tank and the utility vehicle, and
+## Bot crew test. Part 1: the controls a bot crew uses on the tank and the utility vehicle, and
 ## that a person's keys and mouse never reach a vehicle a bot is driving. drive() and
 ## forward_speed() on both; the tank's aim_at() slews the turret and gun at their rates until
 ## the sight line is on the point, and is ignored while a person drives; the utility vehicle
 ## refuses a second occupant.
+## Part 2: BotCrew. A tank crew drives to stand-off range of the flag and holds; its gun takes on
+## an enemy soldier with HE and a vehicle with AP, and holds HE with a teammate near the target;
+## a utility-vehicle crew drives to the flag and gets out; a wreck ends the crew; through the
+## director, a deploying bot crews a vehicle that has stood idle at its base, never one a person
+## is near, and its squad leaves it out meanwhile.
 ## Run with godot/tests/run_all.sh, or alone from the repository root (after an --import pass):
 ##   <godot> --headless --path godot/ --script res://tests/bot_crew_test.gd
 
@@ -32,6 +37,10 @@ func _run() -> void:
 	await _test_tank_aim()
 	await _test_humvee()
 	_release_all()
+	await _test_tank_crew()
+	await _test_car_crew()
+	await _test_wreck_ends_crew()
+	await _test_director()
 	_finish()
 
 
@@ -202,3 +211,225 @@ func _test_humvee() -> void:
 	_check(not humvee.is_occupied and humvee.team == Teams.NONE, "empty again")
 	bot.queue_free()
 	other.queue_free()
+
+
+# --- Part 2: BotCrew ---
+
+const PLAYER_SCENE := "res://scenes/infantry/player.tscn"
+const BRAVO := Vector3(50, 0, 50)
+const DT := 1.0 / 60.0
+
+var _bot_number: int = 0
+
+
+func _new_bot(team: int, pos: Vector3) -> PlayerController:
+	_bot_number += 1
+	var bot := (load(PLAYER_SCENE) as PackedScene).instantiate() as PlayerController
+	bot.is_bot = true
+	bot.display_name = "Crew %d" % _bot_number
+	bot.name = "Crew_%d" % _bot_number
+	bot.team = team
+	map.add_child(bot)
+	await _ticks(2)
+	bot.spawn_at(Transform3D(Basis(), pos + Vector3(0, 1.0, 0)), team, 0)
+	if bot.participant:
+		bot.participant.alive = true
+	await _ticks(2)
+	return bot
+
+
+## A soldier stand-in on the Players layer with health, registered in the match.
+func _make_soldier(team: int, pos: Vector3) -> CharacterBody3D:
+	var body := _make_contester(team, pos + Vector3(0, 0.9, 0))
+	body.collision_layer = 2
+	var hc := HealthComponent.new()
+	hc.name = "HealthComponent"
+	hc.max_health = 100.0
+	body.add_child(hc)
+	var p := (_find("MatchManager") as MatchManager).register(body, "Soldier", team)
+	p.alive = true
+	return body
+
+
+func _hc(node: Node) -> HealthComponent:
+	return node.find_child("HealthComponent", true, false) as HealthComponent
+
+
+## Ticks `crew` every physics frame for up to `seconds`, stopping early once `done` says so.
+func _run_crew(crew: BotCrew, seconds: float, done: Callable = Callable()) -> void:
+	var frames := int(seconds / DT)
+	for i in range(frames):
+		crew.tick(DT)
+		await _ticks(1)
+		if done.is_valid() and done.call():
+			return
+
+
+func _test_tank_crew() -> void:
+	print("\n-- A bot tank crew: drive to stand-off range, hold, fight")
+	var mm := _find("MatchManager") as MatchManager
+	await _place(tank, Vector3(-60, 1.5, 270))
+	tank.shells = {TankController.Shell.HE: 20, TankController.Shell.AP: 20}
+	var bot := await _new_bot(Teams.USMC, Vector3(-70, 0, 270))
+	var crew := BotCrew.new(tank, Teams.USMC, mm, 11)
+	_check(crew.add(bot) and bot.is_in_vehicle and bot.current_vehicle == tank and tank.occupants[TankController.SEAT_DRIVER] == bot,
+			"the bot takes the driver's seat")
+	_check(bot.crew_of == crew, "and is marked as crew")
+	await _run_crew(crew, 45.0, func() -> bool: return crew.phase == BotCrew.Phase.HOLDING)
+	var dist := Vector2(tank.global_position.x - BRAVO.x, tank.global_position.z - BRAVO.z).length()
+	_check(crew.phase == BotCrew.Phase.HOLDING and crew.objective_flag != null and crew.objective_flag.point_name == "Bravo",
+			"it drove toward Bravo and holds (%s)" % BotCrew.Phase.keys()[crew.phase])
+	_check(dist >= BotCrew.TANK_STANDOFF_MIN - 12.0 and dist <= BotCrew.TANK_STANDOFF_MAX + 5.0,
+			"at stand-off range: %.0f m from the flag" % dist)
+	_check(bot.global_position.distance_to(tank.global_position) < 2.0, "the bot's body rides with the tank")
+	await _run_crew(crew, 1.5)
+	_check(absf(tank.forward_speed()) < 0.5, "stopped (%.2f m/s)" % tank.forward_speed())
+
+	# An enemy soldier 160 m off, in the open: HE
+	var toward := Vector3(BRAVO.x - tank.global_position.x, 0, BRAVO.z - tank.global_position.z).normalized()
+	var ground := tank.global_position * Vector3(1, 0, 1)
+	var soldier := _make_soldier(Teams.OPFOR, ground + toward.rotated(Vector3.UP, 0.5) * 160.0)
+	var he := tank.shells_left(TankController.Shell.HE)
+	await _run_crew(crew, 14.0, func() -> bool: return crew.shots_fired >= 1)
+	_check(crew.shots_fired >= 1 and tank.shells_left(TankController.Shell.HE) < he, "it fires HE at the soldier (%d shots)" % crew.shots_fired)
+	await _run_crew(crew, 12.0, func() -> bool: return _hc(soldier).is_dead())
+	_check(_hc(soldier).is_dead(), "and kills him (%d shots)" % crew.shots_fired)
+	soldier.queue_free()
+	await _run_crew(crew, 0.5)
+
+	# HE is held while a teammate stands by the target
+	var foe := _make_soldier(Teams.OPFOR, ground + toward.rotated(Vector3.UP, -0.4) * 140.0)
+	_hc(foe).is_invincible = true
+	var mate := _make_soldier(Teams.USMC, foe.global_position * Vector3(1, 0, 1) + Vector3(3, 0, 0))
+	tank._fire_cooldown = 0.0
+	var shots := crew.shots_fired
+	await _run_crew(crew, 8.0)
+	_check(crew.target == foe and crew.shots_fired == shots, "no HE with a teammate 3 m from the target (target seen, %d shots)" % (crew.shots_fired - shots))
+	mate.queue_free()
+	await _run_crew(crew, 8.0, func() -> bool: return crew.shots_fired > shots)
+	_check(crew.shots_fired > shots, "once the teammate has gone it fires")
+	foe.queue_free()
+	await _run_crew(crew, 0.5)
+
+	# An enemy vehicle: AP
+	var apc := _find("OPFORAPC") as ApcController
+	if apc:
+		apc.global_transform = Transform3D(Basis.IDENTITY, ground + toward.rotated(Vector3.UP, 0.3) * 200.0 + Vector3(0, 1.5, 0))
+		apc.linear_velocity = Vector3.ZERO
+		var p := mm.register(apc, "Enemy APC", Teams.OPFOR)
+		p.alive = true
+		var ap := tank.shells_left(TankController.Shell.AP)
+		await _run_crew(crew, 15.0, func() -> bool: return tank.shells_left(TankController.Shell.AP) < ap)
+		_check(tank.shells_left(TankController.Shell.AP) < ap, "it takes on the enemy APC with AP (%d left)" % tank.shells_left(TankController.Shell.AP))
+		p.alive = false
+		apc.global_transform = Transform3D(Basis.IDENTITY, LANE + Vector3(300, 1.5, 300))
+	crew.end_round()
+	_check(crew.is_done() and not bot.is_in_vehicle and bot.crew_of == null, "end_round: the crew gets out")
+	_check(tank.crew_count() == 0, "and the tank is empty")
+	bot.queue_free()
+	await _ticks(2)
+
+
+func _test_car_crew() -> void:
+	print("\n-- A bot utility-vehicle crew: drive to the flag, get out")
+	var mm := _find("MatchManager") as MatchManager
+	await _place(humvee, Vector3(-40, 1.0, 230))
+	var bot := await _new_bot(Teams.USMC, Vector3(-48, 0, 230))
+	var crew := BotCrew.new(humvee, Teams.USMC, mm, 5)
+	_check(crew.add(bot) and humvee.occupant == bot, "the bot takes the wheel")
+	await _run_crew(crew, 50.0, func() -> bool: return crew.is_done())
+	var dist := Vector2(bot.global_position.x - BRAVO.x, bot.global_position.z - BRAVO.z).length()
+	_check(crew.is_done() and crew.end_reason == "arrived", "it arrives (%s)" % crew.end_reason)
+	_check(not bot.is_in_vehicle and bot.crew_of == null and not humvee.is_occupied, "the bot is out and the car empty")
+	_check(dist < BotCrew.CAR_STOP + 12.0, "near the flag: %.0f m" % dist)
+	bot.queue_free()
+	await _ticks(2)
+
+
+func _test_wreck_ends_crew() -> void:
+	print("\n-- A wreck ends the crew")
+	var mm := _find("MatchManager") as MatchManager
+	await _place(tank, LANE + Vector3(0, 1.5, -200))
+	var bot := await _new_bot(Teams.USMC, LANE + Vector3(-8, 0, -200))
+	var crew := BotCrew.new(tank, Teams.USMC, mm, 3)
+	crew.add(bot)
+	await _run_crew(crew, 0.5)
+	var killer := _make_actor(Teams.OPFOR)
+	Damage.deal(tank, 1.0, killer, Damage.Kind.AT, -tank.global_transform.basis.z)
+	await _run_crew(crew, 0.5)
+	_check(crew.is_done() and crew.end_reason == "wrecked", "the crew ends (%s)" % crew.end_reason)
+	_check(not bot.is_alive(), "the bot died with the tank")
+	killer.queue_free()
+
+
+func _kill_bots(director: BotDirector, team: int = Teams.NONE) -> void:
+	for bot in director.bots:
+		if is_instance_valid(bot) and bot.is_alive() and (team == Teams.NONE or bot.team == team):
+			_hc(bot).take_damage(_hc(bot).current_health + 1.0, null)
+
+
+func _crew_of_team(director: BotDirector, team: int) -> BotCrew:
+	for c in director.crews:
+		if c.team == team:
+			return c
+	return null
+
+
+func _test_director() -> void:
+	print("\n-- Through the director: an idle vehicle at the base gets a crew, never one a person is near")
+	BotDirector.enabled = true
+	BotDirector.crew_default = true
+	var s := MatchSettings.new()
+	s.bots_per_team = 3
+	s.respawn_time = 1.0
+	var loaded := _load_map(TEST_DESERT, s)
+	BotDirector.crew_default = false
+	if not loaded:
+		BotDirector.enabled = false
+		return
+	await _ticks(5)
+	var director := _find("BotDirector") as BotDirector
+	var mm := _find("MatchManager") as MatchManager
+	player = _find("Player") as PlayerController
+	if director == null or mm == null:
+		_fail("no BotDirector")
+		BotDirector.enabled = false
+		return
+	_check(director.crews_enabled, "crews are on")
+	director.crew_idle_time = 2.0
+	director.transport_enabled = false
+	# The person stands by the USMC tank
+	var usmc_tank := _find("Tank") as TankController
+	var opfor_tank := _find("OPFORTank") as TankController
+	mm.request_spawn(player.participant, Teams.USMC, 0, _find("SpawnUSMC") as SpawnPoint)
+	await _ticks(2)
+	_teleport(player, usmc_tank.global_position + Vector3(8, 1, 0))
+	await _seconds(3.0)
+	_kill_bots(director)
+	await _seconds(1.6)
+	var opfor_crew := _crew_of_team(director, Teams.OPFOR)
+	_check(opfor_crew != null and opfor_crew.vehicle == opfor_tank, "an OPFOR bot deploys into the idle OPFOR tank (tanks first)")
+	_check(_crew_of_team(director, Teams.USMC) == null and usmc_tank.crew_count() == 0, "no bot takes the USMC tank while the person stands by it")
+	var crew_size := 0
+	for c in director.crews:
+		crew_size += c.crew.size()
+	_check(crew_size <= 2, "one crewman a team at 3 bots (%d)" % crew_size)
+	if opfor_crew != null and not opfor_crew.crew.is_empty():
+		var crewman := opfor_crew.crew[0]
+		var squad := director.squad_of(crewman)
+		_check(crewman.crew_of == opfor_crew and squad != null and not squad.living().has(crewman), "its squad leaves the crewman out")
+		var start := opfor_tank.global_position
+		await _seconds(6.0)
+		_check(Vector2(opfor_tank.global_position.x - start.x, opfor_tank.global_position.z - start.z).length() > 10.0,
+				"and the tank sets off for the flag")
+	# The person walks away: the USMC tank is idle again, and the next bot to deploy takes it
+	_teleport(player, Vector3(300, 1, 300))
+	await _seconds(2.5)
+	_kill_bots(director, Teams.USMC)
+	await _seconds(1.6)
+	var usmc_crew := _crew_of_team(director, Teams.USMC)
+	_check(usmc_crew != null and usmc_crew.vehicle == usmc_tank, "with the person gone, a USMC bot takes the tank")
+	director.crews_enabled = false
+	await _ticks(3)
+	_check(director.crews.is_empty() and usmc_tank.crew_count() == 0 and opfor_tank.crew_count() == 0, "crews switched off: everyone gets out")
+	BotDirector.enabled = false

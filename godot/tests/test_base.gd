@@ -40,6 +40,7 @@ func _initialize() -> void:
 	# The MatchSettings default is 4 bots a team; suites must never get them unasked.
 	# bot_match_test and bots_e2e_test switch it on and reset it in their teardown.
 	BotDirector.enabled = false
+	BotDirector.crew_default = false  # Vehicle crews only in the suites that ask for them
 	# No suite makes noise unasked; audio_test turns it on and restores it.
 	Sfx.enabled = false
 	Music.enabled = false
