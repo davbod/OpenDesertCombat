@@ -47,8 +47,8 @@ built before starting new features.
   the leader sometimes crossed that line before the next look and the squad never rode. The game
   is right (a squad that close to its flag walks); the test now starts the squad well beyond the
   line. Fixed on #20 and #23
-- [ ] CI headroom: the suites take about 15.5 of the CI job's 20 minutes. Split them across
-  parallel jobs (or raise the timeout) before adding more suites. Also move the actions off
+- [ ] CI headroom: the suites take about 16 minutes. The timeout is raised from 20 to 30 minutes
+  (armour PR); splitting them across parallel jobs is still open. Also move the actions off
   Node.js 20 (`actions/checkout@v4` and `actions/cache@v4` print a deprecation warning)
 - [ ] Audio licences: every sound is an AI-generated draft whose model and licence are
   unconfirmed, and the menu track's (Gemini/Lyria) redistribution terms are unchecked. The

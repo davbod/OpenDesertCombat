@@ -19,6 +19,8 @@ const HIT_MASK: int = 7  ## World (1) + Players (2) + Vehicles (4)
 @export var blast_impulse: float = 12000.0
 @export var vehicle_damage: float = 120.0  ## Direct hit on a vehicle; splash falls off from this
 @export var infantry_damage: float = 80.0  ## Direct hit on a soldier; splash falls off from this
+## What a direct hit is to armour (Damage.Kind): every rocket and bomb is anti-armour (AT).
+@export var damage_kind: int = Damage.Kind.AT
 
 var velocity: Vector3 = Vector3.ZERO
 var shooter: Node3D = null  ## Fired it (soldier or vehicle); excluded from the flight ray
@@ -76,5 +78,6 @@ func _explode(hit_pos: Vector3, hit_body: Object = null) -> void:
 	has_exploded = true
 	global_position = hit_pos
 	var credited: Node3D = attacker if is_instance_valid(attacker) else null
-	Explosion.detonate(self, hit_pos, blast_radius, vehicle_damage, infantry_damage, blast_impulse, credited, hit_body)
+	Explosion.detonate(self, hit_pos, blast_radius, vehicle_damage, infantry_damage, blast_impulse, credited, hit_body,
+			-1.0, damage_kind, velocity)
 	queue_free()

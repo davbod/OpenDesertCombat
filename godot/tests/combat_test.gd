@@ -198,7 +198,9 @@ func _test_vehicle_splash() -> void:
 	var hc := _hc(target)
 	Explosion.detonate(target, origin, radius, full_damage, 0.0, 0.0, null)
 	var taken := hc.max_health - hc.current_health
-	_check(is_equal_approx(taken, full_damage * 0.5), "the tank takes the splash once: %.0f × 0.5 falloff (took %.0f)" % [full_damage, taken])
+	# Armour: splash is the HE hit for the facing (the side, 8 hits) times the falloff
+	var he_side := (target.get("armour") as ArmourProfile).damage_for(Damage.Kind.HE, ArmourProfile.Facing.SIDE, hc.max_health)
+	_check(is_equal_approx(taken, he_side * 0.5), "the tank takes the splash once: the side's HE share %.1f × 0.5 falloff, not the rocket's %.0f (took %.1f)" % [he_side, full_damage, taken])
 	hc.reset()
 
 
@@ -225,7 +227,8 @@ func _test_bomb() -> void:
 	_teleport(player, INFANTRY_RANGE + Vector3(0, 0.9, 0))  # well clear of the blast
 	await _seconds(3.5)
 	var taken := hc.max_health - hc.current_health
-	_check(is_equal_approx(taken, bomb_damage), "empty tank took the bomb's %.0f exactly once, no splash on top (took %.0f)" % [bomb_damage, taken])
+	_check(bomb_damage > 0.0 and is_equal_approx(taken, hc.max_health) and hc.is_dead() and attackers.size() == 1,
+			"a bomb through the roof (armour: counts as the rear) destroys the empty tank with one hit, no splash on top (took %.0f, %d hit(s))" % [taken, attackers.size()])
 	_check(attackers == [player], "the bomb's damage is credited to the pilot who dropped it, not the empty jet")
 	var friend_hc := _hc(friend)
 	_check(is_equal_approx(friend_hc.current_health, friend_hc.max_health), "splash spares a teammate 6 m away after the pilot bailed out (%.0f hp)" % friend_hc.current_health)

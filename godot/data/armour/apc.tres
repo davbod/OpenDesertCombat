@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ArmourProfile" format=3]
+
+[ext_resource type="Script" path="res://scripts/game/armour_profile.gd" id="1_armour"]
+
+[resource]
+script = ExtResource("1_armour")
+heavy_hits = 25
+at_hits_front = 2
+at_hits_side = 1
+at_hits_rear = 1
+he_hits_front = 4
+he_hits_side = 2
+he_hits_rear = 1

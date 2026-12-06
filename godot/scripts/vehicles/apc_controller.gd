@@ -60,6 +60,8 @@ const PARKED_BRAKE: float = 100.0  ## Brake with nobody driving: holds it on a s
 @export var gun_spread: float = 0.004  ## rad
 @export var gun_sound: StringName = Sfx.JET_CANNON
 @export var gun_sound_db: float = -5.0
+## Hits to kill by kind and facing (Damage.deal): rifles never, heavy rounds 25, AT 2 / 1 / 1.
+@export var armour: ArmourProfile = preload("res://data/armour/apc.tres")
 
 var seat_count: int = 6
 var occupants: Array[Node3D] = []  ## One entry per seat, null while free
@@ -410,10 +412,7 @@ func fire_gun() -> bool:
 	if result:
 		var body: Object = result.get("collider")
 		GameplayAudio.play_impact(self, result.position, body, -6.0)
-		if body is Node:
-			var hc := (body as Node).find_child("HealthComponent", true, false) as HealthComponent
-			if hc:
-				hc.take_damage(gun_damage, shooter)
+		Damage.deal(body, gun_damage, shooter, Damage.Kind.HEAVY, forward)  # 25 mm cannon / 14.5 mm MG
 	if TracerPool.enabled:
 		var pool := TracerPool.pool_for(self)
 		if pool:
