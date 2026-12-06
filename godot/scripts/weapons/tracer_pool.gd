@@ -10,15 +10,15 @@ const GROUP: StringName = &"tracer_pool"
 const MAX_TRACERS: int = 96  ## Ring buffer: when every tracer is busy, the oldest is reused
 const SPEED: float = 750.0  ## m/s, visual only
 const STREAK_LENGTH: float = 6.0
-const WIDTH: float = 0.035
+const WIDTH: float = 0.05
 const MIN_LIFE: float = 0.05  ## A point-blank shot still flashes
 const MIN_LENGTH: float = 0.5  ## Shorter shots draw nothing
 const MUZZLE_OFFSET: Vector3 = Vector3(0.12, -0.10, -0.7)  ## In the camera frame: right, down, ahead
-const USMC_COLOR: Color = Color(1.0, 0.42, 0.25)  ## Red tracer
-const OPFOR_COLOR: Color = Color(0.55, 1.0, 0.40)  ## Green tracer
+const USMC_COLOR: Color = Color(1.0, 0.25, 0.10)  ## Red-orange tracer
+const OPFOR_COLOR: Color = Color(0.25, 1.0, 0.25)  ## Saturated green tracer
 const FADE_TIME: float = 0.03  ## The streak dims and thins over this long before it ends
 const TAIL_WIDTH: float = 0.5  ## Tail cross-section as a fraction of the head's
-const CORE_WHITEN: float = 0.35  ## How far the drawn colour is lightened toward white (hot core)
+const CORE_WHITEN: float = 0.12  ## How far the drawn colour is lightened toward white (hot core)
 
 static var enabled: bool = true  ## Kill-switch; no setting in the UI this round
 

@@ -609,7 +609,7 @@ func _update_footsteps(delta: float) -> void:
 		return
 	_step_distance = fmod(_step_distance, stride)
 	var pos := global_position
-	var volume := -4.0 if controls.crouch else 0.0
+	var volume := Sfx.FOOTSTEP_TRIM_DB + (-4.0 if controls.crouch else 0.0)
 	if is_bot:
 		if GameplayAudio.listener_distance(self, pos) > GameplayAudio.BOT_FOOTSTEP_RANGE:
 			return
