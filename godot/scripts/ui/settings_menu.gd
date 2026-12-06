@@ -32,6 +32,10 @@ var invert_y_check: CheckButton
 var fov_slider: HSlider
 var fullscreen_check: CheckButton
 var volume_slider: HSlider  ## 0–100 (percent); the setting is linear 0–1
+var sfx_slider: HSlider  ## Same scale: weapons, explosions, vehicles, impacts, footsteps
+var ui_slider: HSlider  ## Same scale: menu clicks and the flag / resupply cues
+var ambience_slider: HSlider  ## Same scale: the desert wind
+var music_slider: HSlider  ## Same scale (no music ships yet; the bus and the setting exist)
 var reset_button: Button
 var back_button: Button
 
@@ -130,6 +134,10 @@ func _sync_from_settings() -> void:
 	fov_slider.value = _settings.fov
 	fullscreen_check.button_pressed = _settings.fullscreen
 	volume_slider.value = _settings.master_volume * 100.0
+	sfx_slider.value = _settings.sfx_volume * 100.0
+	ui_slider.value = _settings.ui_volume * 100.0
+	ambience_slider.value = _settings.ambience_volume * 100.0
+	music_slider.value = _settings.music_volume * 100.0
 	_syncing = false
 	_update_value_labels()
 
@@ -150,6 +158,10 @@ func _update_value_labels() -> void:
 	(_value_labels[&"fov"] as Label).text = format_fov(_settings.fov)
 	(_value_labels[&"fullscreen"] as Label).text = format_switch(_settings.fullscreen)
 	(_value_labels[&"master_volume"] as Label).text = format_volume(_settings.master_volume)
+	(_value_labels[&"sfx_volume"] as Label).text = format_volume(_settings.sfx_volume)
+	(_value_labels[&"ui_volume"] as Label).text = format_volume(_settings.ui_volume)
+	(_value_labels[&"ambience_volume"] as Label).text = format_volume(_settings.ambience_volume)
+	(_value_labels[&"music_volume"] as Label).text = format_volume(_settings.music_volume)
 
 
 # --- Layout ---
@@ -182,6 +194,10 @@ func _build() -> void:
 	add_section(box, "AUDIO")
 	# The slider shows percent; the setting is linear 0–1
 	volume_slider = _add_slider(box, "Master volume", &"master_volume", 0.0, 100.0, VOLUME_STEP, 0.01)
+	sfx_slider = _add_slider(box, "Effects", &"sfx_volume", 0.0, 100.0, VOLUME_STEP, 0.01)
+	ui_slider = _add_slider(box, "Interface", &"ui_volume", 0.0, 100.0, VOLUME_STEP, 0.01)
+	ambience_slider = _add_slider(box, "Ambience", &"ambience_volume", 0.0, 100.0, VOLUME_STEP, 0.01)
+	music_slider = _add_slider(box, "Music", &"music_volume", 0.0, 100.0, VOLUME_STEP, 0.01)
 
 	var hint := UiStyle.make_label("Changes apply at once and are saved when you leave this panel.", UiStyle.FONT_BODY, UiStyle.TEXT_DIM)
 	box.add_child(spacer(8))
@@ -209,12 +225,13 @@ func _build() -> void:
 ## Up / down through the rows, then the two buttons; the panel's edges stop focus, so it
 ## never wanders to controls behind the panel (the main menu's footer links).
 func _wire_focus() -> void:
-	var column: Array[Control] = [sensitivity_slider, invert_y_check, fov_slider, fullscreen_check, volume_slider, back_button]
+	var column: Array[Control] = [sensitivity_slider, invert_y_check, fov_slider, fullscreen_check, volume_slider,
+			sfx_slider, ui_slider, ambience_slider, music_slider, back_button]
 	for i in range(column.size()):
 		var c := column[i]
 		c.focus_neighbor_top = c.get_path_to(column[maxi(i - 1, 0)])
 		c.focus_neighbor_bottom = c.get_path_to(column[mini(i + 1, column.size() - 1)])
-	reset_button.focus_neighbor_top = reset_button.get_path_to(volume_slider)
+	reset_button.focus_neighbor_top = reset_button.get_path_to(music_slider)
 	reset_button.focus_neighbor_bottom = NodePath(".")
 	reset_button.focus_neighbor_left = NodePath(".")
 	reset_button.focus_neighbor_right = reset_button.get_path_to(back_button)
@@ -289,6 +306,7 @@ func _add_switch(box: VBoxContainer, text: String, field: StringName) -> CheckBu
 	var check := CheckButton.new()
 	check.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	check.toggled.connect(func(on: bool) -> void: _set_field(field, on))
+	check.pressed.connect(func() -> void: Sfx.play_2d(check, Sfx.UI_CLICK))
 	slot.add_child(check)
 	return check
 

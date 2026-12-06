@@ -136,6 +136,7 @@ func _ready() -> void:
 	angular_damp = 0.0
 
 	# Camera mounts: placed so their frame is the hull's at rest (see get_camera_mount)
+	VehicleEngineAudio.attach(self, VehicleEngineAudio.Kind.TANK)
 	_chase_mount = _add_camera_mount(turret_pivot, "ChaseCameraMount", turret_pivot.position)
 	_sight_mount = _add_camera_mount(barrel_pivot, "SightCameraMount",
 			turret_pivot.position + barrel_pivot.position)
@@ -247,6 +248,7 @@ func _fire_cannon() -> void:
 	_fire_cooldown = fire_cooldown_time
 	if not muzzle:
 		return
+	Sfx.play_3d(self, Sfx.TANK_CANNON, muzzle.global_position)
 
 	# Hitscan with fast projectile visualization
 	var space_state := get_world_3d().direct_space_state

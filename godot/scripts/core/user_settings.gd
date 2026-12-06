@@ -4,7 +4,8 @@
 ## fullscreen and master_volume take effect as soon as they are set.
 ##
 ## File layout: [meta] version, [input] mouse_sensitivity + invert_y, [video] fov + fullscreen,
-## [audio] master_volume. A missing or corrupt file gives the defaults; a value of the wrong
+## [audio] master_volume, sfx_volume, ui_volume, ambience_volume, music_volume (each drives the
+## audio bus of the same name, see default_bus_layout.tres). A missing or corrupt file gives the defaults; a value of the wrong
 ## type gives that field's default, an out-of-range one is clamped.
 ##
 ## Reach it with UserSettings.get_instance(), not the bare `Settings` name: headless `--script`
@@ -28,6 +29,10 @@ const DEFAULT_MOUSE_SENSITIVITY: float = 1.0
 const DEFAULT_INVERT_Y: bool = false
 const DEFAULT_FOV: float = 80.0
 const DEFAULT_MASTER_VOLUME: float = 1.0
+const DEFAULT_SFX_VOLUME: float = 1.0
+const DEFAULT_UI_VOLUME: float = 1.0
+const DEFAULT_AMBIENCE_VOLUME: float = 0.7
+const DEFAULT_MUSIC_VOLUME: float = 0.7
 const DEFAULT_FULLSCREEN: bool = false
 
 var path: String = DEFAULT_PATH  ## Where load_from_disk()/save_to_disk() go by default (tests redirect it)
@@ -64,6 +69,50 @@ var master_volume: float = DEFAULT_MASTER_VOLUME:
 		if v == master_volume:
 			return
 		master_volume = v
+		if not _batch:
+			_apply_audio()
+		_on_field_changed()
+
+## Linear 0–1 on the SFX bus (weapons, impacts, engines, foley); 0 mutes it
+var sfx_volume: float = DEFAULT_SFX_VOLUME:
+	set(value):
+		var v := clampf(value, 0.0, 1.0) if not is_nan(value) else DEFAULT_SFX_VOLUME
+		if v == sfx_volume:
+			return
+		sfx_volume = v
+		if not _batch:
+			_apply_audio()
+		_on_field_changed()
+
+## Linear 0–1 on the UI bus (clicks, flag and resupply cues); 0 mutes it
+var ui_volume: float = DEFAULT_UI_VOLUME:
+	set(value):
+		var v := clampf(value, 0.0, 1.0) if not is_nan(value) else DEFAULT_UI_VOLUME
+		if v == ui_volume:
+			return
+		ui_volume = v
+		if not _batch:
+			_apply_audio()
+		_on_field_changed()
+
+## Linear 0–1 on the Ambience bus (desert wind); 0 mutes it
+var ambience_volume: float = DEFAULT_AMBIENCE_VOLUME:
+	set(value):
+		var v := clampf(value, 0.0, 1.0) if not is_nan(value) else DEFAULT_AMBIENCE_VOLUME
+		if v == ambience_volume:
+			return
+		ambience_volume = v
+		if not _batch:
+			_apply_audio()
+		_on_field_changed()
+
+## Linear 0–1 on the Music bus (no music shipped yet); 0 mutes it
+var music_volume: float = DEFAULT_MUSIC_VOLUME:
+	set(value):
+		var v := clampf(value, 0.0, 1.0) if not is_nan(value) else DEFAULT_MUSIC_VOLUME
+		if v == music_volume:
+			return
+		music_volume = v
 		if not _batch:
 			_apply_audio()
 		_on_field_changed()
@@ -109,6 +158,10 @@ func load_from_disk(from_path: String = "") -> Error:
 		fov = _read_float(cfg, "video", "fov", DEFAULT_FOV)
 		fullscreen = _read_bool(cfg, "video", "fullscreen", DEFAULT_FULLSCREEN)
 		master_volume = _read_float(cfg, "audio", "master_volume", DEFAULT_MASTER_VOLUME)
+		sfx_volume = _read_float(cfg, "audio", "sfx_volume", DEFAULT_SFX_VOLUME)
+		ui_volume = _read_float(cfg, "audio", "ui_volume", DEFAULT_UI_VOLUME)
+		ambience_volume = _read_float(cfg, "audio", "ambience_volume", DEFAULT_AMBIENCE_VOLUME)
+		music_volume = _read_float(cfg, "audio", "music_volume", DEFAULT_MUSIC_VOLUME)
 	_end_batch()
 	return err
 
@@ -122,6 +175,10 @@ func save_to_disk(to_path: String = "") -> Error:
 	cfg.set_value("video", "fov", fov)
 	cfg.set_value("video", "fullscreen", fullscreen)
 	cfg.set_value("audio", "master_volume", master_volume)
+	cfg.set_value("audio", "sfx_volume", sfx_volume)
+	cfg.set_value("audio", "ui_volume", ui_volume)
+	cfg.set_value("audio", "ambience_volume", ambience_volume)
+	cfg.set_value("audio", "music_volume", music_volume)
 	return cfg.save(path if to_path.is_empty() else to_path)
 
 
@@ -131,7 +188,7 @@ func reset_to_defaults() -> void:
 	_end_batch()
 
 
-## Applies the window mode and the audio volume. Window calls are skipped in headless runs.
+## Applies the window mode and the bus volumes. Window calls are skipped in headless runs.
 func apply() -> void:
 	_apply_window()
 	_apply_audio()
@@ -151,6 +208,10 @@ func _set_defaults() -> void:
 	fov = DEFAULT_FOV
 	fullscreen = DEFAULT_FULLSCREEN
 	master_volume = DEFAULT_MASTER_VOLUME
+	sfx_volume = DEFAULT_SFX_VOLUME
+	ui_volume = DEFAULT_UI_VOLUME
+	ambience_volume = DEFAULT_AMBIENCE_VOLUME
+	music_volume = DEFAULT_MUSIC_VOLUME
 
 
 func _on_field_changed() -> void:
@@ -159,7 +220,8 @@ func _on_field_changed() -> void:
 
 
 func _values() -> Array:
-	return [mouse_sensitivity, invert_y, fov, master_volume, fullscreen]
+	return [mouse_sensitivity, invert_y, fov, master_volume, sfx_volume, ui_volume,
+			ambience_volume, music_volume, fullscreen]
 
 
 func _begin_batch() -> void:
@@ -188,11 +250,19 @@ func _apply_window() -> void:
 
 
 func _apply_audio() -> void:
-	var bus := AudioServer.get_bus_index("Master")
+	_apply_bus("Master", master_volume)
+	_apply_bus("SFX", sfx_volume)
+	_apply_bus("UI", ui_volume)
+	_apply_bus("Ambience", ambience_volume)
+	_apply_bus("Music", music_volume)
+
+
+static func _apply_bus(bus_name: String, linear: float) -> void:
+	var bus := AudioServer.get_bus_index(bus_name)
 	if bus < 0:
 		return
-	AudioServer.set_bus_volume_linear(bus, master_volume)
-	AudioServer.set_bus_mute(bus, master_volume <= 0.0)
+	AudioServer.set_bus_volume_linear(bus, linear)
+	AudioServer.set_bus_mute(bus, linear <= 0.0)
 
 
 static func _read_float(cfg: ConfigFile, section: String, key: String, default_value: float) -> float:

@@ -711,6 +711,45 @@ never touch the human's camera, HUD or `is_local` state.
 
 ---
 
+## 8c. Audio
+
+All sound goes through `Sfx` (`scripts/audio/sfx.gd`), a pooled player that looks ids up in
+`SoundBank`. Positional sounds use `Sfx.play_3d(context, id, pos)` (a pool of 32 voices, the
+quietest or oldest is evicted, 5 % pitch jitter, unit size 8 m, audible to 250 m); flat sounds use
+`Sfx.play_2d`; engine and wind loops use `Sfx.make_loop_player` (or a plain player for the flat wind).
+Loud sounds are tamed by a limiter on the SFX bus.
+
+**Buses and sliders.** Master, SFX, UI, Ambience and Music all feed Master. Settings has a slider for
+each (Master, Effects, Interface, Ambience, Music), stored as `master_volume`, `sfx_volume`,
+`ui_volume`, `ambience_volume` and `music_volume` (0 to 1) in the `[audio]` section. Defaults:
+1.0, 1.0, 1.0, 0.7, 0.7. A slider at 0 mutes its bus. The Music bus is empty until a licensed track is
+added.
+
+**Sound events.**
+
+| Event | Sound | Bus | Notes |
+|---|---|---|---|
+| Rifle shot | `rifle_m16a2` (USMC), `rifle_akm` (OPFOR) | SFX | Positional at the muzzle |
+| Launcher shot | `launcher_smaw` (USMC), `launcher_rpg7` (OPFOR) | SFX | Positional |
+| Dry fire, reload, switch | `weapon_dry_fire`, `weapon_reload`, `weapon_switch` | SFX | Positional at chest height, also for the local player |
+| Tank cannon, helicopter rocket pod, jet cannon, jet bomb release | `tank_cannon`, `heli_rocket_pod`, `jet_cannon`, `jet_bomb_drop` | SFX | Positional |
+| Explosion | `explosion_heavy` (radius 12 m or more), `explosion_rocket` (smaller) | SFX | Played in `Explosion.detonate`, so rockets, bombs and tank shells share it |
+| Vehicle destroyed | `explosion_heavy` | SFX | Once, when its health runs out |
+| Bullet impact | `bullet_impact_sand`, `bullet_impact_metal` | SFX | Metal for vehicles, loose bodies, group `metal` or meta `material = metal`; soldiers have the hit sound instead. Jet cannon impacts play at -6 dB |
+| Footstep | `footstep_sand` | SFX | By distance: stride 2.0 m walking, 3.0 m sprinting, 1.4 m crouched (-4 dB). Bots -3 dB and silent beyond 60 m. None airborne, in a vehicle, dead or below 0.8 m/s |
+| Soldier hit | `soldier_hit` | SFX | Flat for the local player, positional for bots |
+| Soldier death | `soldier_death` (the hit takes at pitch 0.8) | SFX | Flat for the local player, positional for bots |
+| Engine loops | `loop_tank_engine`, `loop_hmmwv_engine`, `loop_heli_rotor`, `loop_jet_engine` | SFX | 150 m range on the ground, 250 m in the air. Heard when crewed or moving faster than 1 m/s (rotor: engine power above 0.05; jet: throttle above 0.02 or moving). Volume and pitch follow speed and throttle |
+| Menu button press | `ui_click` | UI | Every menu button, kit cards and the settings and match switches. No focus-change sound |
+| Local team captures a flag | `flag_captured` | UI | Enemy captures and neutralised flags are silent |
+| Resupply complete | `resupply_complete` | UI | For the local player |
+| Desert wind | `loop_desert_wind` | Ambience | Flat, -10 dB, random start, plays during a match and stops at round end |
+
+Not done: vehicle enter and exit sounds (the drafts were clipped), music, far and close gun layers,
+reverb zones, suppression whiz-by. See the [roadmap](roadmap.md).
+
+---
+
 ## 9. Vehicle spawns
 
 Script: [`vehicle_spawn.gd`](../godot/scripts/game/vehicle_spawn.gd) ·

@@ -473,6 +473,7 @@ func _make_kit_card(kit: Dictionary, group: ButtonGroup) -> Button:
 	card.custom_minimum_size = KIT_CARD_SIZE
 	UiStyle.style_toggle(card, UiStyle.ACCENT)
 	card.pressed.connect(select_kit.bind(kit["id"] as int))
+	card.pressed.connect(func() -> void: Sfx.play_2d(card, Sfx.UI_CLICK))
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

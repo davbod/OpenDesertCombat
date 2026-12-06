@@ -63,6 +63,7 @@ func _ready() -> void:
 	gravity_scale = 1.0
 	linear_damp = 0.1
 	angular_damp = 0.5
+	VehicleEngineAudio.attach(self, VehicleEngineAudio.Kind.HELICOPTER)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -160,6 +161,7 @@ func _fire_hydra_rocket() -> void:
 	rocket.global_position = to_global(pod_offset)
 	var forward_dir := -transform.basis.z
 	rocket.launch(forward_dir, linear_velocity, self)
+	Sfx.play_3d(self, Sfx.HELI_ROCKET_POD, rocket.global_position)
 
 
 func _update_altitude() -> void:

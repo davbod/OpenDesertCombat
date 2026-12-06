@@ -361,6 +361,7 @@ func _build_play_page() -> Control:
 	var ff_value := SettingsMenu.value_label_of(slot)
 	ff_value.text = SettingsMenu.format_switch(defaults.friendly_fire)
 	friendly_fire_check.toggled.connect(func(on: bool) -> void: ff_value.text = SettingsMenu.format_switch(on))
+	friendly_fire_check.pressed.connect(func() -> void: Sfx.play_2d(friendly_fire_check, Sfx.UI_CLICK))
 	slot.add_child(friendly_fire_check)
 
 	slot = SettingsMenu.add_row(box, "Bots per team")
@@ -378,6 +379,7 @@ func _build_play_page() -> Control:
 	var tod_value := SettingsMenu.value_label_of(slot)
 	tod_value.text = format_time_of_day(time_of_day_switch.button_pressed)
 	time_of_day_switch.toggled.connect(func(on: bool) -> void: tod_value.text = format_time_of_day(on))
+	time_of_day_switch.pressed.connect(func() -> void: Sfx.play_2d(time_of_day_switch, Sfx.UI_CLICK))
 	slot.add_child(time_of_day_switch)
 
 	box.add_child(SettingsMenu.spacer(12))
