@@ -24,6 +24,8 @@ const CONTROL_WIDTH: float = 340.0
 const VALUE_WIDTH: float = 100.0
 const ROW_HEIGHT: float = 42.0
 const VOLUME_STEP: float = 5.0  ## Percent per slider step
+const FIXED_HEIGHT: float = 260.0  ## Title, hint, buttons, panel padding and a margin
+const MIN_SCROLL_HEIGHT: float = 140.0
 const SWITCH_SIZE := Vector2i(52, 28)  ## The pill drawn for a switch, in canvas units
 
 ## The controls (tests and the screenshot script reach them here)
@@ -38,6 +40,7 @@ var ambience_slider: HSlider  ## Same scale: the desert wind
 var music_slider: HSlider  ## Same scale (no music ships yet; the bus and the setting exist)
 var reset_button: Button
 var back_button: Button
+var scroll: ScrollContainer  ## The rows: scrolls when the window is short
 
 var _settings: UserSettings = null
 var _syncing: bool = false
@@ -179,25 +182,37 @@ func _build() -> void:
 	var title := UiStyle.make_label("SETTINGS", UiStyle.FONT_TITLE, UiStyle.ACCENT)
 	box.add_child(title)
 
-	add_section(box, "CONTROLS")
-	sensitivity_slider = _add_slider(box, "Mouse sensitivity", &"mouse_sensitivity",
+	# The rows scroll when the window is short; the title, the hint and the buttons stay in view
+	scroll = ScrollContainer.new()
+	scroll.name = "SettingsScroll"
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	box.add_child(scroll)
+	var content := VBoxContainer.new()
+	content.name = "SettingsRows"
+	content.add_theme_constant_override("separation", 6)
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(content)
+
+	add_section(content, "CONTROLS")
+	sensitivity_slider = _add_slider(content, "Mouse sensitivity", &"mouse_sensitivity",
 			UserSettings.SENSITIVITY_MIN, UserSettings.SENSITIVITY_MAX, 0.05)
 	sensitivity_slider.tooltip_text = "Multiplies the look speed of the soldier and every vehicle (1.00× = as tuned)"
-	invert_y_check = _add_switch(box, "Invert mouse Y", &"invert_y")
+	invert_y_check = _add_switch(content, "Invert mouse Y", &"invert_y")
 	invert_y_check.tooltip_text = "Flips vertical look; for aircraft it flips the pitch stick"
 
-	add_section(box, "VIDEO")
-	fov_slider = _add_slider(box, "Field of view (vertical)", &"fov", UserSettings.FOV_MIN, UserSettings.FOV_MAX, 1.0)
+	add_section(content, "VIDEO")
+	fov_slider = _add_slider(content, "Field of view (vertical)", &"fov", UserSettings.FOV_MIN, UserSettings.FOV_MAX, 1.0)
 	fov_slider.tooltip_text = "Vertical field of view in degrees, on foot and in vehicles"
-	fullscreen_check = _add_switch(box, "Fullscreen", &"fullscreen")
+	fullscreen_check = _add_switch(content, "Fullscreen", &"fullscreen")
 
-	add_section(box, "AUDIO")
+	add_section(content, "AUDIO")
 	# The slider shows percent; the setting is linear 0–1
-	volume_slider = _add_slider(box, "Master volume", &"master_volume", 0.0, 100.0, VOLUME_STEP, 0.01)
-	sfx_slider = _add_slider(box, "Effects", &"sfx_volume", 0.0, 100.0, VOLUME_STEP, 0.01)
-	ui_slider = _add_slider(box, "Interface", &"ui_volume", 0.0, 100.0, VOLUME_STEP, 0.01)
-	ambience_slider = _add_slider(box, "Ambience", &"ambience_volume", 0.0, 100.0, VOLUME_STEP, 0.01)
-	music_slider = _add_slider(box, "Music", &"music_volume", 0.0, 100.0, VOLUME_STEP, 0.01)
+	volume_slider = _add_slider(content, "Master volume", &"master_volume", 0.0, 100.0, VOLUME_STEP, 0.01)
+	sfx_slider = _add_slider(content, "Effects", &"sfx_volume", 0.0, 100.0, VOLUME_STEP, 0.01)
+	ui_slider = _add_slider(content, "Interface", &"ui_volume", 0.0, 100.0, VOLUME_STEP, 0.01)
+	ambience_slider = _add_slider(content, "Ambience", &"ambience_volume", 0.0, 100.0, VOLUME_STEP, 0.01)
+	music_slider = _add_slider(content, "Music", &"music_volume", 0.0, 100.0, VOLUME_STEP, 0.01)
 
 	var hint := UiStyle.make_label("Changes apply at once and are saved when you leave this panel.", UiStyle.FONT_BODY, UiStyle.TEXT_DIM)
 	box.add_child(spacer(8))
@@ -220,6 +235,19 @@ func _build() -> void:
 	back_button.pressed.connect(close)
 	buttons.add_child(back_button)
 	_wire_focus()
+	resized.connect(_fit_scroll)
+	_fit_scroll.call_deferred()
+
+
+## Sizes the scrolling rows to what fits: their full height on a tall window, otherwise whatever
+## is left once the title, hint and buttons (and some margin) are taken off the window height.
+func _fit_scroll() -> void:
+	if scroll == null or not is_inside_tree():
+		return
+	var content := scroll.get_child(0) as Control
+	var wanted := content.get_combined_minimum_size().y
+	var available := size.y - FIXED_HEIGHT
+	scroll.custom_minimum_size.y = clampf(minf(wanted, available), MIN_SCROLL_HEIGHT, wanted)
 
 
 ## Up / down through the rows, then the two buttons; the panel's edges stop focus, so it

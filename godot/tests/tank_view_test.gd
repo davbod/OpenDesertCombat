@@ -66,7 +66,8 @@ func _test_camera_beside_barrel() -> void:
 	var right := perp.dot(tank.global_transform.basis.x)
 	print("  INFO  eye %.2f m right, %.2f m up of the barrel axis" % [right, perp.y])
 	_check(right >= 0.6 and right <= 0.9, "the eye is 0.6-0.9 m right of the barrel axis")
-	_check(perp.y > 0.1 and perp.y < 0.8, "the eye is a little above the axis")
+	_check(perp.y > 0.5 and perp.y < 1.1, "the eye is well above the axis, clear of the turret roof")
+	_check(tank.turret_pivot.global_position.y + 0.375 < player.camera.global_position.y - 0.4, "the eye is at least 0.4 m over the turret roof")
 	var barrel_radius := ((tank.get_node("TurretPivot/BarrelPivot/BarrelMesh") as MeshInstance3D).mesh as CylinderMesh).top_radius
 	_check(perp.length() > barrel_radius * 3.0, "the sight line clears the barrel (%.2f m off the axis)" % perp.length())
 	player._exit_vehicle()

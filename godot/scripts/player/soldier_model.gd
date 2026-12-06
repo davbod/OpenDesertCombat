@@ -19,6 +19,12 @@ const HEAD_TOP_Y: float = 0.9
 const SWING_DEG: float = 32.0
 const SWING_SPEED: float = 9.0  ## Radians per second of the gait phase at full walk speed
 const STILL_BELOW: float = 0.4  ## m/s: standing still, legs at rest
+const CARRY_Y: float = 0.47  ## Height of the carry pivot (the arms and the weapon swing about it with the aim)
+const SHOULDER_X: float = 0.26
+const UPPER_ARM: float = 0.32  ## Shoulder to elbow
+const FOREARM: float = 0.36  ## Elbow to the middle of the hand
+const DEFAULT_RIGHT_HAND: Vector3 = Vector3(0.12, -0.12, -0.285)  ## In the carry pivot's frame
+const DEFAULT_LEFT_HAND: Vector3 = Vector3(0.12, -0.04, -0.53)
 
 static var _materials: Dictionary = {}
 
@@ -27,6 +33,9 @@ var team: int = Teams.NONE
 var owner_body: CharacterBody3D = null
 
 var _legs: Array[Node3D] = []
+var _arms: Node3D = null  ## The carry pivot: the arms hang off it and pitch with the aim
+var _upper: Array[Node3D] = []  ## [left, right] upper arms (shoulder joints)
+var _fore: Array[Node3D] = []  ## [left, right] forearms (elbow joints)
 var _phase: float = 0.0
 
 
@@ -55,6 +64,48 @@ func _process(delta: float) -> void:
 		return
 	var speed := Vector2(owner_body.velocity.x, owner_body.velocity.z).length()
 	_step_gait(speed, delta)
+
+
+## Puts the hands on `right` and `left`, points in the carry pivot's frame (+Y up, -Z forward):
+## each arm is two bones, bent at the elbow, with the elbow dropped down and out. A target out of
+## reach is taken as far as the arm goes along the same line.
+func pose_arms(right: Vector3, left: Vector3) -> void:
+	_pose_arm(1, right)
+	_pose_arm(0, left)
+
+
+## Pitches the arms with the aim (radians, as the camera pivot), about the carry pivot.
+func set_aim_pitch(pitch: float) -> void:
+	if _arms:
+		_arms.rotation.x = pitch
+
+
+## The world position of the hand `index` (0 left, 1 right); Vector3.INF before the arms exist.
+func hand_position(index: int) -> Vector3:
+	if index < 0 or index >= _fore.size() or not is_inside_tree():
+		return Vector3.INF
+	return (_fore[index].get_node("Hand") as Node3D).global_position
+
+
+func _pose_arm(index: int, target: Vector3) -> void:
+	var upper := _upper[index]
+	var fore := _fore[index]
+	var side := 1.0 if index == 1 else -1.0
+	var shoulder := upper.position
+	var v := target - shoulder
+	var reach := UPPER_ARM + FOREARM - 0.01
+	var d := clampf(v.length(), 0.15, reach)
+	var u := v.normalized() if v.length() > 0.001 else Vector3.FORWARD
+	var hand := shoulder + u * d
+	# Law of cosines: the angle at the shoulder between the line to the hand and the upper arm
+	var cos_a := clampf((UPPER_ARM * UPPER_ARM + d * d - FOREARM * FOREARM) / (2.0 * UPPER_ARM * d), -1.0, 1.0)
+	var sin_a := sqrt(1.0 - cos_a * cos_a)
+	var pole := Vector3(0.6 * side, -1.0, 0.0)
+	var n := (pole - u * pole.dot(u)).normalized()
+	var elbow := shoulder + u * (UPPER_ARM * cos_a) + n * (UPPER_ARM * sin_a)
+	upper.basis = Basis(Quaternion(Vector3.DOWN, (elbow - shoulder).normalized()))
+	var local_dir := upper.basis.inverse() * (hand - elbow).normalized()
+	fore.basis = Basis(Quaternion(Vector3.DOWN, local_dir))
 
 
 ## Advances the gait by `delta` at `speed` m/s (the legs swing opposite to each other, and return
@@ -168,15 +219,26 @@ func _assemble() -> void:
 	head.position = Vector3(0.0, 0.72, 0.0)
 	add_child(head)
 
-	# Arms hold the rifle forward
+	# Arms: two bones each on a pivot at the carry height, solved onto the weapon's grips
+	_arms = Node3D.new()
+	_arms.name = "Arms"
+	_arms.position = Vector3(0.0, CARRY_Y, 0.0)
+	add_child(_arms)
 	for side: float in [-1.0, 1.0]:
 		var shoulder := Node3D.new()
 		shoulder.name = "ArmL" if side < 0.0 else "ArmR"
-		shoulder.position = Vector3(0.29 * side, 0.53, 0.0)
-		shoulder.rotation.x = -1.0
-		add_child(shoulder)
-		_box(shoulder, "Sleeve", Vector3(0.12, 0.5, 0.14), Vector3(0.0, -0.25, 0.0), uniform)
-		_box(shoulder, "Hand", Vector3(0.1, 0.1, 0.1), Vector3(0.0, -0.53, 0.0), skin)
+		shoulder.position = Vector3(SHOULDER_X * side, 0.06, 0.0)
+		_arms.add_child(shoulder)
+		_box(shoulder, "Sleeve", Vector3(0.11, UPPER_ARM, 0.12), Vector3(0.0, -UPPER_ARM * 0.5, 0.0), uniform)
+		var elbow := Node3D.new()
+		elbow.name = "Elbow"
+		elbow.position = Vector3(0.0, -UPPER_ARM, 0.0)
+		shoulder.add_child(elbow)
+		_box(elbow, "Forearm", Vector3(0.1, FOREARM - 0.05, 0.11), Vector3(0.0, -(FOREARM - 0.05) * 0.5, 0.0), uniform)
+		_box(elbow, "Hand", Vector3(0.09, 0.09, 0.09), Vector3(0.0, -FOREARM, 0.0), skin)
+		_upper.append(shoulder)
+		_fore.append(elbow)
+	pose_arms(DEFAULT_RIGHT_HAND, DEFAULT_LEFT_HAND)
 
 	# Shoulder patch in the team colour
 	_box(self, "ShoulderPatch", Vector3(0.02, 0.1, 0.1), Vector3(-0.355, 0.5, 0.0),

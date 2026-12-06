@@ -122,6 +122,22 @@ func _test_settings_from_main_menu() -> void:
 	_check(not menu.play_button.is_visible_in_tree(), "the main buttons are hidden")
 	_check(sm.get_settings() == user_settings, "it edits the Settings autoload")
 	_check(_focus() == sm.sensitivity_slider, "focus on the first setting")
+	# A short window: the rows scroll and the buttons stay on screen
+	var full_size := sm.size
+	sm.size = Vector2(1280.0, 520.0)
+	sm._fit_scroll()
+	await _frames(2)
+	var rows := sm.scroll.get_child(0) as Control
+	_check(sm.scroll.custom_minimum_size.y < rows.get_combined_minimum_size().y, "short window: the rows are shorter than their content, so they scroll")
+	var menu_bottom := sm.get_global_rect().end.y + 0.5
+	_check(sm.back_button.get_global_rect().end.y <= menu_bottom and sm.reset_button.get_global_rect().end.y <= menu_bottom, "short window: Reset and Back stay inside the menu area")
+	sm.size = Vector2(1280.0, 1400.0)
+	sm._fit_scroll()
+	await _frames(2)
+	_check(is_equal_approx(sm.scroll.custom_minimum_size.y, rows.get_combined_minimum_size().y), "tall window: no scrolling needed, the rows show in full")
+	sm.size = full_size
+	sm._fit_scroll()
+	await _frames(1)
 	_press(sm.back_button)
 	await _frames(1)
 	_check(not sm.is_open() and menu.get_page() == MainMenu.Page.MAIN and menu.play_button.is_visible_in_tree(), "Back returns to the main page")

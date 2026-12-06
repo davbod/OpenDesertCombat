@@ -29,6 +29,7 @@ func _run() -> void:
 		return
 	await _ticks(10)
 	await _test_bots()
+	await _test_arms()
 	await _test_local_player()
 	await _test_no_leak()
 	_finish()
@@ -56,7 +57,7 @@ func _test_builders() -> void:
 			var box := _aabb(model)
 			_check(absf(box.position.y - SoldierModel.FEET_Y) < 0.06, "%s stands on the ground (feet at %.2f)" % [label, box.position.y])
 			_check(box.end.y > 0.78 and box.end.y < 0.98, "%s is about 1.8 m tall (top at %.2f)" % [label, box.end.y])
-			_check(box.size.x < 0.9 and box.size.z < 0.9, "%s fits the capsule's footprint (%.2f x %.2f)" % [label, box.size.x, box.size.z])
+			_check(box.size.x < 0.9 and box.size.z < 1.1, "%s fits the capsule's footprint (arms forward on the weapon) (%.2f x %.2f)" % [label, box.size.x, box.size.z])
 			var tris := model.triangle_count()
 			_check(tris > 100 and tris <= MAX_TRIANGLES, "%s has %d triangles, within the bound" % [label, tris])
 			_check(model.find_child("ShoulderPatch", true, false) != null, "%s wears the team patch" % label)
@@ -164,6 +165,41 @@ func _test_bots() -> void:
 	_check(not bot.body_model.is_visible_in_tree(), "hidden when the bot is dead")
 	bot.queue_free()
 	await _ticks(3)
+
+
+func _test_arms() -> void:
+	print("-- arms hold the weapon")
+	# Engineers carry the rifle in slot 0 and the launcher in slot 1
+	for combo: Array in [[Teams.USMC, 0, &"m16a2"], [Teams.OPFOR, 0, &"akm"], [Teams.USMC, 1, &"smaw"], [Teams.OPFOR, 1, &"rpg7"]]:
+		var weapon: StringName = combo[2]
+		var bot := _make_bot(combo[0] as int, Kits.ENGINEER)
+		await _ticks(3)
+		# Checked in the same frame as the switch (nothing awaits in between)
+		bot.weapons.switch_to(combo[1] as int)
+		var carried := bot.carried_model
+		_check(carried.weapon_id == weapon, "%s: the bot carries it" % weapon)
+		var body := bot.body_model
+		var grips := WeaponModel.carry_grips(weapon)
+		var right_grip := carried.model.to_global(grips[0])
+		var left_grip := carried.model.to_global(grips[1])
+		_check(body.hand_position(1).distance_to(right_grip) < 0.03, "%s: the right hand is on its grip (%.3f m off)" % [weapon, body.hand_position(1).distance_to(right_grip)])
+		_check(body.hand_position(0).distance_to(left_grip) < 0.04, "%s: the left hand is on its fore-end (%.3f m off)" % [weapon, body.hand_position(0).distance_to(left_grip)])
+		# Forward is -Z in the body's frame: both hands are in front of the shoulders, not behind
+		var right_local := bot.to_local(body.hand_position(1))
+		var left_local := bot.to_local(body.hand_position(0))
+		_check(right_local.z < -0.15 and left_local.z < -0.3, "%s: the arms point forward (hands at z %.2f, %.2f)" % [weapon, right_local.z, left_local.z])
+		# The weapon is at chest or shoulder height, not at the belly
+		var mid := bot.to_local(carried.model.global_position)
+		_check(mid.y > 0.3 and mid.y < 0.65, "%s: carried at chest height (%.2f m above the capsule centre)" % [weapon, mid.y])
+		# Pitch: the hands follow the weapon when the soldier aims up
+		bot.camera_pivot.rotation.x = 0.5
+		carried._process(0.0)
+		var right_grip2 := carried.model.to_global(grips[0])
+		_check(body.hand_position(1).distance_to(right_grip2) < 0.03, "%s: the hand stays on the grip when aiming up" % weapon)
+		bot.camera_pivot.rotation.x = 0.0
+		bot.despawn()
+		bot.queue_free()
+		await _ticks(2)
 
 
 func _test_local_player() -> void:

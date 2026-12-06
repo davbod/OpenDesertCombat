@@ -591,7 +591,7 @@ until the suppression has worn off. Every rifle shot draws a tracer.
 
 ### Weapon models
 
-`WeaponModel.build(id, team)` makes each weapon from boxes and cylinders (each under 700 triangles, shared meshes and materials; USMC olive drab and black, OPFOR dark wood and steel). The local player sees it as a viewmodel on the camera at the lower right: a small kick on every shot, a lower-and-raise through the reload (over the reload time), a raise when the weapon changes, and a two-frame flash at the muzzle. It is hidden while dead, in a vehicle, spectating or without a weapon, casts no shadow and has no collision. Every soldier also carries the model at chest height (pitching with the aim), hidden with the body; the local player's own copy is on render layer 2, which their camera skips.
+`WeaponModel.build(id, team)` makes each weapon from boxes and cylinders (each under 700 triangles, shared meshes and materials; USMC olive drab and black, OPFOR dark wood and steel). The local player sees it as a viewmodel on the camera at the lower right: a small kick on every shot, a lower-and-raise through the reload (over the reload time), a raise when the weapon changes, and a two-frame flash at the muzzle. It is hidden while dead, in a vehicle, spectating or without a weapon, casts no shadow and has no collision. Every soldier also carries the model at chest or shoulder height with both hands on it (pitching with the aim), hidden with the body; the local player's own copy is on render layer 2, which their camera skips.
 
 ### Soldier models (classes)
 
@@ -608,7 +608,11 @@ its own gear:
 | Medic | Helmet with a red cross on white, white medical pack and a bandolier, no heavy rig |
 | Sniper | Boonie hat instead of a helmet, light rig, leafy strips on the shoulders and back |
 
-The legs swing with ground speed and settle when the soldier stops. The model is built when a
+The legs swing with ground speed and settle when the soldier stops. Each arm is two bones (upper
+arm, forearm and hand) solved onto the weapon the soldier carries: the right hand on the pistol
+grip, the left on the fore-end or tube (`WeaponModel.carry_grips`). The weapon sits at chest height
+for rifles (butt at the right shoulder) and on the right shoulder for launchers, and the arms pitch
+with it when the soldier aims up or down (`SoldierModel.pose_arms`, `set_aim_pitch`). The model is built when a
 soldier spawns and only rebuilt when the team or class changes. Bots and everyone else see it; the
 local player's own body is hidden in their view (the camera is in the head). The old capsule
 mesh is hidden. Collision is unchanged.
@@ -1078,8 +1082,9 @@ World + Players + Vehicles). At the impact it detonates an
 A visual `CannonShell` tracer flies at 580 m/s and disappears at the impact point.
 
 **Thin barrel and offset eye:** the barrel is a 0.34 m cylinder (it was a 0.75 m box) with a bore
-evacuator and muzzle brake. The gunner's eye sits 0.8 m right of the barrel axis and 0.4 m above it,
-so the barrel is off to the left of the crosshair. Parallax correction: `get_aim_point()` casts the
+evacuator and muzzle brake. The gunner's eye sits 0.8 m right of the barrel axis, 0.8 m above it and 0.4 m behind
+the barrel pivot (near the turret front), so the barrel is off to the left of the crosshair and the
+turret roof only meets a look-down steeper than about 50°. Parallax correction: `get_aim_point()` casts the
 sight line (eye looking along the gun) at World + Players + Vehicles (far end at `cannon_range`; a
 hit behind the muzzle is ignored), and `get_shot_direction()` aims the shell from `Muzzle` at that
 point, so in the sight view (V) shots land on the crosshair at any range. The chase camera is fixed
