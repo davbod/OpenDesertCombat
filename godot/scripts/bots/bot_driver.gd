@@ -1,6 +1,7 @@
-## BotDriver — the driving AI of a bot-crewed APC. It reads only the vehicle (position, speed,
-## up vector) and the World layer, and steers it through ApcController.drive(throttle, steer,
-## brake) (steer positive = left). One instance per trip; BotTransport owns it and ticks it.
+## BotDriver — the driving AI of a bot-driven ground vehicle (APC, tank, utility vehicle). It
+## reads only the vehicle (position, speed, up vector) and the World layer, and steers it through
+## the vehicle's drive(throttle, steer, brake) (steer positive = left). One instance per trip;
+## BotTransport or BotCrew owns it and ticks it.
 ##
 ## Waypoints: a straight line from the vehicle to the goal, re-aimed every tick (there is no
 ## navmesh). Obstacles: whisker rays (nose, 28 degrees left and right) on the World layer, a slope
@@ -44,7 +45,7 @@ const REVERSE_TIME: float = 2.2
 const MAX_UNSTICKS: int = 6
 const FLIPPED_UP: float = 0.3  ## The hull's up vector this flat or lower: on its side
 
-var apc: ApcController = null
+var apc: RigidBody3D = null  ## The vehicle (any with drive() and forward_speed(): APC, tank, utility vehicle)
 var goal: Vector3 = Vector3.ZERO
 var stop_distance: float = 80.0
 var time_cap: float = 120.0
@@ -72,7 +73,7 @@ var _last_pos: Vector3 = Vector3.ZERO
 var _area: MapArea = null
 
 
-func _init(vehicle: ApcController = null, goal_point: Vector3 = Vector3.ZERO, stop_at: float = 80.0, cap: float = 120.0) -> void:
+func _init(vehicle: RigidBody3D = null, goal_point: Vector3 = Vector3.ZERO, stop_at: float = 80.0, cap: float = 120.0) -> void:
 	apc = vehicle
 	goal = goal_point
 	stop_distance = stop_at
@@ -110,7 +111,7 @@ func tick(delta: float) -> void:
 		give_up_reason = "lost"
 		return
 	if status != Status.DRIVING:
-		apc.drive(0.0, 0.0, 1.0)
+		apc.call("drive", 0.0, 0.0, 1.0)
 		return
 	elapsed += delta
 	var pos := apc.global_position
@@ -119,7 +120,7 @@ func tick(delta: float) -> void:
 	var dist := _flat(pos, goal)
 	if dist <= stop_distance:
 		status = Status.ARRIVED
-		apc.drive(0.0, 0.0, 1.0)
+		apc.call("drive", 0.0, 0.0, 1.0)
 		return
 	if elapsed >= time_cap:
 		_give_up("time")
@@ -136,7 +137,7 @@ func tick(delta: float) -> void:
 		_reverse_left -= delta
 		_stuck_origin = pos
 		_stuck_time = 0.0
-		apc.drive(-1.0, _reverse_side, 0.0)
+		apc.call("drive", -1.0, _reverse_side, 0.0)
 		return
 	_check_stuck(delta, pos)
 	if status != Status.DRIVING or _reverse_left > 0.0:
@@ -164,7 +165,7 @@ func tick(delta: float) -> void:
 	var to_stop := dist - stop_distance
 	if to_stop < STOP_SLOW_RANGE:
 		want = minf(want, maxf(MIN_CREEP, to_stop * 0.5))
-	var speed := apc.forward_speed()
+	var speed := float(apc.call("forward_speed"))
 	var throttle := 0.0
 	var brake := 0.0
 	if speed < want:
@@ -174,13 +175,13 @@ func tick(delta: float) -> void:
 	cmd_throttle = throttle
 	cmd_steer = steer
 	cmd_brake = brake
-	apc.drive(throttle, steer, brake)
+	apc.call("drive", throttle, steer, brake)
 
 
 func _give_up(reason: String) -> void:
 	status = Status.GAVE_UP
 	give_up_reason = reason
-	apc.drive(0.0, 0.0, 1.0)
+	apc.call("drive", 0.0, 0.0, 1.0)
 
 
 func _check_stuck(delta: float, pos: Vector3) -> void:
@@ -207,7 +208,7 @@ func _check_stuck(delta: float, pos: Vector3) -> void:
 
 func _probe(pos: Vector3, fwd: Vector3, dist: float) -> void:
 	var space := apc.get_world_3d().direct_space_state
-	var speed := maxf(apc.forward_speed(), 0.0)
+	var speed := maxf(float(apc.call("forward_speed")), 0.0)
 	_nose_length = clampf(speed * WHISKER_SECONDS, WHISKER_MIN, WHISKER_MAX) + HULL_REACH
 	var origin := pos + Vector3.UP * WHISKER_HEIGHT
 	var angles: Array[float] = [0.0, WHISKER_ANGLE, -WHISKER_ANGLE]

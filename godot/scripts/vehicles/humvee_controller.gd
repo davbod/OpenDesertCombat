@@ -23,6 +23,9 @@ var is_occupied: bool = false
 var team: int = Teams.NONE  ## Crew's team while occupied, NONE when empty
 var occupant: Node3D = null  ## Driver/pilot while occupied
 var current_steer: float = 0.0
+var _drive_throttle: float = 0.0  ## Bot driver controls (drive())
+var _drive_steer: float = 0.0
+var _drive_brake: float = 0.0
 
 
 func _ready() -> void:
@@ -36,22 +39,29 @@ func _physics_process(delta: float) -> void:
 		steering = move_toward(steering, 0.0, steer_speed * delta)
 		return
 
+	# Keys only for a person at the wheel; a bot drives through drive()
 	var throttle := 0.0
-	if Input.is_action_pressed("move_forward"):
-		throttle = 1.0
-	elif Input.is_action_pressed("move_backward"):
-		throttle = -0.65
-
 	var target_steer := 0.0
-	if Input.is_action_pressed("move_left"):
-		target_steer = max_steer_angle
-	elif Input.is_action_pressed("move_right"):
-		target_steer = -max_steer_angle
+	var braking := false
+	if is_human(occupant):
+		if Input.is_action_pressed("move_forward"):
+			throttle = 1.0
+		elif Input.is_action_pressed("move_backward"):
+			throttle = -0.65
+		if Input.is_action_pressed("move_left"):
+			target_steer = max_steer_angle
+		elif Input.is_action_pressed("move_right"):
+			target_steer = -max_steer_angle
+		braking = Input.is_action_pressed("jump")
+	else:
+		throttle = _drive_throttle if _drive_throttle >= 0.0 else _drive_throttle * 0.65
+		target_steer = _drive_steer * max_steer_angle
+		braking = _drive_brake > 0.0
 
 	current_steer = move_toward(current_steer, target_steer, steer_speed * delta)
 	steering = current_steer
 
-	if Input.is_action_pressed("jump"):
+	if braking:
 		engine_force = 0.0
 		brake = max_brake_force
 	else:
@@ -61,16 +71,46 @@ func _physics_process(delta: float) -> void:
 		engine_force = -throttle * max_engine_force
 
 
+## One seat: anyone may take it while it's free.
+func can_enter(_soldier: Node3D) -> bool:
+	return not is_occupied
+
+
+static func is_human(soldier: Node3D) -> bool:
+	return soldier != null and is_instance_valid(soldier) and "is_bot" in soldier and not soldier.get("is_bot")
+
+
+## Driver controls for a bot: throttle -1..1 (forward positive; reverse at 65 %), steer -1..1
+## (left positive, as the A key), brake 0..1. They hold until the next call. Ignored while a
+## person drives.
+func drive(throttle: float, steer: float, brake_amount: float = 0.0) -> void:
+	_drive_throttle = clampf(throttle, -1.0, 1.0)
+	_drive_steer = clampf(steer, -1.0, 1.0)
+	_drive_brake = clampf(brake_amount, 0.0, 1.0)
+
+
+## Speed along the nose, m/s (negative reversing).
+func forward_speed() -> float:
+	return linear_velocity.dot(-global_transform.basis.z)
+
+
 func enter_vehicle(player: Node3D) -> int:
+	if is_occupied:
+		return -1
 	is_occupied = true
 	team = Teams.of(player)
 	occupant = player
 	return 0
 
 
-func exit_vehicle(_player: Node3D) -> void:
+func exit_vehicle(player: Node3D) -> void:
+	if player != occupant:
+		return
 	is_occupied = false
 	team = Teams.NONE
 	occupant = null
+	_drive_throttle = 0.0
+	_drive_steer = 0.0
+	_drive_brake = 0.0
 	engine_force = 0.0
 	brake = 15.0
