@@ -41,12 +41,14 @@ var _next_serial: int = 0
 
 ## A no-op while disabled or when `context` is not in the tree. The streak starts at the muzzle
 ## and ends at `to` (the impact point, or the end of the rifle's reach).
-static func emit(context: Node, eye: Transform3D, to: Vector3, team: int) -> void:
+## `muzzle` is the viewmodel's muzzle when the shooter has one; Vector3.INF means the fixed
+## MUZZLE_OFFSET from the eye.
+static func emit(context: Node, eye: Transform3D, to: Vector3, team: int, muzzle: Vector3 = Vector3.INF) -> void:
 	if not enabled or context == null or not context.is_inside_tree():
 		return
 	var pool := pool_for(context)
 	if pool:
-		pool.fire(muzzle_from(eye), to, team)
+		pool.fire(muzzle if muzzle.is_finite() else muzzle_from(eye), to, team)
 
 
 ## The first node in GROUP, else a new pool under the current scene (else the root).

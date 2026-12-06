@@ -50,6 +50,8 @@ var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _match: MatchManager = null
 var _team_material: StandardMaterial3D = null
 var _brain: BotBrain = null
+var view_model: WeaponModelView = null  ## First-person weapon on the camera (humans only)
+var carried_model: WeaponModelCarried = null  ## The weapon others see this soldier holding
 var suppression: Suppression = null  ## How pinned down this soldier is; bots read it; for the local human the HUD vignette shows it
 
 ## Every rifle shot, human or bot: where the muzzle ray started, where it ended, and what it hit (or null).
@@ -64,6 +66,13 @@ func _ready() -> void:
 	weapons.dry_fired.connect(_on_weapon_dry_fired)
 	weapons.reload_started.connect(_on_weapon_reload_started)
 	weapons.held_trigger_repeats = is_bot
+	# The weapon models listen for the switch that setup() announces, so they come first
+	carried_model = WeaponModelCarried.new()
+	carried_model.attach(self)
+	if not is_bot:
+		view_model = WeaponModelView.new()
+		view_model.attach(self)
+		camera.set_cull_mask_value(2, false)  # Layer 2 holds this body's own carried weapon
 	weapons.setup(get_loadout())
 	resupply = ResupplyTracker.new()
 	resupply.name = "Resupply"
@@ -134,6 +143,10 @@ func get_presence_body() -> Node3D:
 func set_team(new_team: int) -> void:
 	team = new_team
 	_apply_team_visuals()
+	if carried_model:
+		carried_model.refresh()
+	if view_model:
+		view_model.refresh()
 
 
 func _apply_team_visuals() -> void:
@@ -368,7 +381,8 @@ func _fire_rifle() -> void:
 		scene_root.add_child(spark)
 		spark.global_position = result.position
 		get_tree().create_timer(0.18, false).timeout.connect(spark.queue_free)
-	TracerPool.emit(self, camera.global_transform, end, team)
+	var muzzle := view_model.muzzle_position() if view_model else Vector3.INF
+	TracerPool.emit(self, camera.global_transform, end, team, muzzle)
 	Suppression.report_shot(self, origin, end, collider)
 	rifle_shot.emit(origin, end, collider)
 
