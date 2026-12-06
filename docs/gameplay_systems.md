@@ -1062,7 +1062,9 @@ evacuator and muzzle brake. The gunner's eye sits 0.8 m right of the barrel axis
 so the barrel is off to the left of the crosshair. Parallax correction: `get_aim_point()` casts the
 sight line (eye looking along the gun) at World + Players + Vehicles (far end at `cannon_range`; a
 hit behind the muzzle is ignored), and `get_shot_direction()` aims the shell from `Muzzle` at that
-point, so shots land on the crosshair at any range. Test: `tank_view_test.gd`.
+point, so in the sight view (V) shots land on the crosshair at any range. The chase camera is fixed
+behind the turret and does not follow the barrel's elevation, so its centre is not the aim point.
+Test: `tank_view_test.gd` (sight view only).
 
 **Seat & camera:** driver seat at (0.8, 1.5, −0.4); chase camera at (0.8, 3.5, 9). The camera
 follows the turret, not the hull: `get_camera_mount(chase)` hands `PlayerController` a mount

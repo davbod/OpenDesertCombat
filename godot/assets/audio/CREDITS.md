@@ -6,8 +6,10 @@ treat them as placeholders that may need replacing.
 
 Three takes per sound were supplied. The picked takes were then
 processed by `tools/process_audio.py` (mono mixdown, trim, fades, loop crossfade,
-normalisation) and nothing else was changed. Re-running the script from the same drafts
-gives identical files.
+normalisation). The four rifle-shot files (`m16a2_fire_*`, `akm_fire_*`) were then cut to
+half their length (0.75 s) with a short fade-out (`--shorten-only` step of the same script),
+and footstep playback is trimmed by 4 dB in the game code (`Sfx.FOOTSTEP_TRIM_DB`); the footstep
+files themselves are unchanged. Re-running the script from the same drafts gives identical files.
 
 | Group (folder) | Files | Source | Status |
 |---|---|---|---|

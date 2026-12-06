@@ -10,6 +10,7 @@ extends "res://tests/bot_transport_test.gd"
 func _run() -> void:
 	seed(5152)
 	await _test_time_cap_and_walled_in()
+	await _test_retask()
 	await _test_two_squads()
 	await _test_people()
 	await _test_round_end()
@@ -61,6 +62,27 @@ func _test_time_cap_and_walled_in() -> void:
 		inside = inside and absf(m.global_position.x - centre.x) < 15.0 and absf(m.global_position.z - centre.z) < 15.0
 	_check(inside, "and no one was put through a wall")
 	_check(squad.transport == null, "the squad is free to act")
+
+
+func _test_retask() -> void:
+	print("\n-- A re-tasked squad: the APC follows the new objective")
+	if not await _setup(4):
+		return
+	var squad := _usmc_squads()[0]
+	_check(await _wait_riding(squad), "the squad boards")
+	var trip := squad.transport
+	if trip == null:
+		return
+	var old_goal := trip.objective
+	squad.objective = old_goal + Vector3(8.0, 0.0, 0.0)
+	trip._follow_objective()
+	_check(trip.objective == old_goal, "a shift of 8 m is ignored")
+	var new_goal := old_goal + Vector3(120.0, 0.0, 60.0)
+	squad.objective = new_goal
+	trip._follow_objective()
+	_check(trip.objective == new_goal, "a shift of 130 m moves the trip's objective")
+	_check(trip.driver.goal == new_goal, "and the driver's goal")
+	director.transport_enabled = false  # Ends the trip, everyone out
 
 
 func _test_two_squads() -> void:

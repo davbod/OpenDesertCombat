@@ -80,6 +80,7 @@ up automatically: name them `*_test.gd` and extend `res://tests/test_base.gd` (s
 | `combat_test.gd` | Rifle and RPG against soldiers, friendly fire, tank HE direct hit and splash, helicopter rocket and bomb credit after the pilot bails out, splash on a multi-shape vehicle, bomb direct hit, ticket bleed rate |
 | `handling_test.gd` | Handling baseline: soldier walk, sprint and jump; utility vehicle, tank and helicopter speeds, braking, turn rates, climb and tilt, each checked against a pass band measured on Jolt; driving direction of the utility vehicle and tank; the tank holding on a slope; the utility vehicle crossing a ground crease without a hard roll jolt |
 | `apc_test.gd` | The LAV-25 and BTR-60PB: a spawn per team at its base on both maps, the seat API and team lock, driving, turret limits and gun, boarding with camera and HUD, destruction and respawn, no leaks |
+| `tank_view_test.gd` | The thin tank barrel, the gunner's offset eye and the shot landing on the sight line (sight view) |
 | `vehicle_camera_test.gd` | Tank chase camera following the turret, the stabilised turret while the hull pivots, the gun sight (`V`), and the camera handed back on exit |
 | `settings_test.gd` | User settings: defaults, missing or corrupt file, save/load round trip, clamping, change signals, look delta, test isolation from your real settings |
 | `session_test.gd` | Match settings injection and isolation between matches, deploy on join, pause, suicide, round end, restart, quit to menu, bad map path |

@@ -25,6 +25,7 @@ extends RefCounted
 enum Phase { BOARDING, RIDING, HUMAN_RIDE, DONE }
 
 const FAR_OBJECTIVE: float = 220.0
+const OBJECTIVE_SHIFT: float = 30.0  ## The squad's objective moved this far: the APC follows it
 const APC_RANGE: float = 70.0
 const SPAWN_RADIUS: float = 15.0  ## Beyond a spawn's own spread: still counts as standing at it
 const MIN_RIDERS: int = 2
@@ -372,6 +373,7 @@ func _tick_riding(delta: float) -> void:
 	if apc.occupants[ApcController.SEAT_DRIVER] == null and not _ensure_driver():
 		_dismount("no_driver", Vector3.ZERO, false)
 		return
+	_follow_objective()
 	_sync_bodies()
 	driver.tick(delta)
 	if driver.status == BotDriver.Status.ARRIVED:
@@ -386,6 +388,18 @@ func _tick_riding(delta: float) -> void:
 	_think_left = THINK_INTERVAL
 	if _under_threat():
 		_dismount("contact", _threat_pos, _has_threat)
+
+
+## The squad was re-tasked (its flag was captured, or a nearer one opened up): drive to the new
+## objective instead of the one planned at the start. Small shifts are ignored.
+func _follow_objective() -> void:
+	var squad := get_squad()
+	if squad == null or not squad.has_objective or driver == null:
+		return
+	if _flat(squad.objective, objective) <= OBJECTIVE_SHIFT:
+		return
+	objective = squad.objective
+	driver.set_goal(objective)
 
 
 ## Any reason to get out and fight. Sets the threat position and node when it knows them.
