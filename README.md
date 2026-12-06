@@ -344,8 +344,9 @@ Sound is played through the `Sfx` pool (positional `play_3d`, flat `play_2d`, lo
 `make_loop_player`) from ids in `SoundBank`. Buses: Master, SFX, UI, Ambience, Music, each with a
 volume slider in Settings. The sound files are **AI-generated drafts whose model and licence are
 still to be confirmed by the owner**; no licence is claimed for them and they may be replaced
-(see [godot/assets/audio/CREDITS.md](godot/assets/audio/CREDITS.md)). There is no menu music yet,
-because the draft track's licence is unknown. See [Gameplay Systems](docs/gameplay_systems.md#8c-audio)
+(see [godot/assets/audio/CREDITS.md](godot/assets/audio/CREDITS.md)). The menu plays one
+AI-generated track (Gemini/Lyria; redistribution terms still to be re-checked by the owner, see the
+credits file); there is no in-match music yet. See [Gameplay Systems](docs/gameplay_systems.md#8c-audio)
 and [Contributing](CONTRIBUTING.md#adding-a-sound).
 
 ## Documentation
