@@ -4,7 +4,9 @@
 ##
 ## GameHUD owns one and adds it as its last child, so it draws over the world and the HUD
 ## widgets and under every menu. It never takes the mouse. The flash counts rendered frames,
-## not seconds, so a hit always shows for exactly HIT_FLASH_FRAMES frames.
+## not seconds, so a hit shows for at least HIT_FLASH_FRAMES frames, and at least HIT_MIN_TIME
+## seconds (at 120 Hz two frames are too quick to notice). It is a red tint plus a stronger
+## red edge vignette.
 ## States: CLEAR → FLASH → CLEAR (a hit); CLEAR/FLASH → DYING → BLACK → REVEALING → SPECTATING.
 
 extends Control
@@ -13,7 +15,10 @@ class_name DamageOverlay
 signal faded_out  ## The death fade reached black (once per death)
 
 const HIT_FLASH_FRAMES := 2
-const HIT_COLOR := Color(0.8, 0.0, 0.0, 0.35)
+const HIT_MIN_TIME := 0.04  ## Seconds; the flash lasts at least this long whatever the frame rate
+const HIT_COLOR := Color(1.0, 0.0, 0.0, 0.6)
+const HIT_EDGE_ALPHA := 0.9  ## The edge vignette is stronger than the centre tint
+const HIT_EDGE_CLEAR := 0.3  ## Gradient offset where the edge red begins
 const DEATH_START_COLOR := Color(0.7, 0.0, 0.0, 0.55)
 const DEATH_FADE_TIME := 1.0
 const REVEAL_TIME := 0.5
@@ -21,12 +26,14 @@ const REVEAL_TIME := 0.5
 enum State { CLEAR, FLASH, DYING, BLACK, REVEALING, SPECTATING }
 
 var tint: ColorRect
+var hit_edge: TextureRect
 var headline: Label
 var killer_label: Label
 var hint: Label
 
 var _state: State = State.CLEAR
 var _flash_frames: int = 0
+var _flash_time: float = 0.0
 var _t: float = 0.0
 var _built: bool = false
 
@@ -50,6 +57,27 @@ func _build() -> void:
 	tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tint.color = Color(0, 0, 0, 0)
 	add_child(tint)
+
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array([0.0, HIT_EDGE_CLEAR, 1.0])
+	gradient.colors = PackedColorArray([Color(1, 0, 0, 0), Color(1, 0, 0, 0), Color(1, 0, 0, 1)])
+	var tex := GradientTexture2D.new()
+	tex.gradient = gradient
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	tex.width = 256
+	tex.height = 256
+	hit_edge = TextureRect.new()
+	hit_edge.name = "HitEdge"
+	hit_edge.texture = tex
+	hit_edge.stretch_mode = TextureRect.STRETCH_SCALE
+	hit_edge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	hit_edge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hit_edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hit_edge.modulate.a = HIT_EDGE_ALPHA
+	hit_edge.visible = false
+	add_child(hit_edge)
 
 	headline = _make_label("Headline", 28)
 	killer_label = _make_label("Killer", 48)
@@ -111,8 +139,10 @@ func flash_hit() -> void:
 		return
 	_state = State.FLASH
 	_flash_frames = HIT_FLASH_FRAMES
+	_flash_time = 0.0
 	tint.color = HIT_COLOR
 	tint.visible = true
+	hit_edge.visible = true
 	visible = true
 
 
@@ -120,6 +150,7 @@ func flash_hit() -> void:
 ## killer line (empty = no killer line).
 func show_death(headline_text: String, killer_line: String) -> void:
 	_flash_frames = 0
+	hit_edge.visible = false
 	_state = State.DYING
 	_t = 0.0
 	tint.color = DEATH_START_COLOR
@@ -152,6 +183,8 @@ func set_hint(text: String) -> void:
 func clear() -> void:
 	_state = State.CLEAR
 	_flash_frames = 0
+	_flash_time = 0.0
+	hit_edge.visible = false
 	_t = 0.0
 	tint.color = Color(0, 0, 0, 0)
 	headline.text = ""
@@ -186,6 +219,9 @@ func _process(delta: float) -> void:
 		State.FLASH:
 			if _flash_frames > 0:
 				_flash_frames -= 1
+				_flash_time += delta
+			elif _flash_time < HIT_MIN_TIME:
+				_flash_time += delta
 			else:
 				clear()
 		State.DYING:

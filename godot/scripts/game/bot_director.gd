@@ -14,6 +14,7 @@ class_name BotDirector
 extends Node
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/infantry/player.tscn")
+const PLAN_INTERVAL: float = 1.0  ## Seconds between looks for a squad that could ride
 
 ## Global kill-switch. tests/test_base.gd sets it false so no suite gets bots unasked; the
 ## suites that want them turn it on and reset it in their teardown.
@@ -24,8 +25,14 @@ var bots: Array[PlayerController] = []
 var squads: Array[BotSquad] = []
 ## Picks kits. Tests may seed it.
 var rng := RandomNumberGenerator.new()
+## APC transport (BotTransport): squads with a far objective ride a friendly APC when one is at hand.
+var transport_enabled: bool = true
+var ride_chance: float = 1.0  ## Chance a squad that could ride does (rolled once per plan)
+var trip_time_scale: float = 1.0  ## Multiplies the travel-time cap of a trip
+var transports: Array[BotTransport] = []  ## Trips under way
 
 var _next_number: int = 1
+var _plan_left: float = 0.0
 var _next_squad_id: int = 1
 
 
@@ -41,8 +48,17 @@ func squad_of(bot: PlayerController) -> BotSquad:
 	return null
 
 
+func _exit_tree() -> void:
+	_drop_transports()
+
+
 func _physics_process(delta: float) -> void:
-	if match_manager == null or match_manager.round_over:
+	if match_manager == null:
+		return
+	if match_manager.round_over:
+		for t: BotTransport in transports:
+			t.end_round()
+		_drop_transports()
 		return
 	for bot in bots:
 		if not is_instance_valid(bot):
@@ -55,6 +71,51 @@ func _physics_process(delta: float) -> void:
 			match_manager.request_spawn(p, p.team, choose_kit(p.team), spawn)
 	for squad in squads:
 		squad.update(delta)
+	if transport_enabled:
+		_update_transports(delta)
+	elif not transports.is_empty():
+		for t: BotTransport in transports:  # Switched off mid-trip: everyone gets out where they are
+			t.end_round()
+		_drop_transports()
+
+
+## Ticks the trips under way (ending the finished ones), then now and then offers a ride to squads.
+func _update_transports(delta: float) -> void:
+	for t: BotTransport in transports.duplicate():
+		t.tick(delta)
+		if t.is_done():
+			var owner_squad := t.get_squad()
+			if owner_squad != null:
+				owner_squad.transport = null
+				owner_squad.ride_after = owner_squad.clock + t.cooldown()
+			transports.erase(t)
+	_plan_left -= delta
+	if _plan_left > 0.0:
+		return
+	_plan_left = PLAN_INTERVAL
+	var claimed: Dictionary = {}
+	for t: BotTransport in transports:
+		claimed[t.apc.get_instance_id()] = true
+	for squad in squads:
+		if squad.transport != null or squad.clock < squad.ride_after:
+			continue
+		var trip := BotTransport.try_plan(squad, claimed, trip_time_scale)
+		if trip == null:
+			continue
+		if ride_chance < 1.0 and rng.randf() >= ride_chance:
+			squad.ride_after = squad.clock + BotTransport.COOLDOWN_DONE
+			continue
+		squad.transport = trip
+		transports.append(trip)
+		claimed[trip.apc.get_instance_id()] = true
+
+
+func _drop_transports() -> void:
+	for t: BotTransport in transports:
+		var owner_squad := t.get_squad()
+		if owner_squad != null:
+			owner_squad.transport = null
+	transports.clear()
 
 
 ## Gives each playable team settings.bots_per_team bots. Humans are not counted: which team a

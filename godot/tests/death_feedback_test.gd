@@ -152,25 +152,34 @@ func get_first_camera() -> Camera3D:
 
 
 func _test_overlay_unit() -> void:
-	print("\n-- Overlay: the flash lasts exactly 2 frames, a second hit restarts it")
+	print("\n-- Overlay: the flash is strong red, at least 2 frames and 40 ms, a second hit restarts it")
 	var o := _new_overlay()
 	o.flash_hit()
 	_check(o.visible and o.get_state() == DamageOverlay.State.FLASH, "a hit shows the flash")
 	_check(is_equal_approx(o.get_tint_color().a, DamageOverlay.HIT_COLOR.a), "at the hit colour")
-	o._process(0.016)
+	var hc := DamageOverlay.HIT_COLOR
+	_check(hc.r >= 0.95 and hc.g <= 0.05 and hc.b <= 0.05 and hc.a >= 0.6 and hc.a <= 0.7, "the tint is nearly pure red at 0.6-0.7 alpha")
+	_check(o.hit_edge.visible and o.hit_edge.modulate.a > hc.a, "the red edge vignette shows and is stronger than the centre tint")
+	o._process(0.02)
 	_check(o.visible, "still up after the 1st frame")
-	o._process(0.016)
-	_check(o.visible, "still up after the 2nd frame")
-	o._process(0.016)
-	_check(not o.visible and o.get_state() == DamageOverlay.State.CLEAR, "gone after the 3rd")
+	o._process(0.02)
+	_check(o.visible, "still up after the 2nd frame (40 ms reached)")
+	o._process(0.02)
+	_check(not o.visible and o.get_state() == DamageOverlay.State.CLEAR and not o.hit_edge.visible, "gone after the 3rd")
 	o.flash_hit()
-	o._process(0.016)
+	o._process(0.02)
 	o.flash_hit()
-	o._process(0.016)
-	o._process(0.016)
+	o._process(0.02)
+	o._process(0.02)
 	_check(o.visible, "a second hit mid-flash restarted the count")
-	o._process(0.016)
+	o._process(0.02)
 	_check(not o.visible, "and then it ends")
+	o.flash_hit()
+	var frames_120 := 0
+	while o.visible and frames_120 < 20:
+		o._process(1.0 / 120.0)
+		frames_120 += 1
+	_check(frames_120 >= 6 and frames_120 <= 7, "at 120 Hz the flash lasts 5 rendered frames, about 40 ms (%d process calls)" % frames_120)
 
 	print("\n-- Overlay: the death fade is red to black in 1 s and fires faded_out once")
 	var fired := [0]

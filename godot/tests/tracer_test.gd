@@ -69,6 +69,10 @@ func _test_one_shot() -> void:
 	var shot: Array = []
 	player.rifle_shot.connect(func(from: Vector3, to: Vector3, _c: Object) -> void: shot.append([from, to]))
 	var eye := player.camera.global_transform
+	# The streak starts at the viewmodel's muzzle when the soldier has one, else the fixed offset
+	var start := player.view_model.muzzle_position() if player.view_model else Vector3.INF
+	if not start.is_finite():
+		start = TracerPool.muzzle_from(eye)
 	player._fire_rifle()
 	var pool := _pool()
 	_check(pool != null, "the first shot makes the pool")
@@ -77,7 +81,6 @@ func _test_one_shot() -> void:
 		return
 	_check(pool.active_count() == 1, "one shot gives one tracer (%d)" % pool.active_count())
 	var to: Vector3 = (shot[0] as Array)[1]
-	var start := TracerPool.muzzle_from(eye)
 	var life := maxf((start.distance_to(to) + TracerPool.STREAK_LENGTH) / TracerPool.SPEED, TracerPool.MIN_LIFE)
 	pool.advance(0.001)
 	var segs := pool.active_segments()
@@ -200,6 +203,11 @@ func _test_bots_and_teams() -> void:
 	_check(opfor_mat != null and usmc_mat != null and opfor_mat != usmc_mat, "the two teams use different materials")
 	if opfor_mat and usmc_mat:
 		_check(usmc_mat.albedo_color.r > usmc_mat.albedo_color.g and opfor_mat.albedo_color.g > opfor_mat.albedo_color.r, "USMC tracers are red, OPFOR green")
+		var og := opfor_mat.albedo_color
+		var uc := usmc_mat.albedo_color
+		_check(og.g > 0.95 and og.r < 0.45 and og.b < 0.45 and og.g - og.r > 0.6, "OPFOR tracer is a saturated green (%s)" % og)
+		_check(uc.r > 0.95 and uc.g < 0.45 and uc.b < 0.3 and uc.r - uc.b > 0.7, "USMC tracer is a saturated red-orange (%s)" % uc)
+		_check(TracerPool.OPFOR_COLOR.is_equal_approx(Color(0.25, 1.0, 0.25)) and TracerPool.WIDTH >= 0.05, "the OPFOR colour constant and the wider streak")
 		_check(opfor_mat.blend_mode == BaseMaterial3D.BLEND_MODE_ADD and opfor_mat.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED, "the streak is additive and unshaded")
 	pool.advance(1.0)
 	bot.queue_free()

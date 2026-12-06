@@ -317,14 +317,19 @@ func _aim_player_at(target: Vector3) -> void:
 	player.camera_pivot.rotation.x = atan2(to.y, Vector2(to.x, to.z).length())
 
 
-## Turns the turret (yaw) and elevates the barrel (pitch, within its limits) at `target`.
+## Turns the turret (yaw) and elevates the barrel (pitch, within its limits) so the gunner's sight
+## line (the eye sits beside the barrel, looking along it) passes through `target`.
 func _aim_tank_at(target: Vector3) -> void:
-	var from_turret := tank.to_local(target) - tank.turret_pivot.position
-	var yaw := atan2(-from_turret.x, -from_turret.z)
+	var yaw := 0.0
+	var pitch := 0.0
+	for i in range(3):  # the eye moves with the turret, so settle it in a few passes
+		tank.turret_pivot.rotation.y = yaw
+		tank.barrel_pivot.rotation.x = pitch
+		var local := tank.turret_pivot.global_transform.affine_inverse().basis * (target - tank.get_sight_origin())
+		yaw += atan2(-local.x, -local.z)
+		pitch = clampf(atan2(local.y, Vector2(local.x, local.z).length()),
+				deg_to_rad(tank.barrel_pitch_min), deg_to_rad(tank.barrel_pitch_max))
 	tank.turret_pivot.rotation.y = yaw
-	var from_barrel := tank.turret_pivot.global_transform.affine_inverse() * target - tank.barrel_pivot.position
-	var pitch := clampf(atan2(from_barrel.y, Vector2(from_barrel.x, from_barrel.z).length()),
-			deg_to_rad(tank.barrel_pitch_min), deg_to_rad(tank.barrel_pitch_max))
 	tank.barrel_pivot.rotation.x = pitch
 	tank._turret_yaw = yaw
 	tank._barrel_pitch = pitch

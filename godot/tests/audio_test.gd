@@ -17,6 +17,7 @@ func _run() -> void:
 	await _frames(2)
 
 	_test_files()
+	_test_rifle_shots_short()
 	_test_buses()
 	_test_noops()
 	_test_records_and_buses()
@@ -120,6 +121,20 @@ func _test_files() -> void:
 			"an unknown id has no streams")
 	_check(SoundBank.variant_count(Sfx.FOOTSTEP_SAND) == 3 and SoundBank.variant_count(Sfx.RIFLE_M16A2) == 2,
 			"spare takes are variants (footsteps 3, M16 2)")
+
+
+func _test_rifle_shots_short() -> void:
+	print("\n-- Rifle shots are short, faded out, and still peak near -1 dBFS; footsteps are trimmed")
+	for id: StringName in [Sfx.RIFLE_M16A2, &"rifle_akm"]:
+		for stream: AudioStream in SoundBank.streams(id):
+			_check(stream.get_length() <= 0.76 and stream.get_length() >= 0.5, "%s shot is about 0.75 s (%.3f)" % [id, stream.get_length()])
+		for path in SoundBank.paths_of(id):
+			var peak := _raw_peak(path)
+			_check(peak > 0.85 and peak < 0.9999, "%s peaks near -1 dBFS (%.3f)" % [path, peak])
+			var pcm := FileAccess.get_file_as_bytes(path)
+			var last := absi(pcm.decode_s16(pcm.size() - 2)) / 32768.0
+			_check(last < 0.01, "%s ends faded out (%.4f)" % [path, last])
+	_check(is_equal_approx(Sfx.FOOTSTEP_TRIM_DB, -4.0), "footsteps are trimmed by 4 dB")
 
 
 func _test_buses() -> void:

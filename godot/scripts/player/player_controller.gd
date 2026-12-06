@@ -50,6 +50,8 @@ var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _match: MatchManager = null
 var _team_material: StandardMaterial3D = null
 var _brain: BotBrain = null
+var view_model: WeaponModelView = null  ## First-person weapon on the camera (humans only)
+var carried_model: WeaponModelCarried = null  ## The weapon others see this soldier holding
 var suppression: Suppression = null  ## How pinned down this soldier is; bots read it; for the local human the HUD vignette shows it
 
 ## Every rifle shot, human or bot: where the muzzle ray started, where it ended, and what it hit (or null).
@@ -64,6 +66,13 @@ func _ready() -> void:
 	weapons.dry_fired.connect(_on_weapon_dry_fired)
 	weapons.reload_started.connect(_on_weapon_reload_started)
 	weapons.held_trigger_repeats = is_bot
+	# The weapon models listen for the switch that setup() announces, so they come first
+	carried_model = WeaponModelCarried.new()
+	carried_model.attach(self)
+	if not is_bot:
+		view_model = WeaponModelView.new()
+		view_model.attach(self)
+		camera.set_cull_mask_value(2, false)  # Layer 2 holds this body's own carried weapon
 	weapons.setup(get_loadout())
 	resupply = ResupplyTracker.new()
 	resupply.name = "Resupply"
@@ -134,6 +143,10 @@ func get_presence_body() -> Node3D:
 func set_team(new_team: int) -> void:
 	team = new_team
 	_apply_team_visuals()
+	if carried_model:
+		carried_model.refresh()
+	if view_model:
+		view_model.refresh()
 
 
 func _apply_team_visuals() -> void:
@@ -368,7 +381,8 @@ func _fire_rifle() -> void:
 		scene_root.add_child(spark)
 		spark.global_position = result.position
 		get_tree().create_timer(0.18, false).timeout.connect(spark.queue_free)
-	TracerPool.emit(self, camera.global_transform, end, team)
+	var muzzle := view_model.muzzle_position() if view_model else Vector3.INF
+	TracerPool.emit(self, camera.global_transform, end, team, muzzle)
 	Suppression.report_shot(self, origin, end, collider)
 	rifle_shot.emit(origin, end, collider)
 
@@ -391,6 +405,9 @@ func _get_targeted_vehicle() -> Node3D:
 		var node: Node = interaction_ray.get_collider()
 		while node:
 			if node.has_method("enter_vehicle"):
+				# A vehicle with seats says whether this soldier may board (team, free seat)
+				if node.has_method("can_enter") and not node.call("can_enter", self):
+					return null
 				return node as Node3D
 			node = node.get_parent()
 	return null
@@ -402,10 +419,19 @@ func _try_enter_vehicle() -> void:
 		_enter_vehicle(vehicle)
 
 
-func _enter_vehicle(vehicle: Node3D) -> void:
+## Boards `vehicle` (the first free seat, or `wanted_seat` when given and the vehicle has seats
+## to choose from). False when it refuses: wrong team, or the seat or every seat taken.
+func _enter_vehicle(vehicle: Node3D, wanted_seat: int = -1) -> bool:
+	var seat: int = -1
+	if wanted_seat >= 0 and vehicle.has_method("occupy"):
+		seat = wanted_seat if vehicle.call("occupy", self, wanted_seat) else -1
+	else:
+		seat = vehicle.enter_vehicle(self)
+	if seat < 0:
+		return false
 	is_in_vehicle = true
 	current_vehicle = vehicle
-	current_seat = vehicle.enter_vehicle(self)
+	current_seat = seat
 	use_chase_camera = true
 
 	visible = false
@@ -421,6 +447,27 @@ func _enter_vehicle(vehicle: Node3D) -> void:
 
 	if hud:
 		hud.set_interact_prompt("")
+	return true
+
+
+## Bot hook (BotTransport): boards `vehicle` in `seat` (-1: the first free one) without the
+## interaction ray. False when refused. A bot seated in a vehicle is moved by the vehicle:
+## its brain does not run, and whoever drives keeps the body at the vehicle's position.
+func board_vehicle(vehicle: Node3D, seat: int = -1) -> bool:
+	if _is_dead or is_in_vehicle or vehicle == null or not is_instance_valid(vehicle):
+		return false
+	return _enter_vehicle(vehicle, seat)
+
+
+## Bot hook: leaves the vehicle and stands at `spot` (the body's origin), facing `yaw`
+## (radians, as rotation.y). A no-op when not seated.
+func dismount_to(spot: Vector3, yaw: float) -> void:
+	if not is_in_vehicle:
+		return
+	_exit_vehicle()
+	global_position = spot
+	rotation = Vector3(0.0, yaw, 0.0)
+	velocity = Vector3.ZERO
 
 
 ## Moves the camera onto the vehicle for the current view (chase or seat) and places it.
@@ -428,10 +475,15 @@ func _enter_vehicle(vehicle: Node3D) -> void:
 ## view turns with the gun); otherwise the camera rides on the vehicle body. The offsets are in
 ## the vehicle's frame: a mount's frame matches it while the turret is centred.
 func _apply_vehicle_camera_offset() -> void:
-	if not current_vehicle:
-		return
+	if not current_vehicle or is_bot:
+		return  # A bot owns no view: its camera stays on the body
 	var mount: Node3D = current_vehicle
-	if current_vehicle.has_method("get_camera_mount"):
+	if current_vehicle.has_method("get_seat_camera_mount"):
+		# Seats that ride a turret (the APC's gunner); null: the camera rides on the hull
+		var seat_mount := current_vehicle.call("get_seat_camera_mount", current_seat, use_chase_camera) as Node3D
+		if seat_mount:
+			mount = seat_mount
+	elif current_vehicle.has_method("get_camera_mount"):
 		var offered := current_vehicle.call("get_camera_mount", use_chase_camera) as Node3D
 		if offered:
 			mount = offered
@@ -609,7 +661,7 @@ func _update_footsteps(delta: float) -> void:
 		return
 	_step_distance = fmod(_step_distance, stride)
 	var pos := global_position
-	var volume := -4.0 if controls.crouch else 0.0
+	var volume := Sfx.FOOTSTEP_TRIM_DB + (-4.0 if controls.crouch else 0.0)
 	if is_bot:
 		if GameplayAudio.listener_distance(self, pos) > GameplayAudio.BOT_FOOTSTEP_RANGE:
 			return

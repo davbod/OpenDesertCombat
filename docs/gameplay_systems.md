@@ -23,6 +23,7 @@ defaults unless noted; the test map can override them per node.
 12. [Tank](#12-tank)
 13. [Jet](#13-jet)
 14. [Maps](#14-maps)
+15. [APC](#15-apc)
 
 ---
 
@@ -263,8 +264,9 @@ Scene: [`game_hud.tscn`](../godot/scenes/ui/game_hud.tscn) (`CanvasLayer`)
   `!! STALL !!`).
 - **Prompts:** `[E] Enter <vehicle_name>` when the 6 m interaction ray finds a vehicle; a
   controls hint bottom-left.
-- **Hit flash:** when your soldier takes non-lethal damage the whole screen flashes red for
-  2 rendered frames (`DamageOverlay`, [`damage_overlay.gd`](../godot/scripts/ui/damage_overlay.gd),
+- **Hit flash:** when your soldier takes non-lethal damage the whole screen flashes red (a
+  0.6 alpha red tint plus a stronger red edge vignette) for at least 2 rendered frames and at least
+  40 ms, so 5 frames at 120 Hz (`DamageOverlay`, [`damage_overlay.gd`](../godot/scripts/ui/damage_overlay.gd),
   the HUD's last child, so under every menu). Vehicle hull hits do not flash.
 - **Death view:** on death the red stays and fades to black over 1 s, showing `YOU DIED` and
   `KILLED BY <name>` (`(TEAMMATE)` for a team kill; nothing for a suicide or an unknown
@@ -373,7 +375,7 @@ health; the actor is its parent (used for the friendly-fire check).
 Signals: `damaged(amount, attacker)`, `healed(amount)`, `died(attacker)`,
 `health_changed(current, maximum)`.
 
-**Health pools:** Player 100 (kit 75–110), utility vehicle 200, jet 250, helicopter 300, tank 500.
+**Health pools:** Player 100 (kit 75–110), utility vehicle 200, jet 250, helicopter 300, APC 350, tank 500.
 
 **Damage sources:**
 
@@ -386,6 +388,7 @@ Signals: `damaged(amount, attacker)`, `healed(amount)`, `died(attacker)`,
 | Jet 20 mm | 18 per round, every 0.07 s | Hitscan 1.5 km, ray mask World + Players + Vehicles | Everything |
 | Jet bomb | Direct hit: 450 to a vehicle / 200 to a soldier. Splash: the same × falloff over 16 m | `RocketProjectile` with `speed = 0` and full gravity | Everything |
 | Jet crash | 40 + 12 per m/s of velocity change beyond 15 m/s within 0.15 s while touching something, once per impact | `JetController` | The jet |
+| APC gun (LAV-25 25 mm / BTR-60PB heavy MG) | 40 per round every 0.22 s / 22 per round every 0.10 s | Hitscan 1 km along the barrel, ray mask World + Players + Vehicles, tracer in the team colour | Everything |
 | Vehicle destroyed | Kills the occupant (credited to the vehicle's attacker) | `PlayerController._on_vehicle_destroyed` | Occupant |
 | *Suicide* (pause menu) | All remaining health, attacker = self | `MatchManager.request_suicide()` | Self (counts as a death) |
 
@@ -540,6 +543,8 @@ lists `R: Reload` and `1/2: Weapon`.
 Scripts: [`bot_brain.gd`](../godot/scripts/bots/bot_brain.gd),
 [`bot_squad.gd`](../godot/scripts/bots/bot_squad.gd),
 [`squad_order.gd`](../godot/scripts/bots/squad_order.gd),
+[`bot_transport.gd`](../godot/scripts/bots/bot_transport.gd),
+[`bot_driver.gd`](../godot/scripts/bots/bot_driver.gd),
 [`cover_finder.gd`](../godot/scripts/bots/cover_finder.gd),
 [`suppression.gd`](../godot/scripts/player/suppression.gd),
 [`tracer_pool.gd`](../godot/scripts/weapons/tracer_pool.gd),
@@ -549,6 +554,8 @@ Tests: [`bots_test.gd`](../godot/tests/bots_test.gd),
 [`bot_match_test.gd`](../godot/tests/bot_match_test.gd),
 [`bots_e2e_test.gd`](../godot/tests/bots_e2e_test.gd),
 [`squad_test.gd`](../godot/tests/squad_test.gd),
+[`bot_transport_test.gd`](../godot/tests/bot_transport_test.gd),
+[`bot_transport_edge_test.gd`](../godot/tests/bot_transport_edge_test.gd),
 [`suppression_test.gd`](../godot/tests/suppression_test.gd),
 [`cover_test.gd`](../godot/tests/cover_test.gd),
 [`tracer_test.gd`](../godot/tests/tracer_test.gd),
@@ -567,7 +574,7 @@ runs an unstick routine (jump while pushing forward, sidestep, reverse, then a 7
 reloads when empty, or when idle at a third of a magazine or less, and always carries the
 rifle. With no enemy alive it walks to the nearest flag its team does not own (never a main
 base), so it may capture flags on the way, as any soldier would. Enemies seated in a vehicle are
-targeted; bots never enter vehicles.
+targeted. Bots board and drive APCs only as part of a squad trip (see Bots and APCs below).
 
 **Poor aim.** Each burst gets one random aim offset inside a cone of 3.5° (half-angle), and
 the shot is a hit only if it passes within 0.35 m of the chest. The chance of a hit on a still
@@ -582,13 +589,20 @@ everyone charges as an individual. Rounds that pass close, and hits, suppress a 
 less and worse, and runs for cover if it can find some, peeks out now and then and goes back
 until the suppression has worn off. Every rifle shot draws a tracer.
 
+### Weapon models
+
+`WeaponModel.build(id, team)` makes each weapon from boxes and cylinders (each under 700 triangles, shared meshes and materials; USMC olive drab and black, OPFOR dark wood and steel). The local player sees it as a viewmodel on the camera at the lower right: a small kick on every shot, a lower-and-raise through the reload (over the reload time), a raise when the weapon changes, and a two-frame flash at the muzzle. It is hidden while dead, in a vehicle, spectating or without a weapon, casts no shadow and has no collision. Every soldier also carries the model at chest height (pitching with the aim), hidden with the body; the local player's own copy is on render layer 2, which their camera skips.
+
 ### Tracers
+
+Tracers start at the first-person weapon's muzzle (`WeaponModelView.muzzle_position()`), or at the old fixed offset when the shooter has no viewmodel (bots).
 
 `TracerPool` (one per map, created on the first shot, a node in the group `tracer_pool`) draws
 a short bright streak for every rifle shot, human or bot. It is visual only (no physics, no
 damage). A streak grows out of the muzzle, flies at 750 m/s along the shot line and fades at
-the far end; the head is slightly wider than the tail. USMC tracers are red and OPFOR green,
-both unshaded and additive, lightened toward white for a hot core. At most 96 streaks exist: a
+the far end; the head is slightly wider than the tail. USMC tracers are red-orange and OPFOR a saturated green
+(0.25, 1, 0.25), both unshaded and additive, 5 cm wide, lightened only slightly toward white
+so the colour still reads in daylight and at range. At most 96 streaks exist: a
 ring buffer reuses the oldest, nothing is allocated while firing, and the pool stops processing
 when none is active. `TracerPool.enabled` is a static kill-switch (no setting in the UI yet).
 Vehicle guns already draw their own shells and are untouched.
@@ -656,6 +670,68 @@ inside 35 m switches to the individual charge.
 **Contacts** are shared: any member that sees an enemy, or is shot by one, tells the squad
 (`report_contact`). A contact is remembered for 5 s unless refreshed.
 
+### Bots and APCs
+
+A squad whose objective is far rides a friendly APC instead of walking. `BotTransport` (one
+`RefCounted` per trip, `scripts/bots/bot_transport.gd`) plans and runs it; `BotDriver`
+(`scripts/bots/bot_driver.gd`) is the driving AI; `BotDirector` plans and ticks the trips (every
+physics frame, after the squads) and `BotSquad` stands aside while its members ride. The seats are
+the plain `ApcController` API (`occupy`, `leave`, `drive`), so there is no bot-only vehicle code.
+
+**When a squad rides.** Once a second the director asks every squad that is on `MOVE`, has no
+contact, has no suppressed member and has two or more living members. The objective is the one
+the squad already picked (the nearest flag the team does not own, else the nearest living enemy,
+so it follows the fighting) and it must be more than 220 m from the leader. An APC qualifies when
+it is the squad's team's, intact, has no person aboard, has its driver's seat and a second seat
+free, is no other trip's, and stands within 70 m of the leader (or of the team spawn the leader
+is standing at). One APC carries one squad; a second squad walks (and may take the next free APC).
+After a trip a squad waits 20 s (30 s after contact) before planning another.
+
+**Boarding.** The squad's orders send up to as many members as there are free seats (the leader
+first, then the nearest to the APC) at a sprint to the APC. Each one within 6 m takes a seat: the
+driver's for the leader (the first to arrive once the leader has been 10 s late), then
+passengers 2 to 5, the gunner's seat last. When all have boarded, or after 25 s, the ride starts
+if two or more are aboard; whoever is not aboard goes on foot under the squad's own FREE orders.
+Contact, suppression or fire while boarding cancels the trip. A seated bot's body is hidden, its
+collision off, and the transport holds it at the APC's position each tick; the bot's brain does
+not run (`PlayerController` already skips it while seated), so nothing moves the body but the
+vehicle. A bot has no camera to move: `_apply_vehicle_camera_offset` ignores bots.
+
+**Driving.** `BotDriver` steers the straight line from the APC to the objective through
+`drive(throttle, steer, brake)`: three whisker rays (nose and 28 degrees either side, 14 to
+45 m by speed, World and Vehicles, plus a low 20 m ray for vehicles that pass under the high one),
+a slope and edge probe (a rise above 28 degrees, a missing floor or the `MapArea` edge 25 m ahead
+counts as a wall), and a ray along the goal bearing so a detour holds until the way is open.
+Speed: 20 m/s on a straight, 7 m/s in a sharp turn, slower short of an obstacle and over the last
+40 m to the stop; the cap is 25 m/s. Stuck (under 1.5 m in 2 s) reverses for 2.2 s turning away
+and tries the other side next time; past six of those, or on its side, it gives up. The travel
+time is capped at distance / 6 m/s + 30 s. It stops 70 to 90 m from the objective (seeded roll).
+
+**Dismounting.** The trip ends, and everyone aboard gets out through the seat API, when it
+arrives, when the driver gives up (time, stuck, flipped), or on contact: any occupant with a
+suppression value of 0.35 or more, a known enemy within 120 m with a line of sight (or the
+squad's own contact), or the APC taking damage. Bots stand on a ring 5.5 m from the hull on the
+side away from the threat (else away from the objective), pulled in if a wall is in the way and
+dropped onto the ground, facing it. A threat is reported to the squad (`report_contact`) so it
+goes straight to fire and manoeuvre; an arrival leaves it on `MOVE` toward the flag. The empty
+APC stays where it is (the `VehicleSpawn` removes it after 60 s abandoned, as for any vehicle).
+
+**Edge cases.**
+- *Driver dies:* the next rider takes the seat (`leave` and `occupy` on seat 0); with nobody
+  left the trip ends. *APC destroyed:* the APC kills whoever is aboard as before; the trip ends
+  and the squad is free.
+- *A person:* an APC with a person aboard is never chosen. If a person takes the driver's seat
+  during a trip the bots keep riding as passengers and are let out once the vehicle has stood
+  still for 4 s or the person leaves the seat; bots never take the driver's seat from a person.
+  A person in another seat is carried along and stays aboard at the dismount.
+- *Round end:* the director drops every trip and everyone gets out where they are.
+- *Respawn:* a bot that dies leaves its seat, respawns at a spawn and is an ordinary squad
+  member again; it may board a later trip.
+
+**Not done yet.** Gunner bots (the gunner's seat sits empty), vehicle ammunition, bots using the
+launcher against armour, and a navmesh (the driver steers a straight line round what its whiskers
+see, so a large obstacle or a long wall can still defeat it; the time cap then puts everyone down).
+
 ### Suppression and cover
 
 The local player sees it too: a dark vignette (alpha = value x 0.6, hidden at 0, in the HUD under
@@ -682,9 +758,10 @@ aim cone times (1 + 1.5 v); pause between bursts times (1 + 3 v); burst length c
 30 m from its target, a bot at 0.9 fires about a quarter of what an unsuppressed one does.
 
 **Return to cover.** A suppressed bot with a known threat asks `CoverFinder` for the nearest
-spot within 20 m that hides it from the shooter. The finder takes candidates behind obstacles in
-the `cover` group (rocks, berms and bunkers; sandbags are too low) plus rings round the bot,
-tests at most 16 with a few rays each, and rejects a spot more than 2 m nearer the threat than
+spot within 60 m (`COVER_SEARCH_DIST`) that hides it from the shooter. The finder takes candidates behind obstacles in
+the `cover` group (rocks, berms and bunkers; sandbags are too low) plus rings round the bot
+(5 to 60 m; obstacles first, the far rings sampled evenly), tests at most 16 with a few rays each
+(about 50 rays a search however wide it looks), and rejects a spot more than 2 m nearer the threat than
 the bot, so a bot hides sideways or back, never forward. There is a global search quota of one
 a physics tick and a 1.5 s retry per bot. The bot then:
 
@@ -692,18 +769,42 @@ a physics tick and a 1.5 s retry per bot. The bot then:
    and holds for 2.5 to 4 s (longer when more suppressed, up to 6 s);
 2. **PEEK**: steps to a peek point, fires one reduced burst at what it sees (or blind with a
    wide cone if there is room ahead), and goes back, for 1.8 s;
-3. repeats until it recovers, or until it has been pinned for 12 s (`MAX_PINNED`), when it
-   leaves cover for good and will not hide again for 8 s (`COVER_COOLDOWN`).
+3. repeats until it recovers. If an enemy is still in range then, or it has been pinned for 12 s
+   (`MAX_PINNED`), it stays in cover as an engaged bot (below); with no enemy to fight, a 12 s
+   pin makes it leave cover and not hide again for 8 s (`COVER_COOLDOWN`).
 
 A pinned bot therefore fires sparsely: about two rounds in eight seconds from one peek. The
 knobs are `PEEK_MIN`, `PEEK_MAX`, `SUPP_PAUSE_GAIN` and `SUPP_BURST_CUT` in `BotBrain`. If the
 threat moves more than 10 m the bot looks for a new spot. A bot already in cover when it is
 suppressed holds where it stands.
 
+**Fighting from cover.** A bot with a living enemy in range (`engage_range`, seen in the last 4 s,
+not closer than 8 m) and cover within 25 m (`ENGAGE_COVER_DIST`) goes to that cover and stays
+tethered to it (`TETHER`, 3.5 m with the peek point) instead of charging. It hides 1 to 3 s
+(`ENGAGE_HIDE_MIN`/`MAX`, longer when suppressed), steps to the peek point, fires one burst
+(reaction and aim as for any peek) and goes back. It keeps its enemy while it fights, so hiding does
+not make it pick a new one every second. It leaves cover only when:
+
+- there is no enemy in range any more;
+- its squad orders it to `BOUND` (a mover moves from cover to cover, the others hold);
+- 20 s (`STALEMATE`) pass in engaged cover with nobody shooting at it: it moves to the next cover
+  8 to 35 m nearer the enemy, and with none it gives the tether up for 8 s and charges the old way;
+- it cannot reach the cover in 8 s (cooldown, old behaviour).
+
+With no cover within 25 m the old behaviour applies (charge to 7 m, then strafe).
+
+**Cover-to-cover hops.** Heading for a goal (the enemy, a flag, a squad leader's objective) that is 40
+to 200 m away, with an enemy known (seen, a squad contact, or within 120 m) or at least three cover
+obstacles within 60 m of the goal, a bot moves in hops: `CoverFinder` picks a spot that hides it
+from the goal, 15 to 40 m ahead within 60 degrees of the direction of travel; the bot dashes
+there, pauses 1 to 2.5 s, and picks the next. Beyond 200 m it runs straight, and with no cover
+to hop to it runs straight too. A squad's leader hops while the others keep their slots.
+
 **How the three fit together.**
 
 - Cover wins over orders. A suppressed bot in TAKE_COVER or PEEK ignores `BOUND`, `MOVE` and
-  `OVERWATCH` until it has recovered, so a squad order never drags a pinned bot out of cover.
+  `OVERWATCH` until it has recovered, so a squad order never drags a pinned bot out of cover. An
+  engaged bot yields only to `BOUND`.
 - Suppressed members are ranked last as movers, and a suppressed mover counts as arrived, so a
   bound does not wait for it.
 - A fire team that is suppressed cannot overwatch at full rate: its fire goes through the same
@@ -711,8 +812,8 @@ suppressed holds where it stands.
 - A squad whose members are all suppressed holds: no bound is ordered, claims are released, and
   every member gets a `HOLD` facing the threat until one of them recovers.
 
-**Not done yet.** Flanking, grenades, medics, vehicles, a navmesh, bots using the
-launcher, and muffling or ringing under heavy suppression. See the [roadmap](roadmap.md).
+**Not done yet.** Flanking, grenades, medics, bots manning APC guns, vehicle ammunition, a
+navmesh, bots using the launcher, and muffling or ringing under heavy suppression. See the [roadmap](roadmap.md).
 
 **Spawning and respawn.** `BotDirector` is added by `MatchManager` when `bots_per_team` is
 above 0. It also groups the bots into squads (see above). It gives each team `bots_per_team` bots on top of any humans (the human picks a team only
@@ -767,7 +868,7 @@ be re-checked, see CREDITS.md. No in-match music yet.
 | Explosion | `explosion_heavy` (radius 12 m or more), `explosion_rocket` (smaller) | SFX | Played in `Explosion.detonate`, so rockets, bombs and tank shells share it |
 | Vehicle destroyed | `explosion_heavy` | SFX | Once, when its health runs out |
 | Bullet impact | `bullet_impact_sand`, `bullet_impact_metal` | SFX | Metal for vehicles, loose bodies, group `metal` or meta `material = metal`; soldiers have the hit sound instead. Jet cannon impacts play at -6 dB |
-| Footstep | `footstep_sand` | SFX | By distance: stride 2.0 m walking, 3.0 m sprinting, 1.4 m crouched (-4 dB). Bots -3 dB and silent beyond 60 m. None airborne, in a vehicle, dead or below 0.8 m/s |
+| Footstep | `footstep_sand` | SFX | By distance: stride 2.0 m walking, 3.0 m sprinting, 1.4 m crouched (-4 dB more). All footsteps -4 dB (`Sfx.FOOTSTEP_TRIM_DB`). Bots -3 dB and silent beyond 60 m. None airborne, in a vehicle, dead or below 0.8 m/s |
 | Soldier hit | `soldier_hit` | SFX | Flat for the local player, positional for bots |
 | Soldier death | `soldier_death` (the hit takes at pitch 0.8) | SFX | Flat for the local player, positional for bots |
 | Engine loops | `loop_tank_engine`, `loop_hmmwv_engine`, `loop_heli_rotor`, `loop_jet_engine` | SFX | 150 m range on the ground, 250 m in the air. Heard when crewed or moving faster than 1 m/s (rotor: engine power above 0.05; jet: throttle above 0.02 or moving). Volume and pitch follow speed and throttle |
@@ -824,6 +925,8 @@ the utility vehicle):
 | `OPFORTankSpawn` | `OPFORTank` | OPFOR base | 60 s |
 | `OPFORHumveeSpawn` | `OPFORHumvee` | OPFOR base | 30 s |
 | `AlphaHumveeSpawn` | `AlphaHumvee` | Alpha (whoever holds it) | 30 s |
+| `APCSpawn` | `APC` (LAV-25) | USMC base | 60 s |
+| `OPFORAPCSpawn` | `OPFORAPC` (BTR-60PB) | OPFOR base | 60 s |
 
 ---
 
@@ -954,7 +1057,16 @@ World + Players + Vehicles). At the impact it detonates an
 
 A visual `CannonShell` tracer flies at 580 m/s and disappears at the impact point.
 
-**Seat & camera:** driver seat at (0, 1.35, −0.4); chase camera at (0, 3.5, 9). The camera
+**Thin barrel and offset eye:** the barrel is a 0.34 m cylinder (it was a 0.75 m box) with a bore
+evacuator and muzzle brake. The gunner's eye sits 0.8 m right of the barrel axis and 0.4 m above it,
+so the barrel is off to the left of the crosshair. Parallax correction: `get_aim_point()` casts the
+sight line (eye looking along the gun) at World + Players + Vehicles (far end at `cannon_range`; a
+hit behind the muzzle is ignored), and `get_shot_direction()` aims the shell from `Muzzle` at that
+point, so in the sight view (V) shots land on the crosshair at any range. The chase camera is fixed
+behind the turret and does not follow the barrel's elevation, so its centre is not the aim point.
+Test: `tank_view_test.gd` (sight view only).
+
+**Seat & camera:** driver seat at (0.8, 1.5, −0.4); chase camera at (0.8, 3.5, 9). The camera
 follows the turret, not the hull: `get_camera_mount(chase)` hands `PlayerController` a mount
 on the turret, and the camera rides on it.
 
@@ -1054,13 +1166,13 @@ bots: bases 2.8 km apart, every flag within 1 km of its neighbours.
 
 | Flag | Position (x, z) | Ground | At start | Around it | Vehicles |
 |---|---|---|---|---|---|
-| USMC Base | (0, 1400) | 0 m | USMC, uncapturable | 5 base buildings, helipad, runway 450 m east (z 1000–1900) | Helicopter, Jet, Tank, 2 utility vehicles |
+| USMC Base | (0, 1400) | 0 m | USMC, uncapturable | 5 base buildings, helipad, runway 450 m east (z 1000–1900) | Helicopter, Jet, Tank, 2 utility vehicles, 2 LAV-25 |
 | Depot | (−150, 700) | +6 m | **USMC** | Walled compound 80 × 80 m, gates north and south | Utility vehicle |
 | Quarry | (−650, −100) | −5 m (pit) | neutral | Sheds | Utility vehicle |
 | Town | (0, 0) | 0 m | neutral | Town of 6 × 6 lots (≈ 20 buildings) around a 34 m square | — |
 | Oasis | (650, 100) | 0 m | neutral | Hamlet | Utility vehicle |
 | Ridge | (150, −700) | +6 m | **OPFOR** | Walled compound 80 × 80 m, gates north and south | Utility vehicle |
-| OPFOR Base | (0, −1400) | 0 m | OPFOR, uncapturable | 5 base buildings, helipad | Helicopter, 2 Tanks, 2 utility vehicles |
+| OPFOR Base | (0, −1400) | 0 m | OPFOR, uncapturable | 5 base buildings, helipad | Helicopter, 2 Tanks, 2 utility vehicles, 2 BTR-60PB |
 
 Every flag and base has one spawn point 12–18 m from the flag. Vehicles at a flag spawn for
 whoever holds it, so at the start USMC also has the Depot's and OPFOR the Ridge's.
@@ -1127,3 +1239,70 @@ To retune, edit the lists and numbers in `graybox_desert.tscn` (or the inspector
 markers sit on pads at known heights, so move a flag together with its pad, spawns and
 vehicle spawns. `graybox_map_test.gd` checks the result.
 
+---
+
+## 15. APC
+
+Script: [`apc_controller.gd`](../godot/scripts/vehicles/apc_controller.gd) ·
+Scenes: [`apc_lav25.tscn`](../godot/scenes/vehicles/apc_lav25.tscn) (USMC **LAV-25**, 25 mm cannon),
+[`apc_btr60pb.tscn`](../godot/scenes/vehicles/apc_btr60pb.tscn) (OPFOR **BTR-60PB**, heavy MG) ·
+Test: [`apc_test.gd`](../godot/tests/apc_test.gd)
+
+An 8×8 armoured personnel carrier for each side: our own low-poly models, one script. A
+`VehicleBody3D` tuned like the utility vehicle (§ 11) but heavier: 12,000 kg, centre of mass at
+(0, −0.45, 0), health 350 (three RPG hits), eight `VehicleWheel3D`s on four axles (radius 0.6 m,
+the front axle steers, all eight drive), stiffness 14, dampers 1.0 / 4.0, `suspension_max_force`
+75,000 N (≈ 5 × a wheel's share of the weight), friction slip 1.3, roll influence 1.0.
+
+| Behaviour | Value (measured on flat ground, Jolt) |
+|---|---|
+| Top speed | 25 m/s (90 km/h), governed over the last 3 m/s; reverse 8 m/s |
+| 0 → 15 m/s | ≈ 5.7 s (5,200 N per wheel) |
+| Steering | 0.5 rad at a standstill, 0.16 rad at top speed; full lock at speed turns ≈ 18°/s with ≈ 2° of roll |
+| Brakes | `max_brake_force` 250 (≈ 1 g): ≈ 22 m from 23 m/s. Brake values are impulses per wheel per tick, so deceleration ≈ force × 8 × 60 / mass |
+| Parked or driverless | brake 100: it stays put on a slope; coasting with a driver brakes lightly (12) |
+
+**Seats:** 0 driver, 1 gunner (the turret), 2–5 passengers (inside; they fire nothing).
+`seat_count` is 6. One API for humans and bots, none of it needs `Input`:
+
+| Call | Notes |
+|---|---|
+| `free_seat() -> int` | First free seat (driver first), `-1` when full or wrecked |
+| `occupy(soldier, seat) -> bool` | False for the wrong team, a taken or bad seat, a soldier already aboard, a wreck |
+| `leave(soldier)` | No-op when not aboard; a soldier who leaves the tree leaves the seat |
+| `is_full()`, `crew_count()`, `seat_of(soldier)`, `can_enter(soldier)` | |
+| `occupants: Array[Node3D]` | One entry per seat, `null` when free |
+| `occupant_changed(seat, soldier)` | `soldier` is `null` when a seat was vacated |
+| `drive(throttle, steer, brake)` | Driver controls for a bot, −1..1 / −1..1 (left positive) / 0..1; held until the next call. Ignored while a person drives |
+| `aim_at(point)`, `is_aimed(tol)`, `fire_gun() -> bool` | The gunner seat for a bot: the turret slews onto a world point (1.6 rad/s yaw, 1.0 rad/s elevation); `fire_gun` honours `gun_interval` |
+| `set_turret(yaw, pitch)` | Direct set; yaw wraps with no stop, elevation −8° … +40° |
+
+Only the owning team may board (`owner_team`: LAV-25 USMC, BTR-60PB OPFOR); the interaction
+prompt does not appear for the other team and `enter_vehicle` returns `-1`. While nobody is
+aboard `team` is `NONE`, like every vehicle, so an empty APC can be shot by anyone.
+
+**People:** `E` takes the first free seat (driver, then gunner, then a passenger place) and `E`
+leaves. A person driving uses the move keys (`W` / `S` / `A` / `D`) and `Space` as the
+brake; `V` toggles the chase camera as for any vehicle. A person in seat 1 turns the turret and
+elevates the gun with the mouse and fires with the fire button (held: automatic); the gunner's
+chase camera rides on the turret and the sight view (`V`) on the gun. The turret is not
+stabilised: it turns with the hull. Passengers see the chase view only (and a seat view inside
+the hull). The HUD vehicle panel shows `LAV-25` / `BTR-60PB` with the person's seat under the
+speed. Anyone seated through the API who is not a person (a bot) is driven through the calls
+above; whether a seat is held by a person is decided by `is_bot` on the soldier.
+
+**Gun:** hitscan along the barrel from the muzzle, ray mask World + Players + Vehicles, credit
+to the gunner. LAV-25: 40 damage, 0.22 s, 0.004 rad spread. BTR-60PB: 22 damage, 0.10 s, 0.009 rad.
+Sound is the jet cannon's at −5 dB (a placeholder until an APC cannon sound is cut); the tracer
+is the shared `TracerPool` streak (USMC red, OPFOR green).
+
+**Destruction:** the hull's `HealthComponent` dies → the wreck stays dark (every mesh scorched),
+no one can board, nothing drives or fires; anyone aboard dies (people through
+`PlayerController._on_vehicle_destroyed`, others killed by the APC itself, credited to the
+attacker), `VehicleEngineAudio` plays the heavy explosion. The `VehicleSpawn` removes the wreck
+after `wreck_time` and respawns a fresh APC after `respawn_delay` (60 s). The engine is the
+utility vehicle's loop at a lower pitch (`VehicleEngineAudio.Kind.APC`).
+
+**Spawns:** one per team at its main base on the test desert (`APCSpawn`, `OPFORAPCSpawn`), two
+per team on Desert Outpost (`APCSpawn`, `APC2Spawn`, `OPFORAPCSpawn`, `OPFORAPC2Spawn`). Bots board and drive
+them as a squad trip (see [Bots and APCs](#bots-and-apcs) in § 8b).

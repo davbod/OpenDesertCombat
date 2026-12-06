@@ -204,7 +204,8 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 - [x] Bots show on the scoreboard, score kills and cost tickets like anyone
 - [ ] Open: humans who change team on the deploy screen after the fill can unbalance the teams (no trim or top-up yet)
 - [ ] Open: bots capture flags they walk through, because any `PlayerController` counts. Accepted for now
-- [ ] Open: bots use only the rifle, never a launcher, gadgets or vehicles, and pick a random kit
+- [x] **Bots use APCs.** A squad with a far objective (> 220 m) boards a friendly APC within 70 m, rides it to 70 to 90 m short of the objective and dismounts facing any threat (`BotTransport`, `BotDriver`, `bot_transport_test`, `bot_transport_edge_test`)
+- [ ] Open: bots use only the rifle, never a launcher or gadgets, drive only APCs (no other vehicle) and pick a random kit
 - [ ] Open: no navmesh. Bots steer with whisker rays and an unstick routine, so they can get lost behind large obstacles on Desert Outpost
 - [x] Audio: see the Audio section below (phase 1 done). The open follow-ups are listed there
 - [ ] Open: tune the aim cone and reaction times by play-testing
@@ -216,13 +217,14 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 
 ### 5.2 Bot tactics — done (needs a play-test)
 - [x] **Tracers.** Every rifle shot draws a red (USMC) or green (OPFOR) streak from the muzzle, from a pool of at most 96 (`TracerPool`, `tracer_test`)
+- [x] **Weapon models.** Original low-poly M16A2, AKM, SMAW and RPG-7 (`WeaponModel`). A first-person viewmodel on the camera (kick, reload lower-and-raise, raise on a switch, muzzle flash, tracers start at its muzzle) and the same model carried by every soldier, so enemies are seen holding rifles and launchers (`weapon_model_test`). Open: play-test the viewmodel position and size; it can poke through walls
 - [x] **Squads.** Bots form squads of up to four per team and move in formation (file, wedge, diamond) behind a leader (`BotSquad`, `squad_test`)
 - [x] **Fan out, bound and overwatch.** On contact the squad spreads into a line and advances by fire and manoeuvre: half bound to cover while the rest shoot, then swap. Inside 35 m everyone charges
 - [x] **Suppression.** Near misses and hits build a 0..1 value that decays, faster in cover. Suppressed bots aim worse, burst shorter and pause longer (`Suppression`, `suppression_test`)
 - [x] **Cover.** Suppressed bots run to the nearest covered spot, hold, peek to fire and go back until they recover (`CoverFinder`, `cover_test`). A squad whose members are all suppressed holds. `tactics_e2e_test` runs it all together
 - [ ] Open: tune by play-test: bound length, formation spacing, how often pinned bots peek (they fire about two rounds in eight seconds), suppression gains, tracer look (checked only headless so far)
 - [ ] Open: **navmesh.** Squads and cover use straight lines and whisker steering, so a formation can snag on large obstacles
-- [ ] Open: **vehicles.** Bots and squads ignore vehicles, and neither dismount nor ride
+- [x] **Vehicles.** Squads ride APCs and dismount on arrival or contact (see 5.1). Open: bots do not drive the tank, utility vehicle or aircraft, and none man the APC gun
 - [x] **Player suppression feedback.** A dark vignette (alpha up to 0.6) follows the local player's value and a near miss plays a whiz-by (`SuppressionVignette`, `bullet_whiz`, `suppress_feedback_test`). Visual and audio only, no aim effect
 - [ ] Open: muffled sound or ringing under heavy suppression
 - [ ] Open: **flanking.** A squad only advances along the line to the enemy; no side routes
@@ -231,7 +233,9 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 - [ ] Open: a tracer setting in the options menu (only the static kill-switch `TracerPool.enabled` exists)
 
 ### Death view & spectator — done (needs a play-test)
-- [x] **Hit flash.** A non-lethal hit flashes the screen red for 2 frames (`DamageOverlay`)
+- [x] **Bots fight from cover.** Wider cover search (60 m), engaged bots stay tethered to cover and peek in short bursts, cover-to-cover hops toward far goals, stalemate advance (`cover_test`, `tactics_e2e_test`)
+- [ ] Open: play-test the peek and hop timings (`ENGAGE_HIDE_*`, `HOP_*`, `STALEMATE` in `BotBrain`)
+- [x] **Hit flash.** A non-lethal hit flashes the screen red (strong tint plus edge vignette) for at least 2 frames and 40 ms (`DamageOverlay`)
 - [x] **Death fade.** On death the red fades to black over 1 s with `YOU DIED` and `KILLED BY <name>` (`death_feedback_test`)
 - [x] **Spectator.** At black the view moves to the densest mixed fight, at most 50 m up and 50 degrees of pitch (`SpectatorCamera`). The deploy screen is hidden meanwhile and returns on Space / Enter / click, when the timer ends, or from *Change team / kit*
 - [ ] Open: vehicle hull hits do not flash the screen
@@ -255,6 +259,12 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 - [ ] Open: **player suppression effects** (muffling, ringing) on top of the vignette
 - [ ] Open: **proper licensing of the drafts.** Every sound is an AI-generated draft whose model and licence are to be confirmed by the owner; replace or license them before a public release (see `godot/assets/audio/CREDITS.md`)
 - [ ] Open: more surfaces (footsteps and impacts are sand only), a focus-change tick, enemy flag-capture cues
+
+## APCs
+
+- [x] One 8x8 APC per side: USMC LAV-25 (25 mm cannon) and OPFOR BTR-60PB (heavy MG), `VehicleBody3D` with eight wheels, 90 km/h, strong brakes; seats for a driver, a gunner and four passengers behind one seat API (`free_seat`, `occupy`, `leave`, `is_full`, `occupant_changed`, `drive`, `aim_at`, `fire_gun`) that people and bots share; team-locked; hull health 350, wreck and respawn like the other vehicles; spawns at both main bases (two per team on Desert Outpost). See [Gameplay Systems § 15](gameplay_systems.md#15-apc). Play-test needed (handling, seat comfort, the gunner's view)
+- [x] Bots board and drive APCs to flags and combat zones (`BotTransport` and `BotDriver`; gameplay systems § 8b). Open: gunner bots (the gunner's seat stays empty), vehicle ammunition, bots using launchers against armour, a navmesh so a long wall cannot defeat the driver
+- [ ] An APC cannon sound of its own (it reuses the jet cannon), seat switching without leaving, a turret stabiliser
 
 ## Sprint 6: Multiplayer & Linux Release
 - [ ] Headless dedicated server mode (`--headless`)
