@@ -404,7 +404,7 @@ func _roll_aim_error(degrees: float = AIM_ERROR_DEG) -> void:
 
 
 ## The nearest living enemy (a soldier, or the vehicle carrying one) within `reach` of `eye`
-## that the gunner can see from there.
+## that the gunner can see from there (nothing solid and no thick fog in between).
 func _nearest_visible_enemy(eye: Vector3, reach: float) -> Node3D:
 	if _match == null or not is_instance_valid(_match):
 		return null
@@ -422,7 +422,7 @@ func _nearest_visible_enemy(eye: Vector3, reach: float) -> Node3D:
 			body = (actor as PlayerController).get_presence_body()
 		var aim := body.global_position + Vector3.UP * (VEHICLE_AIM_HEIGHT if body is RigidBody3D else CHEST)
 		var d := eye.distance_to(aim)
-		if d >= best_d:
+		if d >= best_d or FogBanks.blocks_sight(vehicle, eye, aim):
 			continue
 		var q := PhysicsRayQueryParameters3D.create(eye, aim, SIGHT_MASK)
 		q.exclude = [vehicle.get_rid()]

@@ -313,7 +313,7 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 - [ ] Open: night flares, illumination rounds and night vision goggles; the night match has only the dim moon and the ambient floor
 - [ ] Mobile AA vehicle + fixed AA emplacements, guided SAM projectile
 - [x] Smoke, dust and fog: explosion smoke and dust, impact dust, tank muzzle smoke, rocket trails, dust behind vehicles, drifting fog banks (`FxPool`, `DustTrail`, `FogBanks`); untuned, awaiting a play-test
-- [ ] Full particle pass beyond that (rotor downwash, burning wrecks, smoke grenades); bots should not see through smoke and fog
+- [ ] Full particle pass beyond that (rotor downwash, burning wrecks, smoke grenades); bots should not see through smoke (fog already hides people from them)
 - [ ] Rest of the audio pass: doppler and the items under Audio (the rotor loop, engine loops and desert wind are in)
 
 ## Known issues

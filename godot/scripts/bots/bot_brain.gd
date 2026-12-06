@@ -417,8 +417,11 @@ func _nearest_flag() -> CapturePoint:
 
 ## True when nothing in the world or vehicles blocks a ray from the bot's eye to `to`. Leave
 ## `aimed_at` null for a point in the open; pass a target's body so hitting that body counts
-## as clear (a vehicle is itself on the ray's mask).
+## as clear (a vehicle is itself on the ray's mask). Thick fog between them blocks it too
+## (FogBanks.blocks_sight).
 func has_line_of_sight(to: Vector3, aimed_at: Node3D = null) -> bool:
+	if FogBanks.blocks_sight(body, body.camera.global_position, to):
+		return false
 	var query := PhysicsRayQueryParameters3D.create(body.camera.global_position, to, WORLD_AND_VEHICLES)
 	query.exclude = [body.get_rid()]
 	var hit := body.get_world_3d().direct_space_state.intersect_ray(query)

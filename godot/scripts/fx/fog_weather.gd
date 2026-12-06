@@ -30,6 +30,7 @@ const SIZE_MIN := Vector3(350.0, 30.0, 300.0)
 const SIZE_MAX := Vector3(800.0, 70.0, 700.0)
 const DENSITY_MIN: float = 0.6
 const DENSITY_MAX: float = 1.0
+const SIGHT_SAMPLE: float = 10.0  ## m between fog samples along a line of sight
 
 
 ## One bank: where it is, how big (full size of the ellipsoid), how thick at full strength, and
@@ -103,6 +104,28 @@ func fog_at(point: Vector3) -> float:
 	for b: Bank in banks:
 		best = maxf(best, b.depth_at(point) * b.strength() * b.density)
 	return best
+
+
+## Metres of full-strength fog along the line from `a` to `b`: fog_at() summed over samples at
+## most SIGHT_SAMPLE apart (a quick check skips banks the line can't touch).
+func fog_along(a: Vector3, b: Vector3) -> float:
+	var length := a.distance_to(b)
+	if length < 0.01 or banks.is_empty():
+		return 0.0
+	var near := false
+	for bank: Bank in banks:
+		var reach := maxf(bank.size.x, bank.size.z) * 0.5
+		if Geometry3D.get_closest_point_to_segment(bank.position, a, b).distance_to(bank.position) < reach:
+			near = true
+			break
+	if not near:
+		return 0.0
+	var steps := maxi(1, ceili(length / SIGHT_SAMPLE))
+	var step_len := length / steps
+	var total := 0.0
+	for i in range(steps):
+		total += fog_at(a.lerp(b, (i + 0.5) / steps)) * step_len
+	return total
 
 
 func _step(dt: float) -> void:
