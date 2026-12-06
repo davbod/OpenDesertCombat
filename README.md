@@ -57,7 +57,7 @@ example `"$GODOT" --headless --path godot/ --export-release Linux ../build/linux
 
 ### Tests
 
-Headless test suites, run in real time (about 5 min in total). The runner does the import,
+Headless test suites, run in real time (about 7 min in total). The runner does the import,
 runs every suite, prints a pass/fail table and exits non-zero if anything failed. It works
 from any directory; [CI](.github/workflows/ci.yml) runs the same script on every pull
 request and push to `master`.
@@ -91,8 +91,13 @@ up automatically: name them `*_test.gd` and extend `res://tests/test_base.gd` (s
 | `weapons_test.gd` | Weapon inventory: magazine and reserve, reload timing (tactical and empty), dry fire, fire rate, launcher, weapon switching, per-team loadouts (M16A2 / AKM, SMAW / RPG-7), input gating, respawn loadout |
 | `resupply_test.gd` | Flag resupply: 10 s in an owned flag zone, reset on leaving, contest, loss, death or a vehicle, no loop after completion, `resupply_time` option |
 | `bots_test.gd` | Bot brain: picks a target at once, closes in, steers round a wall, gets unstuck, fires only with line of sight, poor aim at range and good aim up close, reloads, heads for a flag with nobody to fight, resets on death, leaves the camera and HUD alone |
-| `bot_match_test.gd` | Bot director: kill-switch, zero bots, filling both teams, deploying at team spawns, spawn and kit choice, respawn timing, kill credit and ticket cost, a full 16-a-team scoreboard |
+| `bot_match_test.gd` | Bot director: kill-switch, zero bots, filling both teams, squads of at most four, deploying at team spawns, spawn and kit choice, respawn timing, kill credit and ticket cost, a full 16-a-team scoreboard |
 | `bots_e2e_test.gd` | End to end on Test Desert with the director on: an enemy bot closes in on a standing human, fires and lands a hit; the human's camera and HUD are unchanged |
+| `squad_test.gd` | Bot squads: formations, fan-out, shared contacts, bounding overwatch, assault range, losses |
+| `suppression_test.gd` | Suppression: near misses and hits, decay, cover, and a suppressed bot returning less fire |
+| `cover_test.gd` | Cover finding and the brain's take-cover and peek behaviour, orders from a squad |
+| `tracer_test.gd` | Tracers: one streak per shot, lifetime, the cap and reuse, team colours, no leaks |
+| `tactics_e2e_test.gd` | All of it together: a squad in formation, a pinned squad in cover, two squads fighting with bounding, suppression and tracers |
 | `controls_test.gd` | Soldier controls object: Input map to controls, held and one-shot edges, a bot driven through the same path, bots never touch the human's input, camera or HUD |
 | `weapons_hud_test.gd` | Weapon panel, ammo colours, reload bar and prompt, low-ammo hint, dry-fire flash, RESUPPLYING / RESUPPLIED bar, controls hint |
 
@@ -183,9 +188,12 @@ Scripts in `tests/visual/` open a window, so `run_all.sh` and CI skip them.
   round-end screen shows the final scores with *Restart* (same options) and *Back to menu*.
 - Friendly fire is off unless the match options turn it on.
 - **Bots:** each team is topped up with AI soldiers to *bots per team* (your own team counts
-  you). They deploy through the same spawn rules as you, head for the nearest enemy at once
-  and shoot on sight, but aim badly: they mostly miss at range and hit reliably up close.
-  Set bots per team to 0 for an empty match. Details:
+  you). They deploy through the same spawn rules as you and aim badly: they mostly miss at
+  range and hit reliably up close. They move in squads of up to four, in formation, and when
+  they meet the enemy they fan out and advance by bounds, half running while the rest cover
+  them. Rounds that pass close, and hits, suppress them: a suppressed bot returns less fire
+  and runs for cover until it has recovered. Rifle shots leave tracers (red for USMC, green
+  for OPFOR). Set bots per team to 0 for an empty match. Details:
   [Gameplay Systems § 8b](docs/gameplay_systems.md#8b-bots).
 
 | Kit | Listed weapon | Health | Speed |
@@ -253,10 +261,15 @@ OpenDesertCombat/
 │   │   │   ├── graybox_terrain.gd          # Ground from a list of hills, ridges, wadis and flat pads (mesh + heightfield)
 │   │   │   ├── graybox_buildings.gd        # Seeded town blocks and walled compounds of box buildings
 │   │   │   └── graybox_cover.gd            # Seeded rocks, berms, sandbags and bunkers along the routes between flags
-│   │   ├── bots/bot_brain.gd               # Bot AI: hunt, aim badly, steer, unstick, patrol
+│   │   ├── bots/
+│   │   │   ├── bot_brain.gd                # Bot AI: hunt, aim badly, steer, unstick, patrol, obey squad orders, take cover
+│   │   │   ├── bot_squad.gd                # Fire team of up to four: contacts, formations, bounding overwatch
+│   │   │   ├── squad_order.gd              # What a squad tells one member to do
+│   │   │   └── cover_finder.gd             # Cover and peek spots, claims, search quota
 │   │   ├── player/
 │   │   │   ├── player_controller.gd        # Movement, weapons, vehicles, death and respawn (humans and bots)
-│   │   │   └── soldier_controls.gd         # Controls object a soldier is driven by (local input or a brain)
+│   │   │   ├── soldier_controls.gd         # Controls object a soldier is driven by (local input or a brain)
+│   │   │   └── suppression.gd              # How pinned down a soldier is (near misses, hits, decay)
 │   │   ├── ui/
 │   │   │   ├── game_ui.gd                  # Local-player UI coordinator: screens, pause, mouse, Esc/Tab
 │   │   │   ├── game_hud.gd                 # HUD logic
@@ -294,6 +307,11 @@ OpenDesertCombat/
 │       ├── bots_test.gd                    # Bot brain: hunting, steering, aim, line of sight
 │       ├── bot_match_test.gd               # Bot director: fill, deploy, respawn, scoring, scoreboard
 │       ├── bots_e2e_test.gd                # A bot hunts and hits a standing human on Test Desert
+│       ├── squad_test.gd                   # Squads: formations, fan-out, bounding
+│       ├── suppression_test.gd             # Suppression and a suppressed bot's fire
+│       ├── cover_test.gd                   # Cover finder and the brain's cover behaviour
+│       ├── tracer_test.gd                  # Tracer pool
+│       ├── tactics_e2e_test.gd             # Formation, cover, bounding and tracers together
 │       └── visual/                         # Window-only: menus_shots, deploy_shots, scores_shots, graybox_shots
 └── docs/
     ├── design_goals.md                     # Pillars, reference match, gap analysis, asset policy
