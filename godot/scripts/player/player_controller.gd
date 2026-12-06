@@ -6,6 +6,8 @@
 extends CharacterBody3D
 class_name PlayerController
 
+const SEAT_KEYS: int = 6  ## Input actions seat_1..seat_6 (keys 1–6) pick a vehicle seat
+
 ## --- Movement ---
 @export var walk_speed: float = 5.0
 @export var sprint_speed: float = 8.5
@@ -222,6 +224,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("fire_mode"):
 		controls.fire_mode_pressed = true
 
+	# Seat keys (1–6, shared with the weapon keys: seats count only aboard a vehicle)
+	for i in range(SEAT_KEYS):
+		if event.is_action_pressed("seat_%d" % (i + 1)):
+			controls.seat_key = i + 1
+
 	# Act at once, so an event takes effect without waiting for the next physics tick
 	_apply_look()
 	_consume_edges()
@@ -261,17 +268,21 @@ func _consume_edges() -> void:
 	var slot := controls.weapon_slot
 	var reload := controls.reload_pressed
 	var fire_mode := controls.fire_mode_pressed
+	var seat_key := controls.seat_key
 	controls.interact_pressed = false
 	controls.chase_toggle_pressed = false
 	controls.weapon_slot = 0
 	controls.reload_pressed = false
 	controls.fire_mode_pressed = false
+	controls.seat_key = 0
 
 	if interact:
 		if is_in_vehicle:
 			_exit_vehicle()
 		else:
 			_try_enter_vehicle()
+	elif seat_key > 0 and is_in_vehicle:
+		change_seat(seat_key - 1)
 	if chase and is_in_vehicle:
 		use_chase_camera = not use_chase_camera
 		_apply_vehicle_camera_offset()
@@ -351,6 +362,8 @@ func _process(delta: float) -> void:
 		var alt: float = current_vehicle.altitude_agl if "altitude_agl" in current_vehicle else 0.0
 		var spd: float = current_vehicle.linear_velocity.length() if current_vehicle is RigidBody3D else 0.0
 		var status: String = current_vehicle.call("get_hud_status") if current_vehicle.has_method("get_hud_status") else ""
+		if current_vehicle.has_method("change_seat") and "seat_count" in current_vehicle:
+			status += "   ·   keys 1–%d: seat" % mini(current_vehicle.get("seat_count") as int, SEAT_KEYS)
 		hud.update_vehicle_hud(v_name, alt, spd, status)
 
 
@@ -470,6 +483,18 @@ func _enter_vehicle(vehicle: Node3D, wanted_seat: int = -1) -> bool:
 
 	if hud:
 		hud.set_interact_prompt("")
+	return true
+
+
+## Moves to `seat` (counted from 0) of the vehicle this soldier is in, when it has seats to
+## choose from and that one is free; the camera follows to the new seat. False otherwise.
+func change_seat(seat: int) -> bool:
+	if not is_in_vehicle or current_vehicle == null or not current_vehicle.has_method("change_seat"):
+		return false
+	if not current_vehicle.call("change_seat", self, seat):
+		return false
+	current_seat = seat
+	_apply_vehicle_camera_offset()
 	return true
 
 

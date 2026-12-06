@@ -534,7 +534,7 @@ magazine, red at 0), a reload bar during a reload, `[R] RELOAD` when the magazin
 is empty and the reserve is not (`NO AMMO` when both are), and a 3 s `LOW AMMO: resupply
 at a flag` hint when total ammo falls below a quarter of the loadout. The ammo count flashes on a dry fire. Under it a bar shows `RESUPPLYING`
 with progress, then `RESUPPLIED` for 2 s. The panel hides in a vehicle. The controls hint
-lists `R: Reload` and `1/2: Weapon`.
+lists `R: Reload`, `1/2: Weapon` and `1–6: Seat` (aboard a vehicle the number keys pick a seat).
 
 ---
 
@@ -1295,6 +1295,7 @@ the front axle steers, all eight drive), stiffness 14, dampers 1.0 / 4.0, `suspe
 | `free_seat() -> int` | First free seat (driver first), `-1` when full or wrecked |
 | `occupy(soldier, seat) -> bool` | False for the wrong team, a taken or bad seat, a soldier already aboard, a wreck |
 | `leave(soldier)` | No-op when not aboard; a soldier who leaves the tree leaves the seat |
+| `change_seat(soldier, seat) -> bool` | Moves a soldier aboard to a free seat; false when not aboard, out of range, taken, their own seat, or a wreck |
 | `is_full()`, `crew_count()`, `seat_of(soldier)`, `can_enter(soldier)` | |
 | `occupants: Array[Node3D]` | One entry per seat, `null` when free |
 | `occupant_changed(seat, soldier)` | `soldier` is `null` when a seat was vacated |
@@ -1307,13 +1308,15 @@ prompt does not appear for the other team and `enter_vehicle` returns `-1`. Whil
 aboard `team` is `NONE`, like every vehicle, so an empty APC can be shot by anyone.
 
 **People:** `E` takes the first free seat (driver, then gunner, then a passenger place) and `E`
-leaves. A person driving uses the move keys (`W` / `S` / `A` / `D`) and `Space` as the
+leaves. The number keys `1`–`6` move a person to that seat when it is free
+(`change_seat(soldier, seat) -> bool`, also open to bots; `PlayerController.change_seat(seat)`
+moves the camera along), so a person alone can man the gun. A person driving uses the move keys (`W` / `S` / `A` / `D`) and `Space` as the
 brake; `V` toggles the chase camera as for any vehicle. A person in seat 1 turns the turret and
 elevates the gun with the mouse and fires with the fire button (held: automatic); the gunner's
 chase camera rides on the turret and the sight view (`V`) on the gun. The turret is not
 stabilised: it turns with the hull. Passengers see the chase view only (and a seat view inside
 the hull). The HUD vehicle panel shows `LAV-25` / `BTR-60PB` with the person's seat under the
-speed. Anyone seated through the API who is not a person (a bot) is driven through the calls
+speed, followed by `keys 1–6: seat`. Anyone seated through the API who is not a person (a bot) is driven through the calls
 above; whether a seat is held by a person is decided by `is_bot` on the soldier.
 
 **Gun:** hitscan along the barrel from the muzzle, ray mask World + Players + Vehicles, credit

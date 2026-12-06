@@ -100,6 +100,9 @@ func _test_kit_loadouts() -> void:
 	_check(Kits.weapon_names(Kits.ENGINEER, Teams.USMC) == "M16A2 + SMAW" and Kits.weapon_names(Kits.ENGINEER, Teams.OPFOR) == "AKM + RPG-7",
 			"Engineer shows M16A2 + SMAW (USMC) and AKM + RPG-7 (OPFOR)")
 	_check(Kits.weapon_names(0, Teams.USMC) == "M16A2" and Kits.weapon_names(3, Teams.OPFOR) == "AKM", "other kits show the rifle alone")
+	_check(Kits.weapon_summary(Kits.ENGINEER, Teams.USMC) == "M16A2 (BURST · SEMI) + SMAW" and Kits.weapon_summary(Kits.ENGINEER, Teams.OPFOR) == "AKM (AUTO · SEMI) + RPG-7",
+			"the kit card summary adds the rifle's fire modes, spawn mode first; a one-mode launcher shows none")
+	_check(Kits.weapon_summary(0, Teams.OPFOR) == "AKM (AUTO · SEMI)", "and for the rifle alone (\"%s\")" % Kits.weapon_summary(0, Teams.OPFOR))
 	_check(WeaponCatalog.loadout(Teams.USMC, 0).size() == 1 and WeaponCatalog.loadout(Teams.OPFOR, 2).size() == 1, "the catalog gives no launcher outside the Engineer")
 	_check(player.weapons.active_slot == 0, "a fresh soldier holds the rifle")
 

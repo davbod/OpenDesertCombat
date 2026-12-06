@@ -28,3 +28,18 @@ static func weapon_names(kit_id: int, team: int) -> String:
 	for def in WeaponCatalog.loadout(team, kit_id):
 		names.append(def.display_name)
 	return " + ".join(names)
+
+
+## As weapon_names(), with the fire modes of every weapon that has more than one, in the order
+## B cycles them (the first is the one a soldier spawns in), e.g. "M16A2 (BURST · SEMI) + SMAW".
+static func weapon_summary(kit_id: int, team: int) -> String:
+	var parts: Array[String] = []
+	for def in WeaponCatalog.loadout(team, kit_id):
+		var text := def.display_name
+		if def.fire_modes.size() > 1:
+			var modes: Array[String] = []
+			for mode: int in def.fire_modes:
+				modes.append(def.mode_name(mode))
+			text += " (%s)" % " · ".join(modes)
+		parts.append(text)
+	return " + ".join(parts)

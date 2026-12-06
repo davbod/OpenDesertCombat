@@ -2,7 +2,7 @@
 ## One per team at its main base on both maps; the seat API (occupy, leave, full, free_seat,
 ## team lock, signal); the driver's controls move it on flat ground (bot path drive() and a
 ## person's keys); turret limits and the gunner's weapon; boarding and the camera / HUD hooks
-## for a person; destruction (crew lost, wreck) and respawn through the VehicleSpawn; no leaks.
+## for a person; number keys 1–6 change seat; destruction (crew lost, wreck) and respawn through the VehicleSpawn; no leaks.
 ## Run with godot/tests/run_all.sh, or alone from the repository root (after an --import pass):
 ##   <godot> --headless --path godot/ --script res://tests/apc_test.gd
 
@@ -39,6 +39,7 @@ func _run() -> void:
 	await _test_btr_drives()
 	await _test_turret_and_gun()
 	await _test_person_aboard()
+	await _test_seat_keys()
 	await _test_destruction_and_respawn()
 	await _test_no_leaks()
 	await _test_spawns_graybox()
@@ -408,8 +409,9 @@ func _test_person_aboard() -> void:
 	if player.hud:
 		player._process(0.016)
 		_check(player.hud.vehicle_indicator.text == "LAV-25", "the HUD vehicle panel shows LAV-25 (\"%s\")" % player.hud.vehicle_indicator.text)
-		_check(player.hud.status_label != null and player.hud.status_label.text == "Driver",
-				"and the seat, Driver (\"%s\")" % (player.hud.status_label.text if player.hud.status_label else ""))
+		_check(player.hud.status_label != null and player.hud.status_label.text.begins_with("Driver")
+				and player.hud.status_label.text.contains("keys 1–6: seat"),
+				"and the seat, Driver, with the seat keys (\"%s\")" % (player.hud.status_label.text if player.hud.status_label else ""))
 	else:
 		_fail("the player has no HUD")
 
@@ -460,7 +462,7 @@ func _test_person_aboard() -> void:
 	player.use_chase_camera = true
 	if player.hud:
 		player._process(0.016)
-		_check(player.hud.status_label.text == "Gunner", "the HUD shows Gunner")
+		_check(player.hud.status_label.text.begins_with("Gunner"), "the HUD shows Gunner")
 	# The fire button fires the gun at what is in front of it
 	apc.set_turret(0.0, 0.0)
 	var foe := _make_contester(Teams.OPFOR, apc.muzzle.global_position + Vector3(0, 0, -40.0))
@@ -481,6 +483,71 @@ func _test_person_aboard() -> void:
 	apc.set_turret(0.0, 0.0)
 	_check(player.camera_pivot.get_parent() == hull_origin, "the camera is the soldier's again")
 	player.set_team(Teams.USMC)
+
+
+# --- Seat keys ---
+
+func _test_seat_keys() -> void:
+	print("\n-- Number keys move a person between free seats")
+	var apc := lav
+	await _place(apc, LANE + Vector3(0, 1.3, 0))
+	player.set_team(Teams.USMC)
+	player._enter_vehicle(apc)
+	await _ticks(2)
+	_check(player.current_seat == 0, "E boards in the driver's seat")
+	var slot_before := player.weapons.active_slot
+	await _press_key(KEY_2)
+	_check(player.current_seat == 1 and apc.occupants[1] == player and apc.occupants[0] == null,
+			"key 2 moves the driver to the gunner's seat; the driver's seat is free")
+	_check(apc.turret_pivot.is_ancestor_of(player.camera), "the camera follows to the turret")
+	_check(player.weapons.active_slot == slot_before, "aboard, the same key does not switch the soldier's weapon")
+	if player.hud:
+		player._process(0.016)
+		_check(player.hud.status_label.text.begins_with("Gunner"), "the HUD shows the new seat (\"%s\")" % player.hud.status_label.text)
+	var foe := _make_contester(Teams.OPFOR, apc.muzzle.global_position + (-apc.muzzle.global_transform.basis.z) * 40.0)
+	var foe_hc := HealthComponent.new()
+	foe_hc.name = "HealthComponent"
+	foe_hc.max_health = 1000.0
+	foe.add_child(foe_hc)
+	await _ticks(2)
+	Input.action_press("fire")
+	await _seconds(0.5)
+	Input.action_release("fire")
+	_check(foe_hc.current_health < foe_hc.max_health, "from the gunner's seat the fire button fires the gun")
+	foe.queue_free()
+	var bot := _crew(Teams.USMC)
+	_check(apc.occupy(bot, 0), "a bot takes the free driver's seat")
+	await _press_key(KEY_1)
+	_check(player.current_seat == 1 and apc.occupants[0] == bot, "key 1 is refused while the driver's seat is taken")
+	await _press_key(KEY_6)
+	_check(player.current_seat == 5 and apc.occupants[5] == player and apc.occupants[1] == null, "key 6 moves to the last passenger seat")
+	_check(player.camera_pivot.get_parent() == apc, "a passenger's camera rides on the hull")
+	_check(not apc.change_seat(player, 5) and not apc.change_seat(player, 6) and not apc.change_seat(player, -1),
+			"the own seat and seats out of range are refused")
+	var outsider := _crew(Teams.USMC)
+	_check(not apc.change_seat(outsider, 2), "a soldier who is not aboard cannot change seat")
+	outsider.queue_free()
+	_check(apc.change_seat(bot, 1) and apc.occupants[0] == null and apc.occupants[1] == bot, "change_seat() works for a bot too")
+	player._exit_vehicle()
+	apc.leave(bot)
+	bot.queue_free()
+	apc.set_turret(0.0, 0.0)
+	_check(not player.is_in_vehicle and apc.crew_count() == 0, "everyone is out again")
+	await _press_key(KEY_1)  # On foot again: key 1 is the rifle key, nothing else
+
+
+## A key press and release, as the keyboard sends them.
+func _press_key(key: Key) -> void:
+	var down := InputEventKey.new()
+	down.physical_keycode = key
+	down.pressed = true
+	root.push_input(down, true)
+	await _ticks(1)
+	var up := InputEventKey.new()
+	up.physical_keycode = key
+	up.pressed = false
+	root.push_input(up, true)
+	await _ticks(1)
 
 
 # --- Destruction and respawn ---

@@ -143,7 +143,7 @@ func _test_join() -> void:
 	_check(usmc_btn.button_pressed and not opfor_btn.button_pressed, "the USMC team button shows as selected")
 	_check(usmc_btn.text.contains("1 player") and opfor_btn.text.contains("0 players"), "team buttons show player counts (\"%s\", \"%s\")" % [usmc_btn.text, opfor_btn.text])
 	var engineer_usmc := _texts(deploy.get_kit_button(Kits.ENGINEER))
-	_check(engineer_usmc.contains("M16A2 + SMAW"), "USMC Engineer card shows M16A2 + SMAW (\"%s\")" % engineer_usmc)
+	_check(engineer_usmc.contains("M16A2 (BURST · SEMI) + SMAW"), "USMC Engineer card shows M16A2 (BURST · SEMI) + SMAW, the rifle's fire modes included (\"%s\")" % engineer_usmc)
 	var sniper := _texts(deploy.get_kit_button(3))
 	_check(sniper.contains("Sniper") and sniper.contains("M16A2") and sniper.contains("Health 75") and sniper.contains("Speed 110%"),
 			"a kit card shows name, weapon, health and speed (\"%s\")" % sniper)
@@ -194,7 +194,7 @@ func _test_choose_opfor_and_click() -> void:
 	_check(overview.team == Teams.OPFOR and overview.get_selectable_spawns() == [spawn_opfor], "the overview shows OPFOR's spawns")
 	_check(_pressed([deploy.get_team_button(Teams.USMC), deploy.get_team_button(Teams.OPFOR)]) == [deploy.get_team_button(Teams.OPFOR)], "only the OPFOR team button shows as selected")
 	var eng := _texts(deploy.get_kit_button(Kits.ENGINEER))
-	_check(eng.contains("AKM + RPG-7") and not eng.contains("SMAW"), "OPFOR Engineer card shows AKM + RPG-7 (\"%s\")" % eng)
+	_check(eng.contains("AKM (AUTO · SEMI) + RPG-7") and not eng.contains("SMAW"), "OPFOR Engineer card shows AKM (AUTO · SEMI) + RPG-7 (\"%s\")" % eng)
 	_check(_texts(deploy.get_kit_button(0)).contains("AKM") and not _texts(deploy.get_kit_button(0)).contains("RPG-7"), "OPFOR Assault card shows the rifle alone")
 
 	deploy.select_spawn(null)
