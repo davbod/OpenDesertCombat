@@ -21,6 +21,27 @@ size = Vector3(3.6, 1.2, 6.5)
 [sub_resource type="BoxMesh" id="5_turret_mesh"]
 size = Vector3(2.6, 0.75, 2.8)
 
+[sub_resource type="CylinderMesh" id="7_barrel_mesh"]
+top_radius = 0.17
+bottom_radius = 0.17
+height = 4.2
+radial_segments = 16
+rings = 1
+
+[sub_resource type="CylinderMesh" id="8_evacuator_mesh"]
+top_radius = 0.23
+bottom_radius = 0.23
+height = 0.9
+radial_segments = 16
+rings = 1
+
+[sub_resource type="CylinderMesh" id="9_brake_mesh"]
+top_radius = 0.21
+bottom_radius = 0.21
+height = 0.45
+radial_segments = 16
+rings = 1
+
 [node name="Tank" type="RigidBody3D" unique_id=291782716]
 collision_layer = 4
 collision_mask = 5
@@ -58,8 +79,16 @@ mesh = SubResource("5_turret_mesh")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, -1.2)
 
 [node name="BarrelMesh" type="MeshInstance3D" parent="TurretPivot/BarrelPivot" unique_id=1983487039]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -1.9)
-mesh = SubResource("5_turret_mesh")
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0, -2.1)
+mesh = SubResource("7_barrel_mesh")
+
+[node name="BoreEvacuator" type="MeshInstance3D" parent="TurretPivot/BarrelPivot" unique_id=1983487040]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0, -2.9)
+mesh = SubResource("8_evacuator_mesh")
+
+[node name="MuzzleBrake" type="MeshInstance3D" parent="TurretPivot/BarrelPivot" unique_id=1983487041]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0, -4.0)
+mesh = SubResource("9_brake_mesh")
 
 [node name="Muzzle" type="Node3D" parent="TurretPivot/BarrelPivot" unique_id=471510143]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -4.2)

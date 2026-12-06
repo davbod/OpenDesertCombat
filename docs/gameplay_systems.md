@@ -981,7 +981,14 @@ World + Players + Vehicles). At the impact it detonates an
 
 A visual `CannonShell` tracer flies at 580 m/s and disappears at the impact point.
 
-**Seat & camera:** driver seat at (0, 1.35, −0.4); chase camera at (0, 3.5, 9). The camera
+**Thin barrel and offset eye:** the barrel is a 0.34 m cylinder (it was a 0.75 m box) with a bore
+evacuator and muzzle brake. The gunner's eye sits 0.8 m right of the barrel axis and 0.4 m above it,
+so the barrel is off to the left of the crosshair. Parallax correction: `get_aim_point()` casts the
+sight line (eye looking along the gun) at World + Players + Vehicles (far end at `cannon_range`; a
+hit behind the muzzle is ignored), and `get_shot_direction()` aims the shell from `Muzzle` at that
+point, so shots land on the crosshair at any range. Test: `tank_view_test.gd`.
+
+**Seat & camera:** driver seat at (0.8, 1.5, −0.4); chase camera at (0.8, 3.5, 9). The camera
 follows the turret, not the hull: `get_camera_mount(chase)` hands `PlayerController` a mount
 on the turret, and the camera rides on it.
 
