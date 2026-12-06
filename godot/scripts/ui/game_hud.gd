@@ -45,6 +45,9 @@ var _was_low: bool = false
 var _flash_left: float = 0.0
 var _resupplied_left: float = 0.0
 var _last_resupply_state: StringName = &"idle"
+var _overlay: DamageOverlay = null
+var _widgets_hidden: bool = false
+var _damage_source: HealthComponent = null  ## The health component whose hits flash the overlay
 
 
 func _ready() -> void:
@@ -68,6 +71,9 @@ func _ready() -> void:
 	if weapon_panel:
 		weapon_panel.visible = false
 	hide_vehicle_hud()
+	# Last child: over the world and the widgets above, under every menu layer
+	_overlay = DamageOverlay.new()
+	add_child(_overlay)
 
 
 ## Called by the PlayerController this HUD belongs to (may run before this node's _ready).
@@ -78,6 +84,11 @@ func set_local_player(player: PlayerController) -> void:
 	var weapons := player.get("weapons") as WeaponInventory
 	if weapons and not weapons.dry_fired.is_connected(_on_dry_fired):
 		weapons.dry_fired.connect(_on_dry_fired)
+	if is_instance_valid(_damage_source) and _damage_source.damaged.is_connected(_on_local_damaged):
+		_damage_source.damaged.disconnect(_on_local_damaged)
+	_damage_source = player.get("health_component") as HealthComponent
+	if _damage_source and not _damage_source.damaged.is_connected(_on_local_damaged):
+		_damage_source.damaged.connect(_on_local_damaged)
 
 
 func _get_local_team() -> int:
@@ -89,6 +100,64 @@ func _process(_delta: float) -> void:
 		_refresh_ticket_labels()
 	_update_capture_panel()
 	_update_weapon_panel(_delta)
+	if _is_local_dead():
+		_hide_soldier_widgets()
+		_widgets_hidden = true
+	elif _widgets_hidden:
+		_widgets_hidden = false
+		crosshair.visible = true
+
+
+## --- Damage feedback ---
+
+func _is_local_dead() -> bool:
+	return local_player != null and is_instance_valid(local_player) and not local_player.is_alive()
+
+
+## A hit on the local soldier's own health. `damaged` fires before `died` on the killing blow,
+## so the health check (not is_alive) keeps the fatal hit from flashing over the death red.
+func _on_local_damaged(_amount: float, _attacker: Node3D) -> void:
+	if _overlay == null or _damage_source == null or _is_local_dead():
+		return
+	if _damage_source.current_health > 0.0:
+		_overlay.flash_hit()
+
+
+## While dead the deploy screen no longer covers these (the spectator view is shown instead).
+func _hide_soldier_widgets() -> void:
+	crosshair.visible = false
+	if weapon_panel:
+		weapon_panel.visible = false
+	if low_ammo_hint:
+		low_ammo_hint.visible = false
+	interact_prompt.visible = false
+	vehicle_panel.visible = false
+	_hint_left = 0.0
+
+
+func get_damage_overlay() -> DamageOverlay:
+	return _overlay
+
+
+func show_death(lines: PackedStringArray) -> void:
+	if _overlay:
+		_overlay.show_death(lines[0], lines[1])
+
+
+func reveal_death() -> void:
+	if _overlay:
+		_overlay.reveal()
+
+
+func set_spectate_hint(text: String) -> void:
+	if _overlay:
+		_overlay.set_hint(text)
+
+
+## Back to the normal view (deploying, round end): no flash, fade or hint.
+func clear_death_view() -> void:
+	if _overlay:
+		_overlay.clear()
 
 
 ## --- Weapons ---

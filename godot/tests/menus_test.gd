@@ -229,6 +229,8 @@ func _test_play_panel() -> void:
 			and is_equal_approx(menu.respawn_slider.max_value, MatchSettings.RESPAWN_TIME_MAX), "ranges from MatchSettings")
 	_check(is_equal_approx(menu.bots_slider.min_value, 0.0) and is_equal_approx(menu.bots_slider.max_value, 16.0)
 			and s.bots_per_team == 4 and menu.get_option_text(menu.bots_slider) == "4", "bots per team: slider 0-16, default 4")
+	_check(menu.get_option_text(menu.time_of_day_switch) == "Day" and s.time_of_day == MatchSettings.TimeOfDay.DAY
+			and not menu.time_of_day_switch.button_pressed, "time of day: Day by default")
 
 	await _nav(&"ui_cancel")
 	_check(menu.get_page() == MainMenu.Page.MAIN and _focus() == menu.play_button, "Esc returns to the main page, focus on Play")
@@ -236,7 +238,9 @@ func _test_play_panel() -> void:
 	await _frames(1)
 
 	await _nav(&"ui_up")
-	_check(_focus() == menu.bots_slider, "Up from START: the bots slider (last of the match options)")
+	_check(_focus() == menu.time_of_day_switch, "Up from START: the time-of-day switch (last of the match options)")
+	await _nav(&"ui_up")
+	_check(_focus() == menu.bots_slider, "Up again: the bots slider")
 	await _nav(&"ui_up")
 	_check(_focus() == menu.friendly_fire_check, "Up again: the friendly-fire switch")
 	await _nav(&"ui_up")
@@ -262,6 +266,9 @@ func _test_start_match() -> void:
 	menu.bots_slider.value = 7
 	_check(menu.get_option_text(menu.bots_slider) == "7" and menu.get_match_settings().bots_per_team == 7, "bots slider: shown as 7 and carried into the settings")
 	menu.bots_slider.value = 4
+	_press(menu.time_of_day_switch)
+	_check(menu.get_option_text(menu.time_of_day_switch) == "Night" and menu.get_match_settings().time_of_day == MatchSettings.TimeOfDay.NIGHT,
+			"time-of-day switch: shown as Night and carried into the settings")
 	var s := menu.get_match_settings()
 	_check(s.tickets == 150 and is_equal_approx(s.respawn_time, 5.0) and s.friendly_fire and s.deploy_on_join and s.allow_pause
 			and s.map_path == Maps.ALL[0]["scene"], "get_match_settings(): 150 / 5 s / on, deploy on join, first map")
@@ -277,6 +284,7 @@ func _test_start_match() -> void:
 		_fail("the map is missing a required node")
 		return
 	var ms := match_mgr.settings
+	_check(ms.time_of_day == MatchSettings.TimeOfDay.NIGHT, "the match got Night")
 	_check(ms.tickets == 150 and is_equal_approx(ms.respawn_time, 5.0) and ms.friendly_fire and ms.deploy_on_join, "the match got 150 / 5 s / friendly fire on")
 	_check(conquest.tickets[Teams.USMC] == 150 and conquest.tickets[Teams.OPFOR] == 150, "both teams start with 150 tickets")
 	_check(deploy.is_open() and not player.is_alive(), "the soldier joins on the deploy screen")

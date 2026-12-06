@@ -127,7 +127,9 @@ TestDesertMap (Node3D — test_desert.gd)
 ├── MapArea                   Playable area (1000×1000 m around the bases): map overview bounds
 │
 └── GameUI                    ← game_ui.tscn (Node, process ALWAYS) — the local player's UI
-    ├── GameHUD               CanvasLayer 1, PAUSABLE — tickets, capture panel, banners
+    ├── GameHUD               CanvasLayer 1, PAUSABLE — tickets, capture panel, banners;
+    │                         last child DamageOverlay (hit flash, death fade, killer, hint; built in code)
+    ├── SpectatorCamera       Camera3D, PAUSABLE, built in code; current only after a death fade
     ├── DeployLayer (10)      └── DeployScreen    team, kit, spawn on the MapOverview
     ├── ScoreboardLayer (20)  └── Scoreboard      hold Tab; never takes input
     ├── PauseLayer (30)       └── PauseMenu       Esc; contains the SettingsMenu
@@ -313,6 +315,13 @@ signals and damage sources.
 | Helicopter | 300 | As above |
 | Tank | 500 | As above |
 
+The local player's death also starts the death view: `GameUI` opens the deploy screen but hides
+`DeployLayer`, the HUD's `DamageOverlay` fades red to black with the killer's name, and at black
+`GameUI` activates its one `SpectatorCamera` (the busiest mixed fight, at most 50 m up, at most 50
+degrees of pitch). The camera is released by `PlayerController.spawn_at()` making the player's
+camera current; `SpectatorCamera.deactivate()` never picks a camera itself. See
+[Gameplay Systems §5](gameplay_systems.md#5-hud).
+
 ---
 
 ## 7. Code Conventions
@@ -371,9 +380,10 @@ code alone.
 | `handling_test.gd` | Handling baseline with pass bands: soldier walk, sprint and jump; utility vehicle acceleration, speed, handbrake distance, turn rate, tilt, roll in the full-lock turn (leans out, at most 5°, all four wheels down) and how the roll settles after it (at most one overshoot); tank speed, turn at speed, braking distance, pivot turn and tilt; helicopter climb, hands-off drift, yaw and forward flight. Also: `W` drives the utility vehicle and tank nose first, `A` turns them left, an empty tank holds on a 20° ramp, and crossing a diagonal ground crease at 15 m/s jolts the utility vehicle's roll by at most 300 °/s² | 43 | ≈ 75 s |
 | `vehicle_camera_test.gd` | The tank's chase camera follows the turret (turned by mouse motion) while the hull keeps its heading or pivots underneath (the stabiliser holds the gun's world heading through a hull pivot), keeps its pitch as the barrel elevates; the sight camera (`V`) looks along the gun; leaving and re-entering restore the soldier's camera and the turret camera | 28 | ≈ 7 s |
 | `settings_test.gd` | User settings: defaults, missing/corrupt file, save/load round trip, clamping, change signals, look delta, isolation from the real file | 42 | < 1 s |
-| `session_test.gd` | Direct vs injected match settings, no leaks between matches, deploy on join, pause, suicide, round end, restart, quit to menu, bad map path, `to_dict`/`from_dict` | 72 | ≈ 4 s |
+| `session_test.gd` | Direct vs injected match settings, no leaks between matches, deploy on join, pause, suicide, round end, restart, quit to menu, bad map path, `to_dict`/`from_dict` (incl. `time_of_day`) | 75 | ≈ 4 s |
 | `game_ui_test.gd` | `Esc`/`Tab` via real input events, controller bindings, screen stacking, pause rules, mouse capture and input gating, a refused restart, the whole menu loop, the unpaused overlay when pausing is off | 74 | ≈ 2 s |
-| `menus_test.gd` | Main menu pages and keyboard focus, map list and match options into a real match, ticket steps, community links (unknown URLs refused), settings panel live apply / save / reset, pause menu buttons, Back and status, no-pause mode | 99 | ≈ 1 s |
+| `menus_test.gd` | Main menu pages and keyboard focus, map list and match options into a real match, ticket steps, community links (unknown URLs refused), settings panel live apply / save / reset, pause menu buttons, Back and status, no-pause mode, the Time of day switch (last in the focus chain, Night carried into the match) | 103 | ≈ 1 s |
+| `time_of_day_test.gd` | `MatchSettings.time_of_day` round trip and clamping; Test Desert and Desert Outpost at night (dark sky, ambient floor, dim moon) and day again with the authored values (no leak) | 32 | ≈ 7 s |
 | `look_settings_test.gd` | Sensitivity multiplier and invert Y in the soldier, helicopter, tank turret and jet stick; FOV on the camera, clamped, carried into vehicles and following live changes; no look while input is off | 25 | < 1 s |
 | `scoreboard_test.gd` | Score table sorting, local highlight, dead marker, row limit, no mouse or focus; live refresh (also over the deploy screen); round-end victory/defeat, final table, status line, restart with the same options, back to menu | 59 | ≈ 1 s |
 | `deploy_screen_test.gd` | `MapArea` bounds and the fallback box, overview geometry (view rect, markers, fanned spawns, picking, follow mode), team at join, kit/spawn selection (only the chosen button selected), map clicks and list in sync, captured and lost flags, queued deploy, CHANGE mode, minimap follow mode, drawing runs headless | 97 | ≈ 8 s |
@@ -390,6 +400,7 @@ code alone.
 | `cover_test.gd` | `CoverFinder` (finds cover on the far side of a box, none in the open, not inside a body, search quota, claims) and the brain's cover states: TAKE_COVER to a covered spot, PEEK and burst limits, `MAX_PINNED` and cooldown, orders (formation move, bound, overwatch, assault switch), area fire | 37 | ≈ 36 s |
 | `tracer_test.gd` | `TracerPool`: one streak per shot on the shot line, lifetime, frame-rate independence, the 96-streak cap with reuse, no node leak, both teams' colours, additive and unshaded look, the kill-switch, a new pool on a new map | 33 | ≈ 2 s |
 | `tactics_e2e_test.gd` | The tactics together on Test Desert, seeded, bots on: a squad holds formation on the way to a flag (leader 30 m on, members near their slots, no shots); a squad pinned by suppression takes cover on a covered spot, holds, never bounds and returns under half the fire; two squads fight with bounding and overwatch, suppression, cover and tracers, nobody stuck or idle | 26 | ≈ 36 s |
+| `death_feedback_test.gd` | The overlay driven by hand (2-frame flash, 1 s red to black, reveal, `faded_out` once), killer lines (bot, human, nobody, suicide, teamkill, vehicle crew), live hit and kill through the HUD, the spectator's hotspot choice, height and pitch limits at several ground heights and over a roof, leaving by Space / Enter / click / timer / deploy, respawn mid-fade, pause, Change team / kit, round end | 113 | ≈ 15 s |
 
 Tests run in real time (physics at 60 Hz).
 
