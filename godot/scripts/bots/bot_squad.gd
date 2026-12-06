@@ -69,6 +69,10 @@ var clock: float = 0.0
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 ## Set by the director. Used to find the nearest enemy when no flag is left to take; optional.
 var match_manager: MatchManager = null
+## The APC trip this squad is on (BotDirector sets and clears it). While its members ride, think()
+## stands down; while they board, it overrides their orders.
+var transport: BotTransport = null
+var ride_after: float = 0.0  ## Clock time before which the squad plans no new trip
 
 var _members: Array[PlayerController] = [null, null, null, null]
 var _think_left: float = 0.0
@@ -191,6 +195,11 @@ func think() -> void:
 		mode = Mode.MOVE
 		_end_bounding()
 		return
+	if transport != null and transport.is_riding():
+		# The vehicle moves the riders: no orders, no bounds. Members on foot hunt on their own (FREE)
+		mode = Mode.MOVE
+		_end_bounding()
+		return
 	_gather_suppression_contacts(alive)
 	_prune_contacts()
 	var lead := leader()
@@ -223,6 +232,8 @@ func think() -> void:
 			_think_contact(lead, group, contact["pos"] as Vector3)
 		_:
 			_end_bounding()
+	if transport != null:
+		transport.adjust_orders(_orders)
 
 
 ## Never null; FREE for non-members or before the first think.

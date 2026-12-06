@@ -21,6 +21,7 @@ class_name ApcController
 
 signal occupant_changed(seat: int, soldier: Node3D)  ## soldier is null when the seat was vacated
 
+const GROUP: StringName = &"apcs"  ## Every APC in the tree (BotTransport looks one up here)
 const SEAT_DRIVER: int = 0
 const SEAT_GUNNER: int = 1
 const GUN_HIT_MASK: int = 7  ## World (1) + Players (2) + Vehicles (4)
@@ -86,6 +87,7 @@ var _wrecked: bool = false
 
 
 func _ready() -> void:
+	add_to_group(GROUP)
 	occupants.resize(seat_count)
 	VehicleEngineAudio.attach(self, VehicleEngineAudio.Kind.APC)
 	_chase_mount = _add_camera_mount(turret_pivot, "ChaseCameraMount", turret_pivot.position)
@@ -119,6 +121,11 @@ func free_seat() -> int:
 
 func is_full() -> bool:
 	return free_seat() < 0
+
+
+## True once the hull has been destroyed (a wreck: nobody can board or drive it).
+func is_wrecked() -> bool:
+	return _wrecked
 
 
 ## The number of soldiers aboard.

@@ -543,6 +543,8 @@ lists `R: Reload` and `1/2: Weapon`.
 Scripts: [`bot_brain.gd`](../godot/scripts/bots/bot_brain.gd),
 [`bot_squad.gd`](../godot/scripts/bots/bot_squad.gd),
 [`squad_order.gd`](../godot/scripts/bots/squad_order.gd),
+[`bot_transport.gd`](../godot/scripts/bots/bot_transport.gd),
+[`bot_driver.gd`](../godot/scripts/bots/bot_driver.gd),
 [`cover_finder.gd`](../godot/scripts/bots/cover_finder.gd),
 [`suppression.gd`](../godot/scripts/player/suppression.gd),
 [`tracer_pool.gd`](../godot/scripts/weapons/tracer_pool.gd),
@@ -552,6 +554,8 @@ Tests: [`bots_test.gd`](../godot/tests/bots_test.gd),
 [`bot_match_test.gd`](../godot/tests/bot_match_test.gd),
 [`bots_e2e_test.gd`](../godot/tests/bots_e2e_test.gd),
 [`squad_test.gd`](../godot/tests/squad_test.gd),
+[`bot_transport_test.gd`](../godot/tests/bot_transport_test.gd),
+[`bot_transport_edge_test.gd`](../godot/tests/bot_transport_edge_test.gd),
 [`suppression_test.gd`](../godot/tests/suppression_test.gd),
 [`cover_test.gd`](../godot/tests/cover_test.gd),
 [`tracer_test.gd`](../godot/tests/tracer_test.gd),
@@ -570,7 +574,7 @@ runs an unstick routine (jump while pushing forward, sidestep, reverse, then a 7
 reloads when empty, or when idle at a third of a magazine or less, and always carries the
 rifle. With no enemy alive it walks to the nearest flag its team does not own (never a main
 base), so it may capture flags on the way, as any soldier would. Enemies seated in a vehicle are
-targeted; bots never enter vehicles.
+targeted. Bots board and drive APCs only as part of a squad trip (see Bots and APCs below).
 
 **Poor aim.** Each burst gets one random aim offset inside a cone of 3.5° (half-angle), and
 the shot is a hit only if it passes within 0.35 m of the chest. The chance of a hit on a still
@@ -666,6 +670,68 @@ inside 35 m switches to the individual charge.
 **Contacts** are shared: any member that sees an enemy, or is shot by one, tells the squad
 (`report_contact`). A contact is remembered for 5 s unless refreshed.
 
+### Bots and APCs
+
+A squad whose objective is far rides a friendly APC instead of walking. `BotTransport` (one
+`RefCounted` per trip, `scripts/bots/bot_transport.gd`) plans and runs it; `BotDriver`
+(`scripts/bots/bot_driver.gd`) is the driving AI; `BotDirector` plans and ticks the trips (every
+physics frame, after the squads) and `BotSquad` stands aside while its members ride. The seats are
+the plain `ApcController` API (`occupy`, `leave`, `drive`), so there is no bot-only vehicle code.
+
+**When a squad rides.** Once a second the director asks every squad that is on `MOVE`, has no
+contact, has no suppressed member and has two or more living members. The objective is the one
+the squad already picked (the nearest flag the team does not own, else the nearest living enemy,
+so it follows the fighting) and it must be more than 220 m from the leader. An APC qualifies when
+it is the squad's team's, intact, has no person aboard, has its driver's seat and a second seat
+free, is no other trip's, and stands within 70 m of the leader (or of the team spawn the leader
+is standing at). One APC carries one squad; a second squad walks (and may take the next free APC).
+After a trip a squad waits 20 s (30 s after contact) before planning another.
+
+**Boarding.** The squad's orders send up to as many members as there are free seats (the leader
+first, then the nearest to the APC) at a sprint to the APC. Each one within 6 m takes a seat: the
+driver's for the leader (the first to arrive once the leader has been 10 s late), then
+passengers 2 to 5, the gunner's seat last. When all have boarded, or after 25 s, the ride starts
+if two or more are aboard; whoever is not aboard goes on foot under the squad's own FREE orders.
+Contact, suppression or fire while boarding cancels the trip. A seated bot's body is hidden, its
+collision off, and the transport holds it at the APC's position each tick; the bot's brain does
+not run (`PlayerController` already skips it while seated), so nothing moves the body but the
+vehicle. A bot has no camera to move: `_apply_vehicle_camera_offset` ignores bots.
+
+**Driving.** `BotDriver` steers the straight line from the APC to the objective through
+`drive(throttle, steer, brake)`: three whisker rays (nose and 28 degrees either side, 14 to
+45 m by speed, World and Vehicles, plus a low 20 m ray for vehicles that pass under the high one),
+a slope and edge probe (a rise above 28 degrees, a missing floor or the `MapArea` edge 25 m ahead
+counts as a wall), and a ray along the goal bearing so a detour holds until the way is open.
+Speed: 20 m/s on a straight, 7 m/s in a sharp turn, slower short of an obstacle and over the last
+40 m to the stop; the cap is 25 m/s. Stuck (under 1.5 m in 2 s) reverses for 2.2 s turning away
+and tries the other side next time; past six of those, or on its side, it gives up. The travel
+time is capped at distance / 6 m/s + 30 s. It stops 70 to 90 m from the objective (seeded roll).
+
+**Dismounting.** The trip ends, and everyone aboard gets out through the seat API, when it
+arrives, when the driver gives up (time, stuck, flipped), or on contact: any occupant with a
+suppression value of 0.35 or more, a known enemy within 120 m with a line of sight (or the
+squad's own contact), or the APC taking damage. Bots stand on a ring 5.5 m from the hull on the
+side away from the threat (else away from the objective), pulled in if a wall is in the way and
+dropped onto the ground, facing it. A threat is reported to the squad (`report_contact`) so it
+goes straight to fire and manoeuvre; an arrival leaves it on `MOVE` toward the flag. The empty
+APC stays where it is (the `VehicleSpawn` removes it after 60 s abandoned, as for any vehicle).
+
+**Edge cases.**
+- *Driver dies:* the next rider takes the seat (`leave` and `occupy` on seat 0); with nobody
+  left the trip ends. *APC destroyed:* the APC kills whoever is aboard as before; the trip ends
+  and the squad is free.
+- *A person:* an APC with a person aboard is never chosen. If a person takes the driver's seat
+  during a trip the bots keep riding as passengers and are let out once the vehicle has stood
+  still for 4 s or the person leaves the seat; bots never take the driver's seat from a person.
+  A person in another seat is carried along and stays aboard at the dismount.
+- *Round end:* the director drops every trip and everyone gets out where they are.
+- *Respawn:* a bot that dies leaves its seat, respawns at a spawn and is an ordinary squad
+  member again; it may board a later trip.
+
+**Not done yet.** Gunner bots (the gunner's seat sits empty), vehicle ammunition, bots using the
+launcher against armour, and a navmesh (the driver steers a straight line round what its whiskers
+see, so a large obstacle or a long wall can still defeat it; the time cap then puts everyone down).
+
 ### Suppression and cover
 
 The local player sees it too: a dark vignette (alpha = value x 0.6, hidden at 0, in the HUD under
@@ -746,8 +812,8 @@ to hop to it runs straight too. A squad's leader hops while the others keep thei
 - A squad whose members are all suppressed holds: no bound is ordered, claims are released, and
   every member gets a `HOLD` facing the threat until one of them recovers.
 
-**Not done yet.** Flanking, grenades, medics, vehicles, a navmesh, bots using the
-launcher, and muffling or ringing under heavy suppression. See the [roadmap](roadmap.md).
+**Not done yet.** Flanking, grenades, medics, bots manning APC guns, vehicle ammunition, a
+navmesh, bots using the launcher, and muffling or ringing under heavy suppression. See the [roadmap](roadmap.md).
 
 **Spawning and respawn.** `BotDirector` is added by `MatchManager` when `bots_per_team` is
 above 0. It also groups the bots into squads (see above). It gives each team `bots_per_team` bots on top of any humans (the human picks a team only
@@ -1236,5 +1302,5 @@ after `wreck_time` and respawns a fresh APC after `respawn_delay` (60 s). The en
 utility vehicle's loop at a lower pitch (`VehicleEngineAudio.Kind.APC`).
 
 **Spawns:** one per team at its main base on the test desert (`APCSpawn`, `OPFORAPCSpawn`), two
-per team on Desert Outpost (`APCSpawn`, `APC2Spawn`, `OPFORAPCSpawn`, `OPFORAPC2Spawn`). The bot
-driving that uses these seats is separate (bots do not yet board APCs).
+per team on Desert Outpost (`APCSpawn`, `APC2Spawn`, `OPFORAPCSpawn`, `OPFORAPC2Spawn`). Bots board and drive
+them as a squad trip (see [Bots and APCs](#bots-and-apcs) in § 8b).

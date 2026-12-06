@@ -55,6 +55,7 @@ func _start() -> bool:
 	if not (player and mm and director):
 		_fail("test_desert.tscn is missing the Player, MatchManager or BotDirector")
 		return false
+	director.transport_enabled = false  # These scenarios are about bots on foot: no APC trips (bot_transport_test covers those)
 	await _ticks(5)
 	player.despawn()
 	for node in get_nodes_in_group(CapturePoint.GROUP):

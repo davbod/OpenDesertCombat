@@ -419,10 +419,16 @@ func _try_enter_vehicle() -> void:
 		_enter_vehicle(vehicle)
 
 
-func _enter_vehicle(vehicle: Node3D) -> void:
-	var seat: int = vehicle.enter_vehicle(self)
+## Boards `vehicle` (the first free seat, or `wanted_seat` when given and the vehicle has seats
+## to choose from). False when it refuses: wrong team, or the seat or every seat taken.
+func _enter_vehicle(vehicle: Node3D, wanted_seat: int = -1) -> bool:
+	var seat: int = -1
+	if wanted_seat >= 0 and vehicle.has_method("occupy"):
+		seat = wanted_seat if vehicle.call("occupy", self, wanted_seat) else -1
+	else:
+		seat = vehicle.enter_vehicle(self)
 	if seat < 0:
-		return  # Refused: wrong team, or every seat taken
+		return false
 	is_in_vehicle = true
 	current_vehicle = vehicle
 	current_seat = seat
@@ -441,6 +447,27 @@ func _enter_vehicle(vehicle: Node3D) -> void:
 
 	if hud:
 		hud.set_interact_prompt("")
+	return true
+
+
+## Bot hook (BotTransport): boards `vehicle` in `seat` (-1: the first free one) without the
+## interaction ray. False when refused. A bot seated in a vehicle is moved by the vehicle:
+## its brain does not run, and whoever drives keeps the body at the vehicle's position.
+func board_vehicle(vehicle: Node3D, seat: int = -1) -> bool:
+	if _is_dead or is_in_vehicle or vehicle == null or not is_instance_valid(vehicle):
+		return false
+	return _enter_vehicle(vehicle, seat)
+
+
+## Bot hook: leaves the vehicle and stands at `spot` (the body's origin), facing `yaw`
+## (radians, as rotation.y). A no-op when not seated.
+func dismount_to(spot: Vector3, yaw: float) -> void:
+	if not is_in_vehicle:
+		return
+	_exit_vehicle()
+	global_position = spot
+	rotation = Vector3(0.0, yaw, 0.0)
+	velocity = Vector3.ZERO
 
 
 ## Moves the camera onto the vehicle for the current view (chase or seat) and places it.
@@ -448,8 +475,8 @@ func _enter_vehicle(vehicle: Node3D) -> void:
 ## view turns with the gun); otherwise the camera rides on the vehicle body. The offsets are in
 ## the vehicle's frame: a mount's frame matches it while the turret is centred.
 func _apply_vehicle_camera_offset() -> void:
-	if not current_vehicle:
-		return
+	if not current_vehicle or is_bot:
+		return  # A bot owns no view: its camera stays on the body
 	var mount: Node3D = current_vehicle
 	if current_vehicle.has_method("get_seat_camera_mount"):
 		# Seats that ride a turret (the APC's gunner); null: the camera rides on the hull

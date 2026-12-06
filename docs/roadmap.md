@@ -204,7 +204,8 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 - [x] Bots show on the scoreboard, score kills and cost tickets like anyone
 - [ ] Open: humans who change team on the deploy screen after the fill can unbalance the teams (no trim or top-up yet)
 - [ ] Open: bots capture flags they walk through, because any `PlayerController` counts. Accepted for now
-- [ ] Open: bots use only the rifle, never a launcher, gadgets or vehicles, and pick a random kit
+- [x] **Bots use APCs.** A squad with a far objective (> 220 m) boards a friendly APC within 70 m, rides it to 70 to 90 m short of the objective and dismounts facing any threat (`BotTransport`, `BotDriver`, `bot_transport_test`, `bot_transport_edge_test`)
+- [ ] Open: bots use only the rifle, never a launcher or gadgets, drive only APCs (no other vehicle) and pick a random kit
 - [ ] Open: no navmesh. Bots steer with whisker rays and an unstick routine, so they can get lost behind large obstacles on Desert Outpost
 - [x] Audio: see the Audio section below (phase 1 done). The open follow-ups are listed there
 - [ ] Open: tune the aim cone and reaction times by play-testing
@@ -223,7 +224,7 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 - [x] **Cover.** Suppressed bots run to the nearest covered spot, hold, peek to fire and go back until they recover (`CoverFinder`, `cover_test`). A squad whose members are all suppressed holds. `tactics_e2e_test` runs it all together
 - [ ] Open: tune by play-test: bound length, formation spacing, how often pinned bots peek (they fire about two rounds in eight seconds), suppression gains, tracer look (checked only headless so far)
 - [ ] Open: **navmesh.** Squads and cover use straight lines and whisker steering, so a formation can snag on large obstacles
-- [ ] Open: **vehicles.** Bots and squads ignore vehicles, and neither dismount nor ride
+- [x] **Vehicles.** Squads ride APCs and dismount on arrival or contact (see 5.1). Open: bots do not drive the tank, utility vehicle or aircraft, and none man the APC gun
 - [x] **Player suppression feedback.** A dark vignette (alpha up to 0.6) follows the local player's value and a near miss plays a whiz-by (`SuppressionVignette`, `bullet_whiz`, `suppress_feedback_test`). Visual and audio only, no aim effect
 - [ ] Open: muffled sound or ringing under heavy suppression
 - [ ] Open: **flanking.** A squad only advances along the line to the enemy; no side routes
@@ -262,7 +263,7 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 ## APCs
 
 - [x] One 8x8 APC per side: USMC LAV-25 (25 mm cannon) and OPFOR BTR-60PB (heavy MG), `VehicleBody3D` with eight wheels, 90 km/h, strong brakes; seats for a driver, a gunner and four passengers behind one seat API (`free_seat`, `occupy`, `leave`, `is_full`, `occupant_changed`, `drive`, `aim_at`, `fire_gun`) that people and bots share; team-locked; hull health 350, wreck and respawn like the other vehicles; spawns at both main bases (two per team on Desert Outpost). See [Gameplay Systems § 15](gameplay_systems.md#15-apc). Play-test needed (handling, seat comfort, the gunner's view)
-- [ ] Bots board and drive APCs to flags and combat zones (stream E of the second follow-up round)
+- [x] Bots board and drive APCs to flags and combat zones (`BotTransport` and `BotDriver`; gameplay systems § 8b). Open: gunner bots (the gunner's seat stays empty), vehicle ammunition, bots using launchers against armour, a navmesh so a long wall cannot defeat the driver
 - [ ] An APC cannon sound of its own (it reuses the jet cannon), seat switching without leaving, a turret stabiliser
 
 ## Sprint 6: Multiplayer & Linux Release
