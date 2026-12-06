@@ -583,7 +583,13 @@ everyone charges as an individual. Rounds that pass close, and hits, suppress a 
 less and worse, and runs for cover if it can find some, peeks out now and then and goes back
 until the suppression has worn off. Every rifle shot draws a tracer.
 
+### Weapon models
+
+`WeaponModel.build(id, team)` makes each weapon from boxes and cylinders (each under 700 triangles, shared meshes and materials; USMC olive drab and black, OPFOR dark wood and steel). The local player sees it as a viewmodel on the camera at the lower right: a small kick on every shot, a lower-and-raise through the reload (over the reload time), a raise when the weapon changes, and a two-frame flash at the muzzle. It is hidden while dead, in a vehicle, spectating or without a weapon, casts no shadow and has no collision. Every soldier also carries the model at chest height (pitching with the aim), hidden with the body; the local player's own copy is on render layer 2, which their camera skips.
+
 ### Tracers
+
+Tracers start at the first-person weapon's muzzle (`WeaponModelView.muzzle_position()`), or at the old fixed offset when the shooter has no viewmodel (bots).
 
 `TracerPool` (one per map, created on the first shot, a node in the group `tracer_pool`) draws
 a short bright streak for every rifle shot, human or bot. It is visual only (no physics, no

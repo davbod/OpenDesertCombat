@@ -69,6 +69,10 @@ func _test_one_shot() -> void:
 	var shot: Array = []
 	player.rifle_shot.connect(func(from: Vector3, to: Vector3, _c: Object) -> void: shot.append([from, to]))
 	var eye := player.camera.global_transform
+	# The streak starts at the viewmodel's muzzle when the soldier has one, else the fixed offset
+	var start := player.view_model.muzzle_position() if player.view_model else Vector3.INF
+	if not start.is_finite():
+		start = TracerPool.muzzle_from(eye)
 	player._fire_rifle()
 	var pool := _pool()
 	_check(pool != null, "the first shot makes the pool")
@@ -77,7 +81,6 @@ func _test_one_shot() -> void:
 		return
 	_check(pool.active_count() == 1, "one shot gives one tracer (%d)" % pool.active_count())
 	var to: Vector3 = (shot[0] as Array)[1]
-	var start := TracerPool.muzzle_from(eye)
 	var life := maxf((start.distance_to(to) + TracerPool.STREAK_LENGTH) / TracerPool.SPEED, TracerPool.MIN_LIFE)
 	pool.advance(0.001)
 	var segs := pool.active_segments()

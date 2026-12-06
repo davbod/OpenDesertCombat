@@ -216,6 +216,7 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 
 ### 5.2 Bot tactics — done (needs a play-test)
 - [x] **Tracers.** Every rifle shot draws a red (USMC) or green (OPFOR) streak from the muzzle, from a pool of at most 96 (`TracerPool`, `tracer_test`)
+- [x] **Weapon models.** Original low-poly M16A2, AKM, SMAW and RPG-7 (`WeaponModel`). A first-person viewmodel on the camera (kick, reload lower-and-raise, raise on a switch, muzzle flash, tracers start at its muzzle) and the same model carried by every soldier, so enemies are seen holding rifles and launchers (`weapon_model_test`). Open: play-test the viewmodel position and size; it can poke through walls
 - [x] **Squads.** Bots form squads of up to four per team and move in formation (file, wedge, diamond) behind a leader (`BotSquad`, `squad_test`)
 - [x] **Fan out, bound and overwatch.** On contact the squad spreads into a line and advances by fire and manoeuvre: half bound to cover while the rest shoot, then swap. Inside 35 m everyone charges
 - [x] **Suppression.** Near misses and hits build a 0..1 value that decays, faster in cover. Suppressed bots aim worse, burst shorter and pause longer (`Suppression`, `suppression_test`)
