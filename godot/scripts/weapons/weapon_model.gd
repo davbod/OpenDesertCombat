@@ -48,11 +48,24 @@ static func view_rest(weapon_id: StringName) -> Transform3D:
 	return Transform3D(Basis.from_euler(euler).scaled(Vector3.ONE * scale_by), pos)
 
 
-## Where a soldier carries it, in the frame of the carry pivot (chest height): rifles across the
-## chest at the right, launchers on the shoulder.
+## Where a soldier carries it, in the frame of the carry pivot (SoldierModel.CARRY_Y, shoulder
+## height): rifles at the chest with the butt in the right shoulder, launchers on the right shoulder.
 static func carry_rest(weapon_id: StringName) -> Transform3D:
-	var pos := Vector3(0.2, 0.2, -0.05) if is_launcher(weapon_id) else Vector3(0.17, -0.02, -0.18)
+	var pos := Vector3(0.2, 0.03, -0.25) if is_launcher(weapon_id) else Vector3(0.12, 0.0, -0.36)
 	return Transform3D(Basis.IDENTITY, pos)
+
+
+## Where the two hands go on the weapon, in the frame of the weapon model: [right, left]. The
+## right hand takes the pistol grip, the left the handguard, the fore grip or the tube.
+static func carry_grips(weapon_id: StringName) -> Array[Vector3]:
+	match weapon_id:
+		&"akm":
+			return [Vector3(0.0, -0.1, 0.09), Vector3(0.0, 0.0, -0.2)]
+		&"smaw":
+			return [Vector3(0.0, -0.1, -0.05), Vector3(0.0, -0.06, -0.2)]
+		&"rpg7":
+			return [Vector3(0.0, -0.09, 0.04), Vector3(0.0, -0.075, -0.18)]
+	return [Vector3(0.0, -0.12, 0.075), Vector3(0.0, -0.04, -0.17)]
 
 
 ## Sets shadows off and the render layers on every mesh under `node`.

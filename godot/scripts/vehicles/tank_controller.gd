@@ -17,9 +17,10 @@ var vehicle_name: String = "Main Battle Tank"
 ## The gunner's eye sits SIGHT_OFFSET to the right of the barrel axis and a little above it, so the
 ## (thin) barrel is off to one side of the crosshair instead of covering it.
 const SIGHT_OFFSET: float = 0.8  ## m right of the barrel axis
-const SIGHT_HEIGHT: float = 0.4  ## m above the barrel axis
+const SIGHT_HEIGHT: float = 0.8  ## m above the barrel axis: clear of the turret roof, so it never blocks the view down
+const SIGHT_Z: float = -1.4  ## m, hull-frame: near the turret front (roof ends at -2.0), so only a steep look-down meets the roof
 const BARREL_AXIS_Y: float = 1.1  ## m, hull-frame height of the barrel pivot at rest
-var seat_positions: Array[Vector3] = [Vector3(SIGHT_OFFSET, BARREL_AXIS_Y + SIGHT_HEIGHT, -0.4)]
+var seat_positions: Array[Vector3] = [Vector3(SIGHT_OFFSET, BARREL_AXIS_Y + SIGHT_HEIGHT, SIGHT_Z)]
 var chase_camera_offset: Vector3 = Vector3(SIGHT_OFFSET, 3.5, 9.0)
 var is_occupied: bool = false
 var team: int = Teams.NONE  ## Crew's team while occupied, NONE when empty

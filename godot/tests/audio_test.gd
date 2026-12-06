@@ -127,7 +127,7 @@ func _test_rifle_shots_short() -> void:
 	print("\n-- Rifle shots are short, faded out, and still peak near -1 dBFS; footsteps are trimmed")
 	for id: StringName in [Sfx.RIFLE_M16A2, &"rifle_akm"]:
 		for stream: AudioStream in SoundBank.streams(id):
-			_check(stream.get_length() <= 0.76 and stream.get_length() >= 0.5, "%s shot is about 0.75 s (%.3f)" % [id, stream.get_length()])
+			_check(stream.get_length() <= 0.31 and stream.get_length() >= 0.25, "%s shot is about 0.3 s (%.3f)" % [id, stream.get_length()])
 		for path in SoundBank.paths_of(id):
 			var peak := _raw_peak(path)
 			_check(peak > 0.85 and peak < 0.9999, "%s peaks near -1 dBFS (%.3f)" % [path, peak])

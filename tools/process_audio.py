@@ -11,7 +11,7 @@ named <sound>_v<N>.wav) and writes godot/assets/audio/<group>/<name>_NN.wav:
   * loops: equal-power crossfade of the end into the start (250 ms) so the seam is
     continuous, peak -3 dBFS, and a 'smpl' chunk with one forward loop over the whole file
     (Godot's WAV importer turns that into loop_mode = forward)
-  * rifle shots (SHORTEN_SHOTS) are then cut to RIFLE_SHOT_LEN_S (half of the old 1.5 s, the
+  * rifle shots (SHORTEN_SHOTS) are then cut to RIFLE_SHOT_LEN_S (a fifth of the old 1.5 s, the
     crack stays at the front) with a 50 ms fade-out and re-peaked to -1 dBFS. The step only
     ever cuts down to that length, so it also runs on the processed files alone
     (--shorten-only, no drafts needed) and running it again changes nothing.
@@ -172,7 +172,7 @@ def write_wav(path, x, loop):
 # Rifle shots were 1.5 s; the owner found them terrible, so they are cut to half.
 SHORTEN_SHOTS = ["weapons/m16a2_fire_01.wav", "weapons/m16a2_fire_02.wav",
                  "weapons/akm_fire_01.wav", "weapons/akm_fire_02.wav"]
-RIFLE_SHOT_LEN_S = 0.75
+RIFLE_SHOT_LEN_S = 0.3
 SHOT_FADE_OUT_S = 0.050
 
 
