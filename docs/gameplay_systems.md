@@ -846,6 +846,13 @@ with an aim error of up to 0.8° rolled once a second so its bursts walk. With n
 drives to that range and everyone gets out; if the gunner is killed while it holds, the
 driver gets out too. Squad trips (Bots and APCs) still use the APCs no crew has.
 
+**Tank roof gun.** A bot that deploys when its team has no free vehicle to crew can take the
+empty roof gun of a crewed team tank that is near one of the team's spawns (at its base, or
+refilling at a flag); it counts toward the third of the team. It swings the 12.7 mm onto the
+nearest soldier or utility vehicle it can see within 250 m (never armour), at 90° a second
+with an aim error of up to 1.2° rolled once a second, and fires while within 0.04 rad of it.
+It sits exposed on the roof: if it is killed the tank fights on and the seat is free again.
+
 **Utility vehicle.** The driver heads for the objective flag, stops 12 m from it and gets out:
 an ordinary soldier again.
 
@@ -855,8 +862,7 @@ ends, or `crews_enabled` is switched off (everyone out where they are). `BotDire
 is the static switch for new directors; `test_base.gd` turns it off, so the other bot suites
 keep the base vehicles free.
 
-**Not done yet.** Bots in the tank's roof-gun seat (and the APC gunner's seat on a squad trip),
-the coaxial gun, bots using the launcher against armour, and a navmesh (the driver steers a straight line round what its whiskers
+**Not done yet.** Bots in the APC gunner's seat on a squad trip, the coaxial gun, bots using the launcher against armour, and a navmesh (the driver steers a straight line round what its whiskers
 see, so a large obstacle or a long wall can still defeat it; the time cap then puts everyone down).
 
 ### Suppression and cover

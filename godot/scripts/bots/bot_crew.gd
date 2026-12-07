@@ -12,6 +12,11 @@
 ## APC: a driver and, when a second bot deploys while it waits at home (up to GUNNER_WAIT), a
 ## gunner. With a gunner it holds 70 to 90 m out and the gun engages what it sees (aim_at,
 ## is_aimed, fire_gun); with none it drives to that range and everyone gets out.
+## Tank roof gun: a bot that deploys while its team has no free vehicle can take an empty roof
+## seat of a crewed tank near one of its spawns (at base, or refilling at a flag). It swings the
+## 12.7 mm onto the nearest soldier or utility vehicle it can see within ROOF_ENGAGE_RANGE (never
+## armour, which a machine gun can't hurt), at ROOF_SLEW_DEG a second with an aim error rolled
+## once a second, and fires while it is on. If it dies the tank fights on without it.
 ## Utility vehicle: the bot drives to the flag and gets out there, as infantry again.
 ## Ends when the vehicle is wrecked, the crew is dead or gone, the driver gives up (stuck,
 ## flipped, out of time: everyone gets out), or the round ends.
@@ -35,6 +40,10 @@ const APC_ENGAGE_RANGE: float = 300.0
 const APC_AIM_TOLERANCE: float = 0.03  ## rad
 const APC_AIM_ERROR_DEG: float = 0.8  ## Half-angle, rolled once a second (bursts)
 const GUNNER_WAIT: float = 10.0  ## s an APC waits at home for a gunner before it sets off
+const ROOF_ENGAGE_RANGE: float = 250.0  ## m: what a bot on the tank's roof gun takes on
+const ROOF_SLEW_DEG: float = 90.0  ## deg/s the roof gunner swings the gun
+const ROOF_AIM_TOLERANCE: float = 0.04  ## rad: close enough to fire
+const ROOF_AIM_ERROR_DEG: float = 1.2  ## Half-angle, rolled once a second
 const ENGAGE_RANGE: float = 450.0  ## m: what the tank's gun takes on
 const SIGHT_MASK: int = 1  ## World: line of sight
 const AIM_ERROR_DEG: float = 0.35  ## Half-angle of the per-shot aim error
@@ -58,6 +67,8 @@ var driver: BotDriver = null
 var end_reason: String = ""
 var target: Node3D = null  ## What the gun is on (tests read it)
 var shots_fired: int = 0
+var roof_target: Node3D = null  ## What the roof gunner is on (tests read it)
+var roof_shots: int = 0
 
 var _match: MatchManager = null
 var _rng := RandomNumberGenerator.new()
@@ -69,6 +80,9 @@ var _aim_error: Vector3 = Vector3.ZERO  ## Offset at the target for the next sho
 var _standoff: float = TANK_STANDOFF_MIN
 var _wait_left: float = GUNNER_WAIT
 var _error_left: float = 0.0  ## s until an APC gunner's aim error is rolled again
+var _roof_error := Vector2.ZERO  ## Yaw and pitch offsets of the roof gunner's aim, rad
+var _roof_error_left: float = 0.0
+var _roof_think_left: float = 0.0
 
 
 func _init(for_vehicle: RigidBody3D = null, crew_team: int = Teams.NONE, match_mgr: MatchManager = null,
@@ -117,6 +131,20 @@ func wants_gunner() -> bool:
 	return phase == Phase.WAITING and is_apc() and (vehicle as ApcController).occupants[ApcController.SEAT_GUNNER] == null
 
 
+## A crewed tank with nobody on the roof gun: a deploying bot can take it (the director checks
+## the tank is near one of the team's spawns).
+func wants_roof_gunner() -> bool:
+	return phase != Phase.DONE and is_tank() and not crew.is_empty() \
+			and (vehicle as TankController).occupants[TankController.SEAT_ROOF] == null
+
+
+func _has_roof_gunner() -> bool:
+	if not is_tank():
+		return false
+	var g: Variant = (vehicle as TankController).occupants[TankController.SEAT_ROOF]
+	return g != null and g is PlayerController and (g as PlayerController).crew_of == self
+
+
 func _has_gunner() -> bool:
 	if not is_apc():
 		return false
@@ -138,14 +166,17 @@ func add(bot: PlayerController) -> bool:
 	return true
 
 
-## The driver's seat first; then an APC's gunner seat.
+## The driver's seat first; then an APC's gunner seat or a tank's roof gun.
 func _seat_for_next() -> int:
 	if is_apc():
 		var apc := vehicle as ApcController
 		if apc.occupants[ApcController.SEAT_DRIVER] == null:
 			return ApcController.SEAT_DRIVER
 		return ApcController.SEAT_GUNNER
-	return 0 if is_tank() else -1
+	if is_tank():
+		var tank := vehicle as TankController
+		return TankController.SEAT_DRIVER if tank.occupants[TankController.SEAT_DRIVER] == null else TankController.SEAT_ROOF
+	return -1
 
 
 func tick(delta: float) -> void:
@@ -184,6 +215,8 @@ func tick(delta: float) -> void:
 			_think_left = THINK_INTERVAL
 			_gunnery()
 		_fire_if_aimed()
+		if _has_roof_gunner():
+			_roof_gunnery(delta)
 	elif _has_gunner():
 		_think_left -= delta
 		if _think_left <= 0.0:
@@ -377,6 +410,39 @@ func _apc_gunnery() -> void:
 	apc.aim_at(_aim_point_for(target))
 
 
+## The tank's roof gunner: picks the nearest soldier or utility vehicle in sight now and then,
+## swings the gun toward it (slew-limited, with a wandering aim error) and fires while on it.
+func _roof_gunnery(delta: float) -> void:
+	var tank := vehicle as TankController
+	if tank.roof_muzzle == null or tank.roof_yaw_pivot == null:
+		return
+	_roof_think_left -= delta
+	if _roof_think_left <= 0.0:
+		_roof_think_left = THINK_INTERVAL
+		roof_target = _nearest_visible_enemy(tank.roof_muzzle.global_position, ROOF_ENGAGE_RANGE, true)
+	if roof_target == null or not is_instance_valid(roof_target):
+		roof_target = null
+		return
+	_roof_error_left -= delta
+	if _roof_error_left <= 0.0:
+		_roof_error_left = 1.0
+		var e := deg_to_rad(ROOF_AIM_ERROR_DEG)
+		_roof_error = Vector2(_rng.randf_range(-e, e), _rng.randf_range(-e, e))
+	var dir := _aim_point_for(roof_target) - tank.roof_yaw_pivot.global_position
+	var local := tank.turret_pivot.global_transform.basis.orthonormalized().inverse() * dir
+	var want_yaw := atan2(-local.x, -local.z) + _roof_error.x
+	var want_pitch := atan2(local.y, Vector2(local.x, local.z).length()) + _roof_error.y
+	var step := deg_to_rad(ROOF_SLEW_DEG) * delta
+	var yaw := tank.get_roof_yaw()
+	var pitch := tank.get_roof_pitch()
+	var yaw_gap := wrapf(want_yaw - yaw, -PI, PI)
+	tank.set_roof_gun(yaw + clampf(yaw_gap, -step, step), pitch + clampf(want_pitch - pitch, -step, step))
+	var on := absf(wrapf(want_yaw - tank.get_roof_yaw(), -PI, PI)) <= ROOF_AIM_TOLERANCE \
+			and absf(want_pitch - tank.get_roof_pitch()) <= ROOF_AIM_TOLERANCE
+	if on and tank.fire_roof_gun():
+		roof_shots += 1
+
+
 func _fire_if_aimed() -> void:
 	var tank := vehicle as TankController
 	if target == null or not is_instance_valid(target) or not tank.is_aimed(AIM_TOLERANCE):
@@ -404,8 +470,9 @@ func _roll_aim_error(degrees: float = AIM_ERROR_DEG) -> void:
 
 
 ## The nearest living enemy (a soldier, or the vehicle carrying one) within `reach` of `eye`
-## that the gunner can see from there (nothing solid and no thick fog in between).
-func _nearest_visible_enemy(eye: Vector3, reach: float) -> Node3D:
+## that the gunner can see from there (nothing solid and no thick fog in between). With
+## `soft_only`, soldiers and utility vehicles only (no armour).
+func _nearest_visible_enemy(eye: Vector3, reach: float, soft_only: bool = false) -> Node3D:
 	if _match == null or not is_instance_valid(_match):
 		return null
 	var space := vehicle.get_world_3d().direct_space_state
@@ -420,6 +487,8 @@ func _nearest_visible_enemy(eye: Vector3, reach: float) -> Node3D:
 		var body: Node3D = actor
 		if actor is PlayerController:
 			body = (actor as PlayerController).get_presence_body()
+		if soft_only and body is RigidBody3D and not (body is HumveeController):
+			continue
 		var aim := body.global_position + Vector3.UP * (VEHICLE_AIM_HEIGHT if body is RigidBody3D else CHEST)
 		var d := eye.distance_to(aim)
 		if d >= best_d or FogBanks.blocks_sight(vehicle, eye, aim):

@@ -232,7 +232,7 @@ func _try_crew(bot: PlayerController, p: Participant) -> bool:
 			pick = v
 			pick_spawn = sp
 	if pick == null:
-		return false
+		return _try_roof_gunner(bot, p)
 	if not match_manager.request_spawn(p, p.team, choose_kit(p.team), pick_spawn).is_empty():
 		return false
 	var crew := BotCrew.new(pick as RigidBody3D, p.team, match_manager, rng.randi())
@@ -240,6 +240,18 @@ func _try_crew(bot: PlayerController, p: Participant) -> bool:
 		crews.append(crew)
 		_vehicle_idle[pick.get_instance_id()] = 0.0
 	return true
+
+
+## No free vehicle: the bot may take the empty roof gun of a team tank near one of its spawns.
+func _try_roof_gunner(bot: PlayerController, p: Participant) -> bool:
+	for c: BotCrew in crews:
+		if c.team != p.team or not c.wants_roof_gunner():
+			continue
+		var at := _spawn_near(p.team, c.vehicle.global_position)
+		if at != null and match_manager.request_spawn(p, p.team, choose_kit(p.team), at).is_empty():
+			c.add(bot)
+			return true
+	return false
 
 
 static func _crew_rank(v: Node) -> int:
