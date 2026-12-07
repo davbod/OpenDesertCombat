@@ -478,11 +478,18 @@ anything failed and 2 on usage errors.
 ```bash
 GODOT=/path/to/godot godot/tests/run_all.sh               # all suites
 GODOT=/path/to/godot godot/tests/run_all.sh match_test    # only the named ones
+SHARD=2/3 GODOT=/path/to/godot godot/tests/run_all.sh     # the 2nd of 3 balanced parts
 ```
+
+`SHARD=I/N` splits the suites into N parts of about equal run time: longest first, each to
+the least-loaded part, from a small table of measured seconds in the script (a suite not in
+it counts as 15 s). The table only affects the balance: every suite is in exactly one part.
 
 **CI.** [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every pull
 request and every push to `master`. On `ubuntu-latest` it downloads the standard Godot
-Linux build (cached by version) and runs `run_all.sh`, with a 20 min job timeout. The
+Linux build (cached by version) and runs `run_all.sh` as three jobs side by side, one per
+shard (`SHARD=1/3` … `3/3`, each importing first; all three must pass), so a run takes about
+a third of the full suite's time (20 min timeout per job). The
 Godot version is the single `GODOT_VERSION` variable at the top of the workflow, so an
 engine upgrade is a one-line change there. Results show in the job log (one folded group
 per suite), as annotations for failing checks, and on the run's summary page.
