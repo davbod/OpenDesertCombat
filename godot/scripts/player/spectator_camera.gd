@@ -38,6 +38,7 @@ var _since_eval: float = 0.0
 
 
 func _ready() -> void:
+	far = RenderBudget.VIEW_DISTANCE
 	set_process(_active)
 	set_physics_process(_active)
 

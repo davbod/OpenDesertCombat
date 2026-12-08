@@ -36,6 +36,7 @@ func _run() -> void:
 	await _test_hull_turns_underneath()
 	_test_exit_restores_soldier_camera()
 	await _test_reenter()
+	await _test_aircraft_view()
 	_finish()
 
 
@@ -131,6 +132,33 @@ func _test_reenter() -> void:
 	_check_aligned(_flat_angle(_cam_forward(), _turret_forward()), "the camera looks along the turret after getting back in")
 	player._exit_vehicle()
 	_check(player.camera_pivot.get_parent() == player, "the camera is back on the soldier again")
+
+
+func _test_aircraft_view() -> void:
+	print("\n-- View distance: the soldier and the tank see RenderBudget.VIEW_DISTANCE, a pilot further")
+	var heli := _find("Helicopter") as HelicopterController
+	var world_env := player.camera.get_world_3d().environment
+	_check(is_equal_approx(player.camera.far, RenderBudget.VIEW_DISTANCE) and player.camera.environment == null,
+			"on foot: %.0f m and the map's haze" % RenderBudget.VIEW_DISTANCE)
+	player._enter_vehicle(tank)
+	await _ticks(2)
+	_check(is_equal_approx(player.camera.far, RenderBudget.VIEW_DISTANCE) and player.camera.environment == null,
+			"in the tank: the same")
+	player._exit_vehicle()
+	if heli == null:
+		_fail("test_desert.tscn has no Helicopter")
+		return
+	var end_before := world_env.fog_depth_end
+	player._enter_vehicle(heli)
+	await _ticks(2)
+	var air := player.camera.environment
+	_check(is_equal_approx(player.camera.far, RenderBudget.AIR_VIEW_DISTANCE) and air != null and air != world_env
+			and air.fog_depth_end > end_before and air.fog_depth_end < RenderBudget.AIR_VIEW_DISTANCE,
+			"in the helicopter: %.0f m, haze out to %.0f m on the camera's own copy" % [player.camera.far, air.fog_depth_end if air else 0.0])
+	_check(is_equal_approx(world_env.fog_depth_end, end_before), "the map's Environment is untouched")
+	player._exit_vehicle()
+	_check(is_equal_approx(player.camera.far, RenderBudget.VIEW_DISTANCE) and player.camera.environment == null,
+			"out of the helicopter: back to %.0f m" % RenderBudget.VIEW_DISTANCE)
 
 
 # --- Helpers ---

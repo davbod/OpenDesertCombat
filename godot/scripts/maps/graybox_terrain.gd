@@ -26,7 +26,15 @@ class_name GrayboxTerrain
 
 const GROUP: StringName = &"graybox_terrain"
 const OUTER_THICKNESS: float = 1.0
-const CHUNK_CELLS: int = 128  ## Cells per side of one mesh chunk (culled separately)
+const CHUNK_CELLS: int = 64  ## Cells per side of one mesh chunk (culled and detail-levelled separately)
+## Drawn detail by distance: each chunk has a mesh of every LOD_STRIDES[k]-th grid vertex, shown
+## while the camera is less than LOD_ENDS[k] m from the chunk centre (the last level runs to the
+## far plane). Level 0 is the full grid, the same triangles as the collision, so near ground is
+## exactly what wheels and feet touch. Strides must divide CHUNK_CELLS.
+const LOD_STRIDES: Array[int] = [1, 2, 4, 8]
+const LOD_ENDS: Array[float] = [250.0, 500.0, 900.0]
+const LOD_HYSTERESIS: float = 10.0  ## m past a switch distance before a chunk changes level
+const SKIRT_DEPTH: float = 2.0  ## m of skirt per stride step; hides the slits between levels
 
 @export var grid_size: int = 2049  ## Vertices per side; 2^n + 1
 @export var spacing: float = 2.0  ## Metres between vertices (8 m facets jolted vehicles at every crease)
@@ -183,16 +191,19 @@ func vertex_position(i: int, j: int) -> Vector3:
 
 # --- Building ---
 
-## Builds the ground as square chunks of CHUNK_CELLS × CHUNK_CELLS cells (one MeshInstance3D
-## each, under a `TerrainMesh` node), so the renderer culls the chunks out of view instead of
-## drawing millions of triangles at once. Normals come from the whole grid, so chunk edges match.
+## Builds the ground as square chunks of CHUNK_CELLS × CHUNK_CELLS cells under a `TerrainMesh`
+## node. Each chunk has one MeshInstance3D per detail level (`Chunk_i_j` is the full grid,
+## `Chunk_i_j_L1`.. the coarser ones), placed at the chunk centre, and the renderer shows the one
+## whose visibility range holds the camera, so no script runs per frame. The ground casts no
+## shadow: the sun shades the hills by their slope, and shadow passes over millions of triangles
+## were the largest cost on integrated graphics. Normals come from the whole grid, so chunk
+## edges match.
 func _build_mesh() -> void:
-	var n := grid_size
 	var half := get_half_extent()
 	var root := Node3D.new()
 	root.name = "TerrainMesh"
 	add_child(root)
-	var cells := n - 1
+	var cells := grid_size - 1
 	var per := mini(CHUNK_CELLS, cells)
 	var chunks := ceili(float(cells) / per)
 	for cj in range(chunks):
@@ -201,53 +212,112 @@ func _build_mesh() -> void:
 			var j0 := cj * per
 			var wi := mini(per, cells - i0)  # cells across this chunk
 			var wj := mini(per, cells - j0)
-			var side := wi + 1
-			var verts := PackedVector3Array()
-			var normals := PackedVector3Array()
-			verts.resize(side * (wj + 1))
-			normals.resize(side * (wj + 1))
-			var k := 0
-			for j in range(j0, j0 + wj + 1):
-				var z := j * spacing - half
-				var jm := maxi(j - 1, 0) * n
-				var jp := mini(j + 1, n - 1) * n
-				var row := j * n
-				for i in range(i0, i0 + wi + 1):
-					verts[k] = Vector3(i * spacing - half, heights[row + i], z)
-					var dx := heights[row + mini(i + 1, n - 1)] - heights[row + maxi(i - 1, 0)]
-					var dz := heights[jp + i] - heights[jm + i]
-					normals[k] = Vector3(-dx, 2.0 * spacing, -dz).normalized()
-					k += 1
-			var indices := PackedInt32Array()
-			indices.resize(wi * wj * 6)
-			var w := 0
-			for j in range(wj):
-				for i in range(wi):
-					var k00 := j * side + i
-					var k10 := k00 + 1
-					var k01 := k00 + side
-					var k11 := k01 + 1
-					# Same split as HeightMapShape3D: (p00, p10, p01) and (p10, p11, p01)
-					indices[w] = k00
-					indices[w + 1] = k10
-					indices[w + 2] = k01
-					indices[w + 3] = k10
-					indices[w + 4] = k11
-					indices[w + 5] = k01
-					w += 6
-			var arrays := []
-			arrays.resize(Mesh.ARRAY_MAX)
-			arrays[Mesh.ARRAY_VERTEX] = verts
-			arrays[Mesh.ARRAY_NORMAL] = normals
-			arrays[Mesh.ARRAY_INDEX] = indices
-			var mesh := ArrayMesh.new()
-			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-			if material:
-				mesh.surface_set_material(0, material)
-			var mi := MeshInstance3D.new()
-			mi.name = "Chunk_%d_%d" % [ci, cj]
-			mi.mesh = mesh
-			root.add_child(mi)
+			var centre := Vector3((i0 + wi * 0.5) * spacing - half, 0.0, (j0 + wj * 0.5) * spacing - half)
+			for level in range(LOD_STRIDES.size()):
+				var mi := MeshInstance3D.new()
+				mi.name = "Chunk_%d_%d" % [ci, cj] if level == 0 else "Chunk_%d_%d_L%d" % [ci, cj, level]
+				mi.mesh = _chunk_mesh(i0, j0, wi, wj, LOD_STRIDES[level], centre)
+				mi.position = centre
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				if level > 0:
+					mi.visibility_range_begin = LOD_ENDS[level - 1]
+					mi.visibility_range_begin_margin = LOD_HYSTERESIS
+				if level < LOD_STRIDES.size() - 1:
+					mi.visibility_range_end = LOD_ENDS[level]
+					mi.visibility_range_end_margin = LOD_HYSTERESIS
+				root.add_child(mi)
+
+
+## One chunk's ground at one detail level, in metres from `centre`: every `stride`-th grid vertex,
+## and always the chunk's last row and column, so neighbours share their edge vertices. A skirt
+## hangs from the four edges to hide the slits where a coarser neighbour's edge cuts straight
+## past this level's vertices. The mesh carries "grid_triangles" (the triangles without the skirt).
+func _chunk_mesh(i0: int, j0: int, wi: int, wj: int, stride: int, centre: Vector3) -> ArrayMesh:
+	var n := grid_size
+	var half := get_half_extent()
+	var xs := _samples(i0, wi, stride)
+	var zs := _samples(j0, wj, stride)
+	var side := xs.size()
+	var rows := zs.size()
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	verts.resize(side * rows)
+	normals.resize(side * rows)
+	var k := 0
+	for j: int in zs:
+		var z := j * spacing - half
+		var jm := maxi(j - 1, 0) * n
+		var jp := mini(j + 1, n - 1) * n
+		var row := j * n
+		for i: int in xs:
+			verts[k] = Vector3(i * spacing - half, heights[row + i], z) - centre
+			var dx := heights[row + mini(i + 1, n - 1)] - heights[row + maxi(i - 1, 0)]
+			var dz := heights[jp + i] - heights[jm + i]
+			normals[k] = Vector3(-dx, 2.0 * spacing, -dz).normalized()
+			k += 1
+	var indices := PackedInt32Array()
+	indices.resize((side - 1) * (rows - 1) * 6)
+	var w := 0
+	for j in range(rows - 1):
+		for i in range(side - 1):
+			var k00 := j * side + i
+			var k10 := k00 + 1
+			var k01 := k00 + side
+			var k11 := k01 + 1
+			# Same split as HeightMapShape3D: (p00, p10, p01) and (p10, p11, p01)
+			indices[w] = k00
+			indices[w + 1] = k10
+			indices[w + 2] = k01
+			indices[w + 3] = k10
+			indices[w + 4] = k11
+			indices[w + 5] = k01
+			w += 6
+	var grid_triangles := indices.size() / 3
+
+	# Skirts: a strip straight down from each edge, both faces, with the edge's normals so it
+	# shades like the ground beside it.
+	var drop := Vector3(0.0, SKIRT_DEPTH * stride, 0.0)
+	var edges: Array[PackedInt32Array] = [PackedInt32Array(), PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
+	for i in range(side):
+		edges[0].append(i)
+		edges[1].append((rows - 1) * side + i)
+	for j in range(rows):
+		edges[2].append(j * side)
+		edges[3].append(j * side + side - 1)
+	for edge: PackedInt32Array in edges:
+		var base := verts.size()
+		for v: int in edge:
+			verts.append(verts[v] - drop)
+			normals.append(normals[v])
+		for t in range(edge.size() - 1):
+			var a := edge[t]
+			var b := edge[t + 1]
+			var a2 := base + t
+			var b2 := base + t + 1
+			indices.append_array(PackedInt32Array([a, b, a2, b, b2, a2, a, a2, b, b, a2, b2]))
+
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	if material:
+		mesh.surface_set_material(0, material)
+	mesh.set_meta(&"grid_triangles", grid_triangles)
+	return mesh
+
+
+## Grid indices from `start` across `cells` cells every `stride`, always ending at start + cells.
+static func _samples(start: int, cells: int, stride: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var o := 0
+	while o < cells:
+		out.append(start + o)
+		o += stride
+	out.append(start + cells)
+	return out
 
 
 ## World position of grid vertex (i, j) as the generated mesh draws it (read back from its

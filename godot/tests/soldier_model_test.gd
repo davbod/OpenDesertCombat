@@ -96,6 +96,21 @@ func _test_gear() -> void:
 	var patch_u := (assault.find_child("ShoulderPatch", true, false) as MeshInstance3D).material_override as StandardMaterial3D
 	var patch_o := (opfor.find_child("ShoulderPatch", true, false) as MeshInstance3D).material_override as StandardMaterial3D
 	_check(patch_u.albedo_color == Teams.color_of(Teams.USMC) and patch_o.albedo_color == Teams.color_of(Teams.OPFOR), "the patch carries the team colour")
+	# Distance model: small parts drop out past DETAIL_RANGE; the body, the gear and the patch stay
+	var detail := 0
+	var always := 0
+	var patch_always := true
+	for m: Node3D in [assault, engineer, medic, sniper]:
+		for node: Node in m.find_children("*", "MeshInstance3D", true, false):
+			var mi := node as MeshInstance3D
+			if is_zero_approx(mi.visibility_range_end):
+				always += 1
+			elif is_equal_approx(mi.visibility_range_end, SoldierModel.DETAIL_RANGE):
+				detail += 1
+		var patch := m.find_child("ShoulderPatch", true, false) as MeshInstance3D
+		patch_always = patch_always and is_zero_approx(patch.visibility_range_end)
+	_check(detail >= 20 and always >= 30 and patch_always and is_zero_approx((assault.find_child("Torso", true, false) as MeshInstance3D).visibility_range_end),
+			"%d small parts drop out past %.0f m, %d parts (torso, patch included) always draw" % [detail, SoldierModel.DETAIL_RANGE, always])
 	for m: Node3D in [assault, engineer, medic, sniper, opfor]:
 		m.free()
 
