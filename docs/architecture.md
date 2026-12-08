@@ -97,8 +97,8 @@ The test map:
 
 ```
 TestDesertMap (Node3D — test_desert.gd)
-├── WorldEnvironment          ProceduralSkyMaterial, Filmic tonemap, SSAO, distance fog
-├── Sun                       DirectionalLight3D with shadow cascades
+├── WorldEnvironment          ProceduralSkyMaterial, Filmic tonemap, depth fog 300–1,150 m over the sky too (RenderBudget)
+├── Sun                       DirectionalLight3D, 2 shadow splits out to 150 m
 ├── Ground                    StaticBody3D — 8000×8000 m flat box, desert_terrain.gdshader
 ├── Helipad / Runway          StaticBody3D — 18×18 m pad, 900 m runway at x = 300
 ├── Bunker1 / Bunker2         StaticBody3D cover blocks (12×8×12 m)
@@ -162,7 +162,7 @@ ground and props are generated at load from short, hand-tunable settings in the 
 GrayboxDesertMap (Node3D — graybox_desert.gd)
 ├── WorldEnvironment / Sun
 ├── Terrain                   StaticBody3D — GrayboxTerrain: hills / ridges / wadis + flat pads
-│   ├── TerrainMesh           (generated) 16 × 16 chunk MeshInstance3Ds of 128 × 128 cells (culled separately), 2049×2049 vertices 2 m apart, desert_terrain.gdshader
+│   ├── TerrainMesh           (generated) 32 × 32 chunks of 64 × 64 cells, 4 MeshInstance3Ds each (every 1st / 2nd / 4th / 8th vertex, switched by visibility range at 250 / 500 / 900 m, skirts, no shadows), 2049×2049 vertices 2 m apart, desert_terrain.gdshader
 │   ├── TerrainCollision      (generated) HeightMapShape3D, scaled ×8, same heights and triangles
 │   └── OuterGround*          (generated) flat slabs from the grid edge out to 8 km
 ├── HelipadUSMC / HelipadOPFOR / Runway   StaticBody3D slabs on flat pads

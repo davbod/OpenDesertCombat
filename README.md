@@ -392,7 +392,7 @@ and [Contributing](CONTRIBUTING.md#adding-a-sound).
 |---|---|---|
 | Engine | Godot 4.7.2 (MIT) | |
 | Physics | Jolt (Godot's built-in `"Jolt Physics"`) | 60 ticks/s |
-| Renderer | Forward+ | Vulkan on Linux/Windows, Metal on macOS; MSAA 2× |
+| Renderer | Forward+ | Vulkan on Linux/Windows, Metal on macOS; FXAA, no SSAO; 1.2 km view in depth fog (2 km for pilots), terrain detail by distance (`RenderBudget`) |
 | Language | GDScript | Typed; untyped declarations are errors |
 | Platforms | Linux `x86_64` first | Developed on macOS and Linux; the release workflow builds Linux, Windows and macOS on version tags (none tagged yet) |
 

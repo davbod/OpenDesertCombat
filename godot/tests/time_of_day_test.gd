@@ -64,7 +64,8 @@ func _test_map(path: String, label: String) -> void:
 	_check(env.ambient_light_source == Environment.AMBIENT_SOURCE_COLOR and env.ambient_light_energy >= 0.5,
 			"ambient is a colour at energy %.2f" % env.ambient_light_energy)
 	_check(sun.light_energy >= 0.15 and sun.light_energy <= 0.4 and sun.shadow_enabled, "the sun is a dim moon with shadows (%.2f)" % sun.light_energy)
-	_check(env.fog_enabled and is_equal_approx(env.fog_density, EnvironmentTimeOfDay.NIGHT_FOG_DENSITY), "fog is denser")
+	_check(RenderBudget.environment_ok(env) and env.fog_depth_end < day_env.fog_depth_end,
+			"the haze closes in (%.0f m, day %.0f m)" % [env.fog_depth_end, day_env.fog_depth_end])
 
 	_load_map(path, MatchSettings.new())
 	await _ticks(2)

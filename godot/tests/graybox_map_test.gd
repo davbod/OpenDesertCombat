@@ -49,6 +49,7 @@ func _run() -> void:
 	await _test_vehicle_spawns()
 	_test_map_area()
 	_test_terrain()
+	_test_render_budget()
 	_test_structures()
 	_test_overview()
 	_test_deploy_spawns()
@@ -238,13 +239,52 @@ func _test_terrain() -> void:
 	var cells := terrain.grid_size - 1
 	var per := mini(GrayboxTerrain.CHUNK_CELLS, cells)
 	var per_side := ceili(float(cells) / per)
-	var tris := 0
+	var levels := GrayboxTerrain.LOD_STRIDES.size()
+	var tris: Array[int] = []
+	tris.resize(levels)
+	tris.fill(0)
+	var shadows := 0
+	var ranges_ok := true
+	var coarse: MeshInstance3D = null
 	for c: Node in chunks:
 		var mi := c as MeshInstance3D
-		if mi and mi.mesh:
-			tris += (mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
-	_check(chunks.size() == per_side * per_side and tris == cells * cells * 2,
-			"%d × %d chunks cover %d × %d cells (%d triangles)" % [per_side, per_side, cells, cells, tris])
+		if mi == null or mi.mesh == null:
+			continue
+		var level := _lod_level(mi.name)
+		tris[level] += int(mi.mesh.get_meta(&"grid_triangles", 0))
+		if mi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			shadows += 1
+		var begin := 0.0 if level == 0 else GrayboxTerrain.LOD_ENDS[level - 1]
+		var end := 0.0 if level == levels - 1 else GrayboxTerrain.LOD_ENDS[level]
+		ranges_ok = ranges_ok and is_equal_approx(mi.visibility_range_begin, begin) and is_equal_approx(mi.visibility_range_end, end)
+		if level == levels - 1 and coarse == null and mi.name == "Chunk_%d_%d_L%d" % [per_side / 2, per_side / 2, level]:
+			coarse = mi
+	_check(chunks.size() == per_side * per_side * levels and tris[0] == cells * cells * 2,
+			"%d × %d chunks × %d detail levels cover %d × %d cells (%d triangles at full detail)" % [per_side, per_side, levels, cells, cells, tris[0]])
+	var shrinking := true
+	for level in range(1, levels):
+		var stride := GrayboxTerrain.LOD_STRIDES[level]
+		shrinking = shrinking and tris[level] == tris[0] / (stride * stride)
+	_check(shrinking, "each coarser level has 1/stride² of the triangles (%s)" % str(tris))
+	_check(ranges_ok, "the levels take over from each other at %s m, the last runs to the far plane" % str(GrayboxTerrain.LOD_ENDS))
+	_check(shadows == 0, "the ground casts no shadow (%d chunk meshes do)" % shadows)
+	if coarse:
+		# The coarsest level's vertices are grid vertices: on the ground, with a skirt below
+		var arrays := coarse.mesh.surface_get_arrays(0)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var side := per / GrayboxTerrain.LOD_STRIDES[levels - 1] + 1
+		var worst := 0.0
+		for k in range(side * side):
+			var v := coarse.global_transform * verts[k]
+			worst = maxf(worst, absf(v.y - terrain.height_at(v.x, v.z)))
+		var lowest := INF
+		for k in range(side * side, verts.size()):
+			var s := coarse.global_transform * verts[k]
+			lowest = minf(lowest, s.y - terrain.height_at(s.x, s.z))
+		_check(worst < 0.01 and verts.size() > side * side and lowest < -1.0,
+				"a coarse chunk's vertices lie on the ground (worst %.3f m) and its skirt hangs %.1f m below" % [worst, -lowest])
+	else:
+		_fail("no coarsest-level chunk in the middle of the map")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242
 	var worst_vertex := 0.0
@@ -327,6 +367,44 @@ func _test_terrain() -> void:
 
 
 # --- Buildings and cover ---
+
+# --- Render budget ---
+
+## Both maps, the player camera and the project draw to RenderBudget: depth fog into the sky
+## before the far plane, no SSAO, short two-split sun shadows, FXAA instead of MSAA.
+func _test_render_budget() -> void:
+	print("\n-- Render budget: view distance, haze, shadows, anti-aliasing")
+	for path: String in ["res://scenes/maps/graybox_desert.tscn", TEST_DESERT]:
+		var scene := (load(path) as PackedScene).instantiate()
+		var we := scene.get_node_or_null("WorldEnvironment") as WorldEnvironment
+		var sun := scene.get_node_or_null("Sun") as DirectionalLight3D
+		var env := we.environment if we else null
+		_check(RenderBudget.environment_ok(env) and is_equal_approx(env.fog_depth_begin, RenderBudget.FOG_BEGIN)
+				and is_equal_approx(env.fog_depth_end, RenderBudget.FOG_END),
+				"%s: depth fog %.0f–%.0f m, sky in the haze, no SSAO" % [path.get_file(), env.fog_depth_begin if env else 0.0, env.fog_depth_end if env else 0.0])
+		_check(sun != null and is_equal_approx(sun.directional_shadow_max_distance, RenderBudget.SHADOW_DISTANCE)
+				and sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,
+				"%s: sun shadows reach %.0f m in 2 splits" % [path.get_file(), RenderBudget.SHADOW_DISTANCE])
+		scene.free()
+	var soldier := (load("res://scenes/infantry/player.tscn") as PackedScene).instantiate()
+	var cam := soldier.find_child("Camera3D", true, false) as Camera3D
+	_check(cam != null and is_equal_approx(cam.far, RenderBudget.VIEW_DISTANCE), "the player camera sees %.0f m" % RenderBudget.VIEW_DISTANCE)
+	soldier.free()
+	var spectator := SpectatorCamera.new()
+	root.add_child(spectator)
+	_check(is_equal_approx(spectator.far, RenderBudget.VIEW_DISTANCE), "so does the spectator camera")
+	spectator.free()
+	_check(int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d", 0)) == Viewport.MSAA_DISABLED
+			and int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/screen_space_aa", 0)) == Viewport.SCREEN_SPACE_AA_FXAA,
+			"FXAA, no MSAA")
+
+
+## The detail level of a terrain chunk mesh from its name: Chunk_i_j is 0, Chunk_i_j_Lk is k.
+static func _lod_level(node_name: StringName) -> int:
+	var name_text := String(node_name)
+	var at := name_text.rfind("_L")
+	return 0 if at < 0 else int(name_text.substr(at + 2))
+
 
 func _test_structures() -> void:
 	print("\n-- Buildings and cover")

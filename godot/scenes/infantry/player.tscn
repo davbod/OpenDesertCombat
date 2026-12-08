@@ -36,7 +36,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
 [node name="Camera3D" type="Camera3D" parent="CameraPivot" unique_id=272689787]
 current = true
 fov = 80.0
-far = 2000.0
+far = 1200.0
 
 [node name="InteractionRay" type="RayCast3D" parent="CameraPivot" unique_id=1542600971]
 target_position = Vector3(0, 0, -6)
