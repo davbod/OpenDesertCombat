@@ -42,11 +42,21 @@ static func apply_view(camera: Camera3D, airborne: bool) -> void:
 	var world := camera.get_world_3d()
 	if world == null or world.environment == null:
 		return
-	var env := world.environment.duplicate() as Environment
+	camera.environment = world.environment.duplicate() as Environment
+	refresh_air_view(camera, world.environment)
+
+
+## Brings an aircraft camera's Environment copy in step with the world's (FogBanks calls it as
+## the weather changes): the same haze pushed out to AIR_VIEW_DISTANCE, the same volumetric fog.
+## Does nothing for a camera without its own copy.
+static func refresh_air_view(camera: Camera3D, world_env: Environment) -> void:
+	if camera == null or world_env == null or camera.environment == null or camera.environment == world_env:
+		return
+	var env := camera.environment
 	var stretch := AIR_VIEW_DISTANCE / VIEW_DISTANCE
-	env.fog_depth_begin *= stretch
-	env.fog_depth_end *= stretch
-	camera.environment = env
+	env.fog_depth_begin = world_env.fog_depth_begin * stretch
+	env.fog_depth_end = world_env.fog_depth_end * stretch
+	env.volumetric_fog_enabled = world_env.volumetric_fog_enabled
 
 
 ## Whether `vehicle` flies: its passengers get the aircraft view.

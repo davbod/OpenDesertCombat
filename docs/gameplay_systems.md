@@ -1054,13 +1054,15 @@ the weather, `FogBanks` draws it on the map:
   first fog arrives within about two minutes.
 - Each bank is a `FogVolume` of volumetric fog, seen from outside as a low white wall.
   Volumetric fog is on only while there are banks, and reaches 600 m from the camera. As the
-  weather thickens the map's ordinary distance fog thickens too (up to three times), and with
-  the camera inside a bank it closes in to tens of metres.
+  weather thickens the map's depth fog (the render budget's haze) closes in, to 1 / 1.6 of its
+  distances in full fog, and with the camera inside a bank it ends at about 120 m. A pilot's own
+  copy of the Environment follows it, pushed out to the 2 km view.
 - It works on a copy of the map's Environment, after the time of day: at night the banks are
   dark.
 - **Bots can't see through it.** Before a bot soldier or a bot crew's gunner sees anyone, it
   adds up the fog along the line of sight as metres of full-strength fog
-  (`FogBanks.blocks_sight`, sampled every 10 m); past 60 m (`SIGHT_FOG_METRES`) the target is
+  (`FogBanks.blocks_sight`, sampled every 10 m, only over the stretch of the line inside a
+  bank, each bank's ellipsoid clipped exactly); past 60 m (`SIGHT_FOG_METRES`) the target is
   hidden. Deep in a bank that is roughly 60 to 100 m of sight, a few metres into its thin edge
   hardly anything. A bot soldier keeps engaging a target it saw in the last 4 s
   (`ENGAGE_MEMORY`), as it does when the target ducks behind a wall.
@@ -1443,6 +1445,8 @@ swallowed everything, the sky included, by 1,150 m (curve 2: clear to the middle
 the edge of the world never shows. In a jet or helicopter the camera sees 2,000 m with the haze
 pushed out to match, on a copy of the Environment that the camera alone carries. Sun shadows
 reach 150 m in two splits (atlas 2048, soft filter very low); FXAA replaces MSAA; no SSAO.
+The fog banks' volumetric fog runs on a 48 × 48 × 32 grid (Godot's default is 64 × 64 × 64:
+2.7 times the cells, for no visible difference on banks this soft).
 Soldiers drop their small parts (boots, hands, gear details) beyond 60 m; the shoulder patch
 stays. Measured on an M2 at 5760 × 3240 looking from the USMC base across the map: 4.48 M
 primitives and 27 ms a frame before, 0.20 M and 12 ms after; from 300 m up with the pilot's

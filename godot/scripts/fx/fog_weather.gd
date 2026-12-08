@@ -107,25 +107,51 @@ func fog_at(point: Vector3) -> float:
 
 
 ## Metres of full-strength fog along the line from `a` to `b`: fog_at() summed over samples at
-## most SIGHT_SAMPLE apart (a quick check skips banks the line can't touch). Stops adding once
-## past `stop_at` (a sight check only needs to know that).
+## most SIGHT_SAMPLE apart. Only the stretch of line inside some bank is sampled (each bank's
+## ellipsoid is clipped against the line exactly), and only the banks the line crosses are asked,
+## so a sight line through clear air costs a few multiplications. Stops adding once past
+## `stop_at` (a sight check only needs to know that).
 func fog_along(a: Vector3, b: Vector3, stop_at: float = INF) -> float:
 	var length := a.distance_to(b)
 	if length < 0.01 or banks.is_empty():
 		return 0.0
-	var near := false
+	var d := b - a
+	var crossed: Array[Bank] = []
+	var lo := 1.0
+	var hi := 0.0
 	for bank: Bank in banks:
-		var reach := maxf(bank.size.x, bank.size.z) * 0.5
-		if Geometry3D.get_closest_point_to_segment(bank.position, a, b).distance_to(bank.position) < reach:
-			near = true
-			break
-	if not near:
+		# The line a + t·d (t in 0..1) against the ellipsoid, in the bank's unit-sphere space
+		var half := bank.size * 0.5
+		var o := (a - bank.position) / half
+		var dd := d / half
+		var qa := dd.dot(dd)
+		var qb := 2.0 * o.dot(dd)
+		var qc := o.dot(o) - 1.0
+		var disc := qb * qb - 4.0 * qa * qc
+		if disc <= 0.0:
+			continue
+		var root := sqrt(disc)
+		var t0 := maxf((-qb - root) / (2.0 * qa), 0.0)
+		var t1 := minf((-qb + root) / (2.0 * qa), 1.0)
+		if t1 <= t0:
+			continue
+		crossed.append(bank)
+		lo = minf(lo, t0)
+		hi = maxf(hi, t1)
+	if crossed.is_empty():
 		return 0.0
 	var steps := maxi(1, ceili(length / SIGHT_SAMPLE))
 	var step_len := length / steps
+	# The same sample points as a walk of the whole line; the ones outside every bank add nothing
+	var first := maxi(floori(lo * steps - 0.5), 0)
+	var last := mini(ceili(hi * steps - 0.5), steps - 1)
 	var total := 0.0
-	for i in range(steps):
-		total += fog_at(a.lerp(b, (i + 0.5) / steps)) * step_len
+	for i in range(first, last + 1):
+		var p := a.lerp(b, (i + 0.5) / steps)
+		var best := 0.0
+		for bank: Bank in crossed:
+			best = maxf(best, bank.depth_at(p) * bank.strength() * bank.density)
+		total += best * step_len
 		if total > stop_at:
 			break
 	return total

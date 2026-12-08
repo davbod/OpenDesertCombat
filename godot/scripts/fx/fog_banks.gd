@@ -1,8 +1,10 @@
 ## FogBanks — draws FogWeather on a map. Each bank is a FogVolume (an ellipsoid of volumetric
 ## fog with its own FogMaterial) that drifts and fades with the bank, so banks are seen from
-## outside as low white walls. Inside one, the map's ordinary depth fog thickens too, so
-## visibility drops to tens of metres even where volumetric fog runs out (it reaches
-## VOLUMETRIC_LENGTH from the camera).
+## outside as low white walls. The map's depth fog (RenderBudget) closes in as the weather turns
+## foggy, and much further with the camera inside a bank, so visibility drops to about
+## IN_BANK_FOG_END even where volumetric fog runs out (it reaches VOLUMETRIC_LENGTH from the
+## camera). A pilot's camera carries its own copy of the Environment (RenderBudget.apply_view);
+## sync() keeps that copy in step.
 ##
 ## A map adds it in _ready with FogBanks.attach(self), after EnvironmentTimeOfDay. It works on a
 ## copy of the map's Environment (the original belongs to the cached scene), and volumetric fog
@@ -13,8 +15,8 @@ extends Node3D
 
 const VOLUMETRIC_LENGTH: float = 600.0
 const BANK_FOG_DENSITY: float = 0.035  ## FogMaterial density at a bank's full strength
-const IN_BANK_DEPTH_FOG: float = 0.02  ## Extra depth-fog density with the camera deep in a bank
-const HAZE_PER_LEVEL: float = 2.0  ## Depth fog × (1 + this × level): the air thickens as fog comes
+const IN_BANK_FOG_END: float = 120.0  ## m: the depth fog's end with the camera deep in a bank
+const HAZE_PER_LEVEL: float = 0.6  ## Depth-fog distances ÷ (1 + this × level): the air thickens as fog comes
 const FOG_ALBEDO := Color(0.92, 0.92, 0.9)
 const REFRESH: float = 0.25  ## s between updates of the volumes
 const SPREAD_MARGIN: float = 300.0  ## Banks form up to the farthest flag's distance + this either side
@@ -27,7 +29,8 @@ static var seed_value: int = 0  ## Tests: a fixed seed (0: random)
 
 var weather: FogWeather
 var environment: Environment = null
-var base_fog_density: float = 0.0
+var base_fog_begin: float = 0.0  ## m: the map's depth fog with no weather
+var base_fog_end: float = 0.0
 var volumes: Dictionary = {}  ## Bank id -> FogVolume
 var camera_fog: float = 0.0  ## 0..1: how deep the camera is in fog (tests read it)
 var _refresh: float = 0.0
@@ -45,7 +48,8 @@ static func attach(map: Node3D) -> FogBanks:
 	fog.name = "FogBanks"
 	fog.environment = we.environment.duplicate(true) as Environment
 	we.environment = fog.environment
-	fog.base_fog_density = fog.environment.fog_density
+	fog.base_fog_begin = fog.environment.fog_depth_begin
+	fog.base_fog_end = fog.environment.fog_depth_end
 	fog.environment.volumetric_fog_enabled = false  # sync() turns it on while there are banks
 	fog.environment.volumetric_fog_density = 0.0  # Only the banks have volumetric fog
 	fog.environment.volumetric_fog_length = VOLUMETRIC_LENGTH
@@ -122,8 +126,10 @@ func sync() -> void:
 	environment.volumetric_fog_enabled = not weather.banks.is_empty()
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	camera_fog = weather.fog_at(cam.global_position) if cam else 0.0
-	environment.fog_density = base_fog_density * (1.0 + HAZE_PER_LEVEL * weather.level) \
-			+ IN_BANK_DEPTH_FOG * camera_fog
+	var haze := 1.0 / (1.0 + HAZE_PER_LEVEL * weather.level)
+	environment.fog_depth_begin = lerpf(base_fog_begin * haze, 0.0, camera_fog)
+	environment.fog_depth_end = lerpf(base_fog_end * haze, IN_BANK_FOG_END, camera_fog)
+	RenderBudget.refresh_air_view(cam, environment)
 
 
 func _make_volume(b: FogWeather.Bank) -> FogVolume:
