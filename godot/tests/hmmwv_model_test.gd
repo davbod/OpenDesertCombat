@@ -1,6 +1,7 @@
 ## Headless test for the utility vehicle's look (HmmwvModel): one shared body mesh in one draw
-## call, the real vehicle's proportions, the wheels' mesh matching their physics radius, the scene
-## dressed in _ready, the roof inside the collision box, and the tyres on the ground at rest.
+## call, the real vehicle's proportions (a high hood, a short windscreen, fenders clear of the
+## tyres), wheels with nothing proud of the sidewall at their physics radius, the scene dressed in
+## _ready, the roof inside the collision box, and the tyres on the ground at rest.
 ## Run with godot/tests/run_all.sh, or alone from the repository root (after an --import pass):
 ##   <godot> --headless --path godot --script res://tests/hmmwv_model_test.gd
 
@@ -40,12 +41,35 @@ func _test_meshes() -> void:
 
 	var box := body.get_aabb()
 	var ground := HmmwvModel.GROUND_Y
-	_check(absf(box.size.x - 2.3) < 0.2, "about 2.3 m wide across the fenders (%.2f)" % box.size.x)
+	_check(is_equal_approx(HmmwvModel.HALF_WIDTH * 2.0, 2.4) and box.size.x < 2.8, "2.4 m across the fenders, under 2.8 m across the mirrors (%.2f)" % box.size.x)
 	_check(box.size.z > 4.3 and box.size.z < 4.7, "about 4.5 m long (%.2f)" % box.size.z)
 	_check(box.position.y > ground + 0.3, "the frame clears the ground (%.2f m)" % (box.position.y - ground))
 	# Roof: its rear corner, clear of the ring and the gun
-	var roof := _highest_at(body, Vector2(-0.93, 0.86))
+	var roof := _highest_at(body, Vector2(-HmmwvModel.CAB_HALF, HmmwvModel._z(2.88)))
 	_check(absf(roof - ground - ROOF_HEIGHT) < 0.02, "the roof is %.2f m up (%.2f)" % [ROOF_HEIGHT, roof - ground])
+	# Hood: high and long, so the windscreen above it is short (the gun's barrel, over the middle,
+	# is left out)
+	var verts: PackedVector3Array = body.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var nose := HmmwvModel._z(-0.47)
+	var cowl := HmmwvModel._z(0.98)
+	var hood := -INF
+	var nose_top := -INF
+	for v: Vector3 in verts:
+		if absf(v.x) > 0.2 and v.z > nose - 0.01 and v.z < cowl - 0.05:
+			hood = maxf(hood, v.y - ground)
+			if v.z < nose + 0.1:
+				nose_top = maxf(nose_top, v.y - ground)
+	_check(hood > 1.30 and hood < 1.40, "the hood rises to about 1.36 m at the windscreen (%.2f)" % hood)
+	_check(nose_top > 1.0 and nose_top < 1.15, "the nose stands about 1.1 m high (%.2f)" % nose_top)
+	_check(ROOF_HEIGHT - hood < 0.55, "a short windscreen: %.2f m from hood to roof" % (ROOF_HEIGHT - hood))
+	# Fenders clear the tyres: no body corner inside a resting tyre's space
+	var in_tyre := 0
+	for v: Vector3 in verts:
+		var h := v.y - ground
+		var ax := absf(v.x)
+		if ax > 0.89 and ax < 1.21 and h < 0.95 and absf(absf(v.z) - HmmwvModel.AXLE_Z) < 0.46:
+			in_tyre += 1
+	_check(in_tyre == 0, "the fenders clear the tyres (%d body points inside)" % in_tyre)
 	# The gun stands on the ring above the roof
 	_check(box.end.y - ground > 3.0, "the antennas and the gun stand above the roof")
 
@@ -54,6 +78,7 @@ func _test_meshes() -> void:
 	_check(_triangles(wheel) <= MAX_WHEEL_TRIANGLES, "wheel triangles within budget (%d)" % _triangles(wheel))
 	var wb := wheel.get_aabb()
 	_check(absf(wb.size.x * 0.5 - 0.46) < 0.01 and absf(wb.size.z * 0.5 - 0.46) < 0.01, "the tyre's radius is the wheel's 0.46 m")
+	_check(absf(wb.size.y - 0.31) < 0.001, "nothing stands proud of the sidewalls (%.3f m across)" % wb.size.y)
 
 
 ## Highest vertex within 0.15 m of (x, z) on the body, in the mesh frame.

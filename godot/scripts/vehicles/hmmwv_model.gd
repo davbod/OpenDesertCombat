@@ -1,27 +1,35 @@
 ## HmmwvModel — the utility vehicle's look: an M1025-style armament carrier (1991 USMC) built from
 ## flat-shaded primitives in code, original geometry. The body is ONE mesh coloured per vertex
-## (one draw call, one material), and each wheel shares one tyre-and-hub mesh.
+## (one draw call, one material), and each wheel shares one tyre-and-rim mesh.
 ##
 ## Frame: the VehicleBody3D's, front -Z, driver on the left (-X). The ground sits at GROUND_Y: where
 ## it is when the vehicle stands on its springs (fully extended the tyres reach 0.14 m lower: attach
-## -0.1 m, rest length 0.22 m, radius 0.46 m), so the wheels sit in the arches. Heights below are measured
-## from the ground (`h`), so the numbers read like the real vehicle's: 1.83 m to the roof, 2.3 m
-## wide across the fender flares, wheels 3.3 m apart on the real one (2.9 m here: the physics
-## wheelbase is tuned and stays).
+## -0.1 m, rest length 0.22 m, radius 0.46 m), so the wheels sit under the fenders. Heights below
+## are measured from the ground (`h`) and read like the real vehicle's: a high, long hood (1.2 m at
+## the nose, 1.36 m at the windscreen), a short near-upright windscreen up to the 1.83 m roof, and
+## slab sides with the cab flush with the fenders. Lengths are measured from the real vehicle's
+## front axle and squeezed onto the physics wheelbase (2.9 m here, 3.3 m on the real one: see
+## _z); the overhangs keep their real length.
 
 extends RefCounted
 class_name HmmwvModel
 
 const GROUND_Y: float = -0.64
+const AXLE_Z: float = 1.45  ## Physics axles at ±AXLE_Z
+const REAL_WHEELBASE: float = 3.3
+const HALF_WIDTH: float = 1.2  ## Hood and fenders, over the tyres' outer faces (physics track 2.1 m)
+const CAB_HALF: float = 1.17  ## Doors and roof, a hair inside the fenders
 
 const PAINT := Color(0.74, 0.65, 0.45)  ## Desert tan, as before
-const PAINT_DARK := Color(0.56, 0.49, 0.34)  ## Shaded trim: seams, louvres, hubs
-const BLACK := Color(0.11, 0.11, 0.10)  ## Grille, frame, gun
+const PAINT_DARK := Color(0.56, 0.49, 0.34)  ## Shaded trim: seams, louvres, door outlines
+const BLACK := Color(0.11, 0.11, 0.10)  ## Grille, frame, bumpers, gun
 const GLASS := Color(0.07, 0.08, 0.09)
-const STEEL := Color(0.22, 0.22, 0.21)  ## Bumpers, mirrors, ring
 const LAMP := Color(0.86, 0.85, 0.74)
+const AMBER := Color(0.85, 0.45, 0.08)
 const TAIL := Color(0.62, 0.08, 0.06)
 const TYRE := Color(0.13, 0.13, 0.13)
+const RIM := Color(0.20, 0.20, 0.17)  ## Steel wheel, painted dark
+const AMMO := Color(0.30, 0.33, 0.22)
 
 static var _body: ArrayMesh = null
 static var _wheel: ArrayMesh = null
@@ -47,7 +55,8 @@ static func body() -> ArrayMesh:
 	return _body
 
 
-## The shared wheel mesh: a tyre along Y (the wheel nodes turn it onto X) with a hub each side.
+## The shared wheel mesh: a tyre along Y (the wheel nodes turn it onto X), its steel rim set into
+## each side; nothing stands proud of the sidewall.
 static func wheel() -> ArrayMesh:
 	if _wheel == null:
 		_wheel = _build_wheel()
@@ -64,71 +73,105 @@ static func material() -> StandardMaterial3D:
 
 # --- Body ---
 
+## z in the vehicle frame for d metres behind the real vehicle's front axle: the wheelbase is
+## squeezed onto the physics axles, the overhangs in front and behind keep their real length.
+static func _z(d: float) -> float:
+	if d <= 0.0:
+		return -AXLE_Z + d
+	if d >= REAL_WHEELBASE:
+		return AXLE_Z + (d - REAL_WHEELBASE)
+	return -AXLE_Z + d * (2.0 * AXLE_Z / REAL_WHEELBASE)
+
+
 static func _build_body() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	# Hood and front fenders: one wide slab over the wheels, the engine bay narrower between them
-	_prism(st, [Vector2(-2.15, 0.95), Vector2(-2.15, 1.00), Vector2(-0.62, 1.13), Vector2(-0.62, 0.95)], 1.15, PAINT)
-	_box(st, Vector3(0.0, 0.0, -1.385), 0.78, 0.55, 0.95, 1.53, PAINT)
-	# Cab: the door section reaches down to the rocker; raked windscreen, flat roof
-	_prism(st, [Vector2(-0.62, 0.45), Vector2(-0.62, 1.13), Vector2(-0.47, 1.83), Vector2(0.86, 1.83), Vector2(0.86, 0.45)], 0.93, PAINT)
-	# Rear shell (hardtop): sloped deck down to the tail, fender flares over the rear wheels
-	_prism(st, [Vector2(0.86, 0.95), Vector2(0.86, 1.83), Vector2(1.05, 1.83), Vector2(2.12, 1.32), Vector2(2.12, 0.95)], 0.93, PAINT)
-	_box(st, Vector3(0.0, 0.0, 1.49), 1.15, 0.95, 1.03, 1.26, PAINT)
-	_box(st, Vector3(0.0, 0.0, 1.49), 0.78, 0.55, 0.95, 1.26, PAINT)
-	# Frame and rocker step
-	_box(st, Vector3(0.0, 0.0, 0.0), 0.70, 0.40, 0.56, 3.9, BLACK)
-	_box(st, Vector3(0.0, 0.0, 0.12), 0.97, 0.42, 0.50, 1.48, STEEL)
+	var nose := _z(-0.47)  # grille face
+	var cowl := _z(0.98)  # windscreen base
+	var screen_top := _z(1.07)
+	var shell := _z(2.88)  # the roof ends, the rear deck slopes down
+	var tail := _z(4.15)
+	var arch_f := -AXLE_Z + 0.50  # just behind the front tyre
+	var arch_r := AXLE_Z - 0.50  # just ahead of the rear tyre
 
-	# Windscreen: two panes on the raked face, just proud of it
-	var a := Vector2(-0.62, 1.13)
-	var b := Vector2(-0.47, 1.83)
-	for side: float in [-1.0, 1.0]:
-		_slanted_pane(st, a, b, 0.10, 0.92, side * 0.06, side * 0.86, GLASS)
-	# Side windows (front and rear doors), door seams, mirrors
-	for side: float in [-1.0, 1.0]:
-		var x := side * 0.935
-		_panel(st, x, side, -0.42, 0.10, 1.32, 1.72, GLASS)
-		_panel(st, x, side, 0.24, 0.80, 1.32, 1.72, GLASS)
-		_panel(st, x, side, 0.12, 0.15, 0.50, 1.80, PAINT_DARK)
-		_panel(st, x, side, 0.85, 0.88, 0.50, 1.80, PAINT_DARK)
-		_panel(st, x, side, -0.60, 0.85, 1.08, 1.10, PAINT_DARK)  # belt line
-		_box(st, Vector3(side * 1.03, 0.0, -0.56), 0.04, 1.30, 1.34, 0.04, STEEL)  # mirror arm
-		_box(st, Vector3(side * 1.08, 0.0, -0.56), 0.03, 1.26, 1.50, 0.16, STEEL)  # mirror
+	# Hood and front fenders: one slab the full width over the tyres, the nose sloping down to the
+	# grille. Below it, between the tyres, the engine bay reaches down to the bumper.
+	_prism(st, [Vector2(nose, 0.98), Vector2(nose, 1.08), Vector2(nose + 0.20, 1.20), Vector2(cowl, 1.36), Vector2(cowl, 0.98)], HALF_WIDTH, PAINT)
+	_prism(st, [Vector2(nose, 0.58), Vector2(nose, 0.98), Vector2(cowl, 0.98), Vector2(cowl, 0.58)], 0.84, PAINT)
+	# Cab: slab door sides down to the rocker, a short upright windscreen, a flat roof; the lower
+	# rear corner steps up over the rear tyre
+	_prism(st, [Vector2(cowl, 0.50), Vector2(cowl, 1.36), Vector2(screen_top, 1.83), Vector2(shell, 1.83),
+		Vector2(shell, 0.98), Vector2(arch_r, 0.50)], CAB_HALF, PAINT)
+	# The cab's lower front, between the front tyre and the door
+	_prism(st, [Vector2(arch_f, 0.50), Vector2(arch_f, 0.98), Vector2(cowl, 0.98), Vector2(cowl, 0.50)], CAB_HALF, PAINT)
+	# Rear shell: the roof slopes down to the tail over the rear fenders; the cargo bed between the
+	# tyres below it
+	_prism(st, [Vector2(shell, 0.98), Vector2(shell, 1.83), Vector2(shell + 0.12, 1.83), Vector2(tail, 1.22), Vector2(tail, 0.98)], HALF_WIDTH, PAINT)
+	_prism(st, [Vector2(arch_r, 0.58), Vector2(arch_r, 0.98), Vector2(tail, 0.98), Vector2(tail, 0.58)], 0.84, PAINT)
+	# Frame rails
+	_box(st, Vector3(0.0, 0.0, (nose + tail) * 0.5), 0.62, 0.40, 0.58, tail - nose, BLACK)
 
-	# Front: grille with slats, headlights, bumper; louvres on the hood
-	_box(st, Vector3(0.0, 0.0, -2.16), 0.42, 0.66, 0.97, 0.02, BLACK)
-	for i in range(7):
-		_box(st, Vector3(-0.33 + 0.11 * i, 0.0, -2.175), 0.018, 0.68, 0.95, 0.01, PAINT_DARK)
+	# Windscreen: two panes on the upright face
+	var a := Vector2(cowl, 1.36)
+	var b := Vector2(screen_top, 1.83)
 	for side: float in [-1.0, 1.0]:
-		_box(st, Vector3(side * 0.62, 0.0, -2.165), 0.08, 0.77, 0.93, 0.03, LAMP)
-		_box(st, Vector3(side * 0.90, 0.0, -2.165), 0.05, 0.90, 0.96, 0.03, Color(0.85, 0.45, 0.08))
-	_box(st, Vector3(0.0, 0.0, -2.215), 1.02, 0.50, 0.64, 0.13, STEEL)
-	_box(st, Vector3(-0.38, 0.0, -1.68), 0.22, 1.055, 1.075, 0.55, PAINT_DARK)
+		_slanted_pane(st, a, b, 0.12, 0.90, side * 0.07, side * 1.06, GLASS)
 
-	# Rear: bumper, tail lights
-	_box(st, Vector3(0.0, 0.0, 2.185), 0.96, 0.54, 0.66, 0.13, STEEL)
+	# Sides: door windows, door seams, a belt line, mirrors on the cowl
+	var door_f := _z(1.05)
+	var door_m := _z(1.90)
+	var door_r := AXLE_Z - 0.52  # the rear door ends ahead of the rear wheel arch
 	for side: float in [-1.0, 1.0]:
-		_box(st, Vector3(side * 0.78, 0.0, 2.13), 0.07, 0.82, 0.96, 0.02, TAIL)
+		var x := side * CAB_HALF
+		_panel(st, x, side, door_f + 0.10, door_m - 0.08, 1.42, 1.72, GLASS)
+		_panel(st, x, side, door_m + 0.08, door_r - 0.10, 1.42, 1.72, GLASS)
+		for dz: float in [door_f, door_m, door_r]:
+			_panel(st, x, side, dz - 0.015, dz + 0.015, 0.52, 1.80, PAINT_DARK)
+		_panel(st, x, side, door_f, door_r, 1.33, 1.35, PAINT_DARK)
+		_panel(st, x, side, door_f, door_r, 0.50, 0.53, PAINT_DARK)
+		_box(st, Vector3(side * 1.22, 0.0, cowl + 0.06), 0.05, 1.46, 1.49, 0.03, BLACK)  # mirror arm
+		_box(st, Vector3(side * 1.30, 0.0, cowl + 0.06), 0.07, 1.36, 1.62, 0.03, BLACK)  # mirror
+
+	# Hood: the dark louvred panel ahead of the windscreen
+	_hood_strip(st, nose + 0.20, 1.20, cowl, 1.36, -0.95, -0.35, 0.55, 0.92, PAINT_DARK)
+
+	# Front face: the grille between the headlights, turn lights outboard, the bumper below
+	var face := nose - 0.006
+	_face(st, face, -0.42, 0.42, 0.66, 1.02, BLACK)
+	for i in range(8):
+		var gx := -0.37 + 0.105 * i
+		_face(st, face - 0.004, gx - 0.02, gx + 0.02, 0.68, 1.00, PAINT_DARK)
+	for side: float in [-1.0, 1.0]:
+		_face(st, face, side * 0.50, side * 0.66, 0.76, 0.92, LAMP)
+		_face(st, face, side * 0.92, side * 1.02, 0.92, 1.00, AMBER)
+	_box(st, Vector3(0.0, 0.0, nose - 0.08), 1.08, 0.44, 0.60, 0.16, BLACK)
+
+	# Rear: the cargo door outline, tail lights, the bumper
+	var back := tail + 0.006
+	_face(st, back, -0.70, 0.70, 0.66, 1.18, PAINT_DARK)
+	_face(st, back + 0.004, -0.66, 0.66, 0.70, 1.14, PAINT)
+	for side: float in [-1.0, 1.0]:
+		_face(st, back, side * 0.86, side * 1.04, 0.96, 1.08, TAIL)
+	_box(st, Vector3(0.0, 0.0, tail + 0.07), 1.0, 0.46, 0.60, 0.14, BLACK)
 
 	# Roof: ring mount with a heavy machine gun on its pintle (1991: no gunner's shield)
-	var ring := Vector3(0.0, 1.83, 0.28)
+	var ring_z := _z(2.15)
 	for i in range(14):
 		var ang := TAU * i / 14.0
-		var c := ring + Vector3(cos(ang), 0.0, sin(ang)) * 0.56
-		_box_rot(st, Vector3(c.x, 0.0, c.z), Vector2(0.06, 0.26), 1.83, 1.93, ang, STEEL)
-	var pintle := ring + Vector3(0.0, 0.0, -0.56)
-	_cylinder_y(st, Vector3(pintle.x, 0.0, pintle.z), 0.035, 1.93, 2.32, 8, BLACK)
-	_box(st, Vector3(0.0, 0.0, pintle.z + 0.05), 0.10, 2.28, 2.46, 0.62, BLACK)  # receiver
-	_box(st, Vector3(0.0, 0.0, pintle.z + 0.40), 0.05, 2.30, 2.40, 0.08, BLACK)  # spade grips
-	_cylinder_z(st, Vector3(0.0, GROUND_Y + 2.38, pintle.z - 1.31), 0.035, 1.05, 8, BLACK)  # barrel
-	_cylinder_z(st, Vector3(0.0, GROUND_Y + 2.38, pintle.z - 0.62), 0.055, 0.36, 8, BLACK)  # barrel jacket
-	_box(st, Vector3(-0.16, 0.0, pintle.z + 0.02), 0.06, 2.24, 2.42, 0.30, Color(0.30, 0.33, 0.22))  # ammo can
+		var c := Vector3(cos(ang) * 0.52, 0.0, ring_z + sin(ang) * 0.52)
+		_box_rot(st, c, Vector2(0.06, 0.25), 1.83, 1.92, ang, BLACK)
+	var pz := ring_z - 0.52
+	_cylinder_y(st, Vector3(0.0, 0.0, pz), 0.035, 1.92, 2.30, 8, BLACK)
+	_box(st, Vector3(0.0, 0.0, pz + 0.05), 0.10, 2.26, 2.44, 0.62, BLACK)  # receiver
+	_box(st, Vector3(0.0, 0.0, pz + 0.40), 0.05, 2.28, 2.38, 0.08, BLACK)  # spade grips
+	_cylinder_z(st, Vector3(0.0, GROUND_Y + 2.36, pz - 1.31), 0.035, 1.05, 8, BLACK)  # barrel
+	_cylinder_z(st, Vector3(0.0, GROUND_Y + 2.36, pz - 0.62), 0.055, 0.36, 8, BLACK)  # barrel jacket
+	_box(st, Vector3(-0.16, 0.0, pz + 0.02), 0.06, 2.22, 2.40, 0.30, AMMO)  # ammo can
 
 	# Whip antennas at the rear corners
 	for side: float in [-1.0, 1.0]:
-		_cylinder_y(st, Vector3(side * 0.86, 0.0, 2.0), 0.012, 1.35, 3.6, 5, BLACK)
+		_cylinder_y(st, Vector3(side * 1.0, 0.0, tail - 0.25), 0.012, 1.25, 3.5, 5, BLACK)
 
 	var mesh := st.commit()
 	mesh.surface_set_material(0, material())
@@ -142,14 +185,15 @@ static func _build_wheel() -> ArrayMesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var r := 0.46
 	var w := 0.31
-	_ring_y(st, r, -w * 0.5, w * 0.5, 18, TYRE, true)
+	var rim := 0.27  # the steel rim's radius, inside the sidewall
+	var dish := 0.05  # how far the rim sits in from the sidewall
+	_ring_y(st, r, -w * 0.5, w * 0.5, 20, TYRE, true)  # tread
 	for s: float in [-1.0, 1.0]:
-		_disk_y(st, s * w * 0.5, r * 0.98, 18, TYRE, s)  # sidewall
-		_disk_y(st, s * (w * 0.5 + 0.015), 0.25, 12, PAINT_DARK, s)  # hub
-		_ring_y(st, 0.25, s * w * 0.5, s * (w * 0.5 + 0.015), 12, PAINT_DARK, true)
-		for i in range(8):  # wheel nuts
-			var ang := TAU * i / 8.0
-			_box_local(st, Vector3(cos(ang) * 0.15, s * (w * 0.5 + 0.022), sin(ang) * 0.15), Vector3(0.025, 0.014, 0.025), BLACK)
+		var side_face := s * w * 0.5
+		_annulus_y(st, side_face, rim, r, 20, TYRE, s)  # sidewall
+		_ring_y(st, rim, side_face - s * dish, side_face, 20, TYRE, false)  # the lip down into the dish
+		_disk_y(st, side_face - s * dish, rim, 20, RIM, s)  # rim face, set in
+		_annulus_y(st, side_face - s * (dish - 0.012), 0.09, 0.12, 12, BLACK, s)  # hub ring, still set in
 	var mesh := st.commit()
 	mesh.surface_set_material(0, material())
 	return mesh
@@ -297,3 +341,29 @@ static func _disk_y(st: SurfaceTool, y: float, r: float, seg: int, col: Color, f
 		var a0 := TAU * i / seg
 		var a1 := TAU * (i + 1) / seg
 		_tri(st, Vector3(0.0, y, 0.0), Vector3(cos(a0) * r, y, sin(a0) * r), Vector3(cos(a1) * r, y, sin(a1) * r), inside, col)
+
+
+## A ring between radii r0 and r1 at height y, facing `facing` (+1 up, -1 down).
+static func _annulus_y(st: SurfaceTool, y: float, r0: float, r1: float, seg: int, col: Color, facing: float) -> void:
+	var inside := Vector3(0.0, y - facing, 0.0)
+	var up := Vector3(0.0, y, 0.0)
+	for i in range(seg):
+		var c0 := Vector3(cos(TAU * i / seg), 0.0, sin(TAU * i / seg))
+		var c1 := Vector3(cos(TAU * (i + 1) / seg), 0.0, sin(TAU * (i + 1) / seg))
+		_quad(st, up + c0 * r0, up + c1 * r0, up + c1 * r1, up + c0 * r1, inside, col)
+
+
+## A flat panel across X on the front (z < 0) or back face at z: x0..x1, ground heights h0..h1.
+static func _face(st: SurfaceTool, z: float, x0: float, x1: float, h0: float, h1: float, col: Color) -> void:
+	var inside := Vector3((x0 + x1) * 0.5, GROUND_Y + h0, z + (1.0 if z < 0.0 else -1.0))
+	_quad(st, Vector3(x0, GROUND_Y + h0, z), Vector3(x1, GROUND_Y + h0, z), Vector3(x1, GROUND_Y + h1, z), Vector3(x0, GROUND_Y + h1, z), inside, col)
+
+
+## A strip lying on the sloped hood from (z0, h0) to (z1, h1): x0..x1 across, t0..t1 along it.
+static func _hood_strip(st: SurfaceTool, z0: float, h0: float, z1: float, h1: float, x0: float, x1: float, t0: float, t1: float, col: Color) -> void:
+	var p := Vector2(z0, h0).lerp(Vector2(z1, h1), t0)
+	var q := Vector2(z0, h0).lerp(Vector2(z1, h1), t1)
+	var lift := 0.006
+	var inside := Vector3((x0 + x1) * 0.5, GROUND_Y + p.y - 1.0, p.x)
+	_quad(st, Vector3(x0, GROUND_Y + p.y + lift, p.x), Vector3(x1, GROUND_Y + p.y + lift, p.x),
+		Vector3(x1, GROUND_Y + q.y + lift, q.x), Vector3(x0, GROUND_Y + q.y + lift, q.x), inside, col)
