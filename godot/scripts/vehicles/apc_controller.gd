@@ -8,7 +8,7 @@
 ##   seat_count, occupant_changed(seat, soldier), drive(throttle, steer, brake) for the driver
 ##   seat, aim_at(point) and fire_gun() for the gunner seat.
 ## A human takes a seat with E (PlayerController -> enter_vehicle(): the first free seat, the
-## driver's first) and leaves with E; a human driver is read from the move keys and jump (brake),
+## driver's first), moves to another free seat with the number keys 1–6 (change_seat) and leaves with E; a human driver is read from the move keys and jump (brake),
 ## a human gunner turns the turret with the mouse and fires with the fire button. A seat held by
 ## anyone else (a bot, a test dummy) is driven through drive() / aim_at() / fire_gun().
 ## Only the owning team can board (owner_team). While empty the vehicle's `team` is NONE, like
@@ -180,14 +180,38 @@ func leave(soldier: Node3D) -> void:
 	occupants[seat] = null
 	if soldier.tree_exiting.is_connected(leave.bind(soldier)):
 		soldier.tree_exiting.disconnect(leave.bind(soldier))
+	_reset_seat(seat)
+	_refresh_crew()
+	occupant_changed.emit(seat, null)
+
+
+## Moves `soldier`, already aboard, to `seat` (number keys 1–6 for a person). False, and
+## nothing changes, when they are not aboard, the seat is out of range, taken or their own, or
+## the vehicle is a wreck.
+func change_seat(soldier: Node3D, seat: int) -> bool:
+	var from := seat_of(soldier)
+	if from < 0 or _wrecked or seat < 0 or seat >= seat_count or seat == from:
+		return false
+	_refresh_crew()
+	if occupants[seat] != null:
+		return false
+	occupants[from] = null
+	_reset_seat(from)
+	occupants[seat] = soldier
+	_refresh_crew()
+	occupant_changed.emit(from, null)
+	occupant_changed.emit(seat, soldier)
+	return true
+
+
+## A vacated seat lets go of its controls: the driver's pedals and wheel, the gunner's aim.
+func _reset_seat(seat: int) -> void:
 	if seat == SEAT_DRIVER:
 		_throttle = 0.0
 		_steer = 0.0
 		_brake_in = 0.0
 	if seat == SEAT_GUNNER:
 		_has_aim_point = false
-	_refresh_crew()
-	occupant_changed.emit(seat, null)
 
 
 ## Vehicle contract, called by PlayerController: the seat taken (first free), or -1 if refused.

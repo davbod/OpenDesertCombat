@@ -19,6 +19,7 @@ var reload_pressed: bool = false
 var chase_toggle_pressed: bool = false
 var fire_mode_pressed: bool = false
 var weapon_slot: int = 0  ## 0 = none, 1 = weapon_1, 2 = weapon_2
+var seat_key: int = 0  ## 0 = none, 1..6 = seat_1..seat_6 (a vehicle seat, counted from 1)
 
 
 func add_look(yaw: float, pitch: float) -> void:
@@ -40,6 +41,7 @@ func clear_edges() -> void:
 	chase_toggle_pressed = false
 	fire_mode_pressed = false
 	weapon_slot = 0
+	seat_key = 0
 
 
 ## Clears everything: input switched off, or the soldier left the world.
