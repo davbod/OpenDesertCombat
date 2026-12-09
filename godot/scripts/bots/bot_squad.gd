@@ -146,11 +146,11 @@ func is_full() -> bool:
 	return size() >= MAX_MEMBERS
 
 
-## Alive and in the tree, by slot.
+## Alive and in the tree, by slot. A member crewing a vehicle (BotCrew) is left out until it gets out.
 func living() -> Array[PlayerController]:
 	var out: Array[PlayerController] = []
 	for i in range(MAX_MEMBERS):
-		if _slot_valid(i) and _members[i].is_alive() and _members[i].is_inside_tree():
+		if _slot_valid(i) and _members[i].is_alive() and _members[i].is_inside_tree() and _members[i].crew_of == null:
 			out.append(_members[i])
 	return out
 

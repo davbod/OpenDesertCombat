@@ -594,6 +594,7 @@ Scripts: [`bot_brain.gd`](../godot/scripts/bots/bot_brain.gd),
 [`squad_order.gd`](../godot/scripts/bots/squad_order.gd),
 [`bot_transport.gd`](../godot/scripts/bots/bot_transport.gd),
 [`bot_driver.gd`](../godot/scripts/bots/bot_driver.gd),
+[`bot_crew.gd`](../godot/scripts/bots/bot_crew.gd),
 [`cover_finder.gd`](../godot/scripts/bots/cover_finder.gd),
 [`suppression.gd`](../godot/scripts/player/suppression.gd),
 [`tracer_pool.gd`](../godot/scripts/weapons/tracer_pool.gd),
@@ -605,14 +606,17 @@ Tests: [`bots_test.gd`](../godot/tests/bots_test.gd),
 [`squad_test.gd`](../godot/tests/squad_test.gd),
 [`bot_transport_test.gd`](../godot/tests/bot_transport_test.gd),
 [`bot_transport_edge_test.gd`](../godot/tests/bot_transport_edge_test.gd),
+[`bot_crew_test.gd`](../godot/tests/bot_crew_test.gd),
 [`suppression_test.gd`](../godot/tests/suppression_test.gd),
 [`cover_test.gd`](../godot/tests/cover_test.gd),
 [`tracer_test.gd`](../godot/tests/tracer_test.gd),
 [`tactics_e2e_test.gd`](../godot/tests/tactics_e2e_test.gd),
 [`controls_test.gd`](../godot/tests/controls_test.gd)
 
-Bots are infantry only: the same `player.tscn` as a human, with `is_bot` set, so they are
-ordinary match participants (registry, tickets, score, spawn rules, scoreboard row).
+Bots are the same `player.tscn` as a human, with `is_bot` set, so they are ordinary match
+participants (registry, tickets, score, spawn rules, scoreboard row). They fight on foot, ride
+APCs as a squad (Bots and APCs), and crew tanks, APCs and utility vehicles (Bot vehicle crews).
+Aircraft stay human-only.
 
 **What an individual bot does.** A bot picks the nearest living enemy straight away (re-checked every second)
 and runs at them, sprinting beyond 40 m. It turns at up to 120 °/s and shoots only with line of
@@ -623,7 +627,8 @@ runs an unstick routine (jump while pushing forward, sidestep, reverse, then a 7
 reloads when empty, or when idle at a third of a magazine or less, and always carries the
 rifle. With no enemy alive it walks to the nearest flag its team does not own (never a main
 base), so it may capture flags on the way, as any soldier would. Enemies seated in a vehicle are
-targeted. Bots board and drive APCs only as part of a squad trip (see Bots and APCs below).
+targeted. Bots board and drive APCs as part of a squad trip (see Bots and APCs below), and
+crew tanks, APCs and utility vehicles (see Bot vehicle crews).
 
 **Poor aim.** Each burst gets one random aim offset inside a cone of 3.5° (half-angle), and
 the shot is a hit only if it passes within 0.35 m of the chest. The chance of a hit on a still
@@ -801,8 +806,57 @@ APC stays where it is (the `VehicleSpawn` removes it after 60 s abandoned, as fo
 - *Respawn:* a bot that dies leaves its seat, respawns at a spawn and is an ordinary squad
   member again; it may board a later trip.
 
-**Not done yet.** Gunner bots (the gunner's seat sits empty), vehicle ammunition, bots using the
-launcher against armour, and a navmesh (the driver steers a straight line round what its whiskers
+### Bot vehicle crews
+
+A bot that deploys can take a free tank, APC or utility vehicle at its base instead of going on
+foot.
+`BotCrew` (`scripts/bots/bot_crew.gd`, one `RefCounted` per vehicle) runs it; `BotDirector` makes
+and ticks the crews; the driving is `BotDriver`, the same AI the APC trips use. The vehicles'
+own API does the rest: `drive()`, `forward_speed()`, and on the tank `aim_at()` / `is_aimed()`
+(the turret slews at 40°/s and the gun at 20°/s until the sight line is on the point) and
+`fire_cannon()`.
+
+**Who crews what.** When a dead bot may deploy again, the director looks for a vehicle that:
+- belongs to the bot's team (its `VehicleSpawn` does), is intact and has nobody aboard;
+- has stood at its spawn (within 25 m) for `crew_idle_time` (20 s) with no person within 40 m
+  and no person of that team still to deploy (on the deploy screen or waiting to respawn; a
+  person with no team yet holds every team's): a person nearby, one who just got out, or one
+  about to deploy keeps it for themselves;
+- has a team spawn point within 150 m, where the bot deploys before it boards;
+- is no APC trip's or other crew's (the two systems share one claim list).
+An APC crew still waiting at home for its gunner is filled first; then tanks, APCs and utility
+vehicles in that order. At most a third of a team's bots crew vehicles at once (`crew_share`
+0.34, rounded down). A crewman's squad leaves it out (`BotSquad.living()` skips `crew_of`) until it
+is out again. The bot's body rides at the vehicle's position, so flags and the enemy see it there.
+
+**Tank.** The driver heads for the team's objective (the nearest flag it doesn't own, else the
+nearest living enemy), re-picked every second, and stops 100 to 130 m short (seeded roll).
+After 12 s holding with nothing in sight it closes into the flag zone (8 m), where its crew
+counts for the capture. Driving or holding, every 0.25 s the gun takes the nearest enemy it
+can see within 450 m: AP at a vehicle, HE at a soldier (the other kind when one runs out), and
+never HE with a teammate within 6 m of the aim point. Each shot has an aim error of up to 0.35°
+(rolled per shot), and fires once the sight is within 0.008 rad. Out of both shells, it drives to
+the nearest zone its team holds and waits there until it has 8 of each again.
+
+**APC.** The first bot drives. The APC waits at home up to 10 s (`GUNNER_WAIT`) for a second
+bot to deploy into the gunner's seat. With a gunner it drives to 70 to 90 m from the objective
+and holds (closing into the flag zone after 12 s quiet, like the tank), and the gun takes the
+nearest enemy it can see within 300 m: `aim_at`, then `fire_gun` while `is_aimed` (0.03 rad),
+with an aim error of up to 0.8° rolled once a second so its bursts walk. With no gunner it
+drives to that range and everyone gets out; if the gunner is killed while it holds, the
+driver gets out too. Squad trips (Bots and APCs) still use the APCs no crew has.
+
+**Utility vehicle.** The driver heads for the objective flag, stops 12 m from it and gets out:
+an ordinary soldier again.
+
+**Ends.** The vehicle is wrecked (the crew dies with it), the crew is dead or gone, the driver
+gives up (stuck, flipped, out of time: everyone out on a ring beside the vehicle), the round
+ends, or `crews_enabled` is switched off (everyone out where they are). `BotDirector.crew_default`
+is the static switch for new directors; `test_base.gd` turns it off, so the other bot suites
+keep the base vehicles free.
+
+**Not done yet.** Bots in the tank's roof-gun seat (and the APC gunner's seat on a squad trip),
+the coaxial gun, bots using the launcher against armour, and a navmesh (the driver steers a straight line round what its whiskers
 see, so a large obstacle or a long wall can still defeat it; the time cap then puts everyone down).
 
 ### Suppression and cover
