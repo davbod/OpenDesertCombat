@@ -68,6 +68,8 @@ var team: int = Teams.NONE  ## Crew's team while occupied, NONE when empty
 @export var barrel_pitch_min: float = -5.0   ## degrees, below horizontal
 @export var barrel_pitch_max: float = 15.0   ## degrees, above horizontal
 @export var turret_mouse_sensitivity: float = 0.0018
+@export var turret_slew_rate: float = 40.0  ## deg/s, how fast a bot turns the turret (aim_at)
+@export var barrel_slew_rate: float = 20.0  ## deg/s, how fast a bot elevates the gun
 @export var turret_stabilized: bool = true  ## While crewed, the turret holds its world heading when the hull turns; only the mouse turns it
 
 ## --- Cannon ---
@@ -152,6 +154,11 @@ var _roof_sight_mount: Node3D = null
 var suspension: Node3D = null  ## Carries HullMesh and TurretPivot; tilted by the recoil rock
 var _rock: Vector2 = Vector2.ZERO  ## (pitch about the hull's X, roll about its Z), radians
 var _rock_rate: Vector2 = Vector2.ZERO
+var _drive_throttle: float = 0.0  ## Bot driver controls (drive())
+var _drive_steer: float = 0.0
+var _drive_brake: float = 0.0
+var _aim_point: Vector3 = Vector3.ZERO  ## Bot gunnery (aim_at())
+var _has_aim_point: bool = false
 
 @onready var turret_pivot: Node3D = $TurretPivot
 @onready var barrel_pivot: Node3D = $TurretPivot/BarrelPivot
@@ -287,6 +294,62 @@ func _refresh_crew() -> void:
 
 
 ## A soldier a person plays (input reaches the tank through Input only for them).
+## ---- Bot controls ------------------------------------------------------------
+
+## Driver controls for a bot: throttle -1..1 (forward positive), steer -1..1 (left positive, as
+## the A key), brake 0..1 (any brake: off the throttle, so the tracks brake). They hold until the
+## next call. Ignored while a person drives.
+func drive(throttle: float, steer: float, brake_amount: float = 0.0) -> void:
+	_drive_throttle = clampf(throttle, -1.0, 1.0)
+	_drive_steer = clampf(steer, -1.0, 1.0)
+	_drive_brake = clampf(brake_amount, 0.0, 1.0)
+
+
+## Speed along the nose, m/s (negative reversing).
+func forward_speed() -> float:
+	return linear_velocity.dot(-global_transform.basis.z)
+
+
+## Asks the turret and gun to slew onto a world point (a bot gunner), at turret_slew_rate and
+## barrel_slew_rate. The sight line is what's aimed (the shell flies from the muzzle to where the
+## sight line meets something), so the crosshair ends on the point. Held until clear_aim().
+## Ignored while a person drives.
+func aim_at(point: Vector3) -> void:
+	_aim_point = point
+	_has_aim_point = true
+
+
+func clear_aim() -> void:
+	_has_aim_point = false
+
+
+## True when the sight line points within `tolerance` radians of the point given to aim_at().
+func is_aimed(tolerance: float = 0.01) -> bool:
+	if not _has_aim_point or not muzzle:
+		return false
+	return (-muzzle.global_transform.basis.z).angle_to(_aim_point - get_sight_origin()) <= tolerance
+
+
+## Turns the turret and gun toward the aim point from the eye (re-solved every tick: the eye
+## moves with the turret). Runs after the stabiliser, so the two never both correct a hull turn.
+func _update_bot_aim(delta: float) -> void:
+	if not _has_aim_point or _wrecked or occupants.is_empty() or is_human(occupants[SEAT_DRIVER]):
+		return
+	var local := global_transform.basis.inverse() * (_aim_point - get_sight_origin())
+	if local.length_squared() < 0.01:
+		return
+	var yaw := atan2(-local.x, -local.z)
+	var pitch := clampf(atan2(local.y, Vector2(local.x, local.z).length()),
+			deg_to_rad(barrel_pitch_min), deg_to_rad(barrel_pitch_max))
+	var yaw_step := deg_to_rad(turret_slew_rate) * delta
+	_turret_yaw = wrapf(_turret_yaw + clampf(wrapf(yaw - _turret_yaw, -PI, PI), -yaw_step, yaw_step), -PI, PI)
+	_barrel_pitch = move_toward(_barrel_pitch, pitch, deg_to_rad(barrel_slew_rate) * delta)
+	if turret_pivot:
+		turret_pivot.rotation.y = _turret_yaw
+	if barrel_pivot:
+		barrel_pivot.rotation.x = _barrel_pitch
+
+
 static func is_human(soldier: Node3D) -> bool:
 	return soldier != null and is_instance_valid(soldier) and "is_bot" in soldier and not soldier.get("is_bot")
 
@@ -405,6 +468,10 @@ func _physics_process(delta: float) -> void:
 			steer = Input.get_axis("move_right", "move_left")
 			if Input.is_action_pressed("aim"):
 				fire_coax()
+		elif occupants[SEAT_DRIVER] != null:
+			# A bot drives through drive(); the brake is the tracks' own (off the throttle)
+			throttle = 0.0 if _drive_brake > 0.0 else _drive_throttle
+			steer = _drive_steer
 		if is_human(occupants[SEAT_ROOF]) and Input.is_action_pressed("fire"):
 			fire_roof_gun()
 		_refill(delta)
@@ -412,6 +479,7 @@ func _physics_process(delta: float) -> void:
 	_step_rock(delta)
 	var b: Basis = global_transform.basis
 	_stabilize_turret(b)
+	_update_bot_aim(delta)
 	on_ground = _tracks_on_ground(b)
 	if on_ground:
 		_apply_tracks(b, throttle, steer)
