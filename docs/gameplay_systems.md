@@ -1011,7 +1011,7 @@ reverb zones, muffling or ringing under suppression. See the [roadmap](roadmap.m
 
 ## 8d. Smoke, dust and fog
 
-All of it is visual only: no physics, no damage, and bots see through smoke and fog. Particles
+None of it has physics or does damage. Fog hides people from bots (below); smoke does not yet. Particles
 are procedural soft round sprites (a radial gradient), lit, billboarded and faded where they
 meet the ground; nothing is a texture file.
 
@@ -1052,6 +1052,12 @@ the weather, `FogBanks` draws it on the map:
   the camera inside a bank it closes in to tens of metres.
 - It works on a copy of the map's Environment, after the time of day: at night the banks are
   dark.
+- **Bots can't see through it.** Before a bot soldier or a bot crew's gunner sees anyone, it
+  adds up the fog along the line of sight as metres of full-strength fog
+  (`FogBanks.blocks_sight`, sampled every 10 m); past 60 m (`SIGHT_FOG_METRES`) the target is
+  hidden. Deep in a bank that is roughly 60 to 100 m of sight, a few metres into its thin edge
+  hardly anything. A bot soldier keeps engaging a target it saw in the last 4 s
+  (`ENGAGE_MEMORY`), as it does when the target ducks behind a wall.
 
 **Switches.** `FxPool.enabled` turns off every smoke and dust effect, `FogBanks.enabled` the
 fog weather (no settings in the UI yet). The suites run without fog (`test_base`); `fx_test`
@@ -1059,7 +1065,7 @@ turns it on.
 
 **Not done yet.** How it all looks has been checked only in headless runs, which draw nothing,
 so the sizes, colours and fog densities are first guesses for a play-test. Bots see through
-smoke and fog. Still to come: burning wrecks, rotor downwash, smoke grenades, muzzle smoke for
+smoke. Still to come: burning wrecks, rotor downwash, smoke grenades, muzzle smoke for
 the other guns.
 
 ---

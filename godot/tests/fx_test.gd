@@ -31,6 +31,7 @@ func _run() -> void:
 	await _test_dust_trails()
 	_test_weather()
 	await _test_fog_banks()
+	await _test_fog_sight()
 	await _test_switches()
 	FogBanks.seed_value = 0
 	FogBanks.start_level = -1.0
@@ -289,6 +290,54 @@ func _test_fog_banks() -> void:
 	await _ticks(2)
 	_check(fog.volumes.is_empty() and fog.get_child_count() == 0, "a bank that is gone loses its volume")
 	_check(not fog.environment.volumetric_fog_enabled, "and with no banks volumetric fog is off (it costs every frame)")
+
+
+func _test_fog_sight() -> void:
+	print("\n-- Bots can't see through a fog bank")
+	var fog := map.get_node_or_null("FogBanks") as FogBanks
+	if fog == null:
+		_fail("no fog banks")
+		return
+	fog.weather.banks.clear()
+	fog.weather.level = 0.0
+	fog.weather.target = 0.0
+	var bot := (load("res://scenes/infantry/player.tscn") as PackedScene).instantiate() as PlayerController
+	bot.is_bot = true
+	bot.name = "FogBot"
+	bot.team = Teams.USMC
+	map.add_child(bot)
+	await _ticks(2)
+	bot.spawn_at(Transform3D(Basis(), RANGE_POS + Vector3(0, 1.0, 0)), Teams.USMC, 0)
+	await _ticks(5)
+	var brain := bot.get_brain()
+	var eye := bot.camera.global_position
+	var far := RANGE_POS + Vector3(0, 1.6, -200)
+	var close := RANGE_POS + Vector3(0, 1.6, -25)
+	var side := RANGE_POS + Vector3(200, 1.6, 0)
+	_check(brain.has_line_of_sight(far) and not FogBanks.blocks_sight(bot, eye, far), "clear weather: the bot sees 200 m")
+	var bank := FogWeather.Bank.new()
+	bank.position = RANGE_POS + Vector3(0, 10, -110)
+	bank.size = Vector3(220, 60, 220)
+	bank.density = 1.0
+	bank.hold = 1000.0
+	bank.age = FogWeather.FADE_IN
+	bank.id = 9999
+	fog.weather.banks.append(bank)
+	_check(fog.weather.fog_along(eye, far) > FogBanks.SIGHT_FOG_METRES,
+			"a bank in between: %.0f m of fog on the line" % fog.weather.fog_along(eye, far))
+	_check(not brain.has_line_of_sight(far), "the bot can't see through it")
+	_check(FogBanks.blocks_sight(_find("Tank"), eye, far), "nor can a vehicle crew (the same check)")
+	_check(brain.has_line_of_sight(close), "it still sees 25 m into the thin edge (%.0f m of fog)" % fog.weather.fog_along(eye, close))
+	_check(brain.has_line_of_sight(side), "and sideways, out of the bank")
+	fog.weather.banks.clear()
+	_check(brain.has_line_of_sight(far), "the bank gone, it sees again")
+	FogBanks.enabled = false
+	fog.weather.banks.append(bank)
+	_check(not FogBanks.blocks_sight(bot, eye, far), "fog switched off: no effect on sight")
+	FogBanks.enabled = true
+	fog.weather.banks.clear()
+	bot.queue_free()
+	await _ticks(2)
 
 
 func _test_switches() -> void:

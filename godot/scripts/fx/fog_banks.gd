@@ -18,6 +18,8 @@ const HAZE_PER_LEVEL: float = 2.0  ## Depth fog × (1 + this × level): the air 
 const FOG_ALBEDO := Color(0.92, 0.92, 0.9)
 const REFRESH: float = 0.25  ## s between updates of the volumes
 const SPREAD_MARGIN: float = 300.0  ## Banks form up to the farthest flag's distance + this either side
+const SIGHT_FOG_METRES: float = 60.0  ## Bots can't see through more fog than this (see blocks_sight)
+const GROUP: StringName = &"fog_banks"
 
 static var enabled: bool = true  ## Kill-switch for the fog weather
 static var start_level: float = -1.0  ## Tests: the weather's starting level (-1: random)
@@ -67,6 +69,18 @@ static func _battlefield_centre(map: Node3D) -> Vector3:
 	return sum / count if count > 0 else map.global_position
 
 
+## True when fog hides `to` from `from`: the fog along the line, added up as metres of
+## full-strength fog, passes SIGHT_FOG_METRES. Bots ask this before they see anyone, so fog
+## hides people from bots as it hides bots from people. False when there is no fog weather.
+static func blocks_sight(context: Node, from: Vector3, to: Vector3) -> bool:
+	if not enabled or context == null or not context.is_inside_tree():
+		return false
+	var fog := context.get_tree().get_first_node_in_group(GROUP) as FogBanks
+	if fog == null or fog.weather.banks.is_empty():
+		return false
+	return fog.weather.fog_along(from, to) > SIGHT_FOG_METRES
+
+
 ## The farthest flag's distance from `centre`, across the ground.
 static func _flag_reach(map: Node3D, centre: Vector3) -> float:
 	var reach := 0.0
@@ -75,6 +89,10 @@ static func _flag_reach(map: Node3D, centre: Vector3) -> float:
 			var p := (node as Node3D).global_position
 			reach = maxf(reach, Vector2(p.x - centre.x, p.z - centre.z).length())
 	return reach
+
+
+func _enter_tree() -> void:
+	add_to_group(GROUP)
 
 
 func _process(delta: float) -> void:
