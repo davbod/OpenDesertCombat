@@ -2,8 +2,10 @@
 ## splash damage with linear falloff, a push for rigid bodies in the blast, and a flash.
 ##
 ## The body a projectile struck directly takes its direct-hit damage once and no splash on top.
-## Every hit goes through HealthComponent.take_damage() with `attacker`, so the friendly-fire
-## rule and kill credit work exactly as for any other weapon.
+## Every hit goes through Damage.deal() with `attacker`, so armour, the friendly-fire rule and
+## kill credit work exactly as for any other weapon: the direct hit is of the projectile's kind
+## (AT for rockets, HE for an HE shell) along its flight, the splash is HE from the blast centre
+## (on armour: the HE hit for that facing times the falloff).
 
 class_name Explosion
 extends RefCounted
@@ -23,15 +25,18 @@ const FLASH_RADIUS_PER_METRE: float = 0.1875  ## Flash size per metre of blast (
 ## - `attacker`: who is credited for the damage (the shooter, or a vehicle's occupant).
 ## - `direct_hit_body`: the body the projectile struck, or null. It takes `direct_damage`
 ##   (when negative: the full vehicle or infantry damage, no falloff) and no splash damage.
+## - `direct_kind` / `direction`: the direct hit's Damage.Kind and the way the projectile
+##   travelled (armour reads the facing from it).
 ## - `source`: any node in the world; gives the physics space and the scene for the flash.
 static func detonate(source: Node3D, origin: Vector3, radius: float, vehicle_damage: float,
 		infantry_damage: float, impulse: float, attacker: Node3D,
-		direct_hit_body: Object = null, direct_damage: float = -1.0) -> void:
+		direct_hit_body: Object = null, direct_damage: float = -1.0,
+		direct_kind: int = Damage.Kind.HE, direction: Vector3 = Vector3.ZERO) -> void:
 	if direct_hit_body and is_instance_valid(direct_hit_body):
 		var amount := direct_damage
 		if amount < 0.0:
 			amount = infantry_damage if is_infantry(direct_hit_body) else vehicle_damage
-		_damage(direct_hit_body, amount, attacker)
+		Damage.deal(direct_hit_body, amount, attacker, direct_kind, direction)
 
 	var params := PhysicsShapeQueryParameters3D.new()
 	var sphere := SphereShape3D.new()
@@ -52,8 +57,9 @@ static func detonate(source: Node3D, origin: Vector3, radius: float, vehicle_dam
 		if body is RigidBody3D and impulse > 0.0:
 			var dir := offset.normalized() if offset.length_squared() > 0.01 else Vector3.UP
 			(body as RigidBody3D).apply_central_impulse((dir + Vector3.UP * LIFT).normalized() * impulse * falloff)
-		if body != direct_hit_body:
-			_damage(body, (infantry_damage if is_infantry(body) else vehicle_damage) * falloff, attacker)
+		if body != direct_hit_body and falloff > 0.0:
+			Damage.deal(body, (infantry_damage if is_infantry(body) else vehicle_damage) * falloff, attacker,
+					Damage.Kind.HE, offset, falloff)
 
 	GameplayAudio.play_explosion(source, origin, radius)
 	_spawn_flash(source, origin, radius * FLASH_RADIUS_PER_METRE)
@@ -62,14 +68,6 @@ static func detonate(source: Node3D, origin: Vector3, radius: float, vehicle_dam
 ## Soldiers are on the Players layer; everything else that takes damage counts as a vehicle.
 static func is_infantry(body: Object) -> bool:
 	return body is CollisionObject3D and ((body as CollisionObject3D).collision_layer & PLAYERS_LAYER) != 0
-
-
-static func _damage(body: Object, amount: float, attacker: Node3D) -> void:
-	if not (body is Node):
-		return
-	var hc := (body as Node).find_child("HealthComponent", true, false) as HealthComponent
-	if hc:
-		hc.take_damage(amount, attacker)
 
 
 ## An expanding sphere that fades out. Placeholder until the particle pass.

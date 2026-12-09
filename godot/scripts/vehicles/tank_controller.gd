@@ -8,6 +8,9 @@
 ## with the gun.
 ## Left-click fires the main cannon (hitscan HE shell: direct hit + splash via Explosion);
 ## passengers supported via enter/exit contract.
+## Armour (ArmourProfile): rifles never hurt it, heavy rounds take 50 hits, a launcher rocket 4
+## on the front, 2 on the side, 1 up the rear or through the roof. Destroyed, it explodes: the
+## crew dies and so does everyone within DEATH_BLAST_RADIUS; the wreck cannot be boarded.
 
 extends RigidBody3D
 class_name TankController
@@ -62,6 +65,13 @@ const CANNON_HIT_MASK: int = 7  ## World (1) + Players (2) + Vehicles (4)
 @export var splash_vehicle_damage: float = 40.0  ## At the impact; falls off to 0 at splash_radius
 @export var splash_impulse: float = 15000.0
 
+## --- Armour and destruction ---
+@export var armour: ArmourProfile = preload("res://data/armour/tank.tres")
+const DEATH_BLAST_RADIUS: float = 5.0  ## m: everyone this close dies when the tank blows up
+const DEATH_BLAST_INFANTRY: float = 1000000.0  ## Lethal right up to the edge of the blast, despite the falloff
+const DEATH_BLAST_VEHICLE: float = 120.0  ## Unarmoured vehicles nearby; armour takes the HE share
+const DEATH_BLAST_IMPULSE: float = 30000.0
+
 const BRAKE_TIME: float = 0.1  ## s, time constant of the brakes below their force limit
 
 var on_ground: bool = false  ## The tracks rest on the ground
@@ -73,6 +83,7 @@ var occupant: Node3D = null  ## Driver/pilot while occupied
 var _chase_mount: Node3D = null
 var _sight_mount: Node3D = null
 var _cannon_scene: PackedScene = preload("res://scenes/weapons/cannon_shell.tscn")
+var _wrecked: bool = false
 
 @onready var turret_pivot: Node3D = $TurretPivot
 @onready var barrel_pivot: Node3D = $TurretPivot/BarrelPivot
@@ -92,6 +103,8 @@ func get_camera_mount(chase: bool) -> Node3D:
 
 
 func enter_vehicle(player: Node3D) -> int:
+	if _wrecked:
+		return -1
 	is_occupied = true
 	team = Teams.of(player)
 	occupant = player
@@ -146,6 +159,9 @@ func _ready() -> void:
 	_chase_mount = _add_camera_mount(turret_pivot, "ChaseCameraMount", turret_pivot.position)
 	_sight_mount = _add_camera_mount(barrel_pivot, "SightCameraMount",
 			turret_pivot.position + barrel_pivot.position)
+	var hc := get_node_or_null("HealthComponent") as HealthComponent
+	if hc:
+		hc.died.connect(_on_destroyed)
 
 
 ## A Node3D under `pivot` whose origin, at rest, is the hull's origin (`pivot_offset` is the
@@ -164,7 +180,7 @@ func _physics_process(delta: float) -> void:
 	# An empty tank keeps its brakes on, so it stays put (also on a slope)
 	var throttle: float = 0.0
 	var steer: float = 0.0
-	if is_occupied:
+	if is_occupied and not _wrecked:
 		throttle = Input.get_axis("move_backward", "move_forward")
 		steer = Input.get_axis("move_right", "move_left")
 
@@ -296,7 +312,7 @@ func _fire_cannon() -> void:
 	# The occupant is the attacker, for friendly fire and kill credit.
 	if result:
 		Explosion.detonate(self, hit_pos, splash_radius, splash_vehicle_damage, splash_infantry_damage,
-				splash_impulse, occupant, result.get("collider") as Object, cannon_damage)
+				splash_impulse, occupant, result.get("collider") as Object, cannon_damage, Damage.Kind.HE, forward)
 
 	# Visual tracer that stops at the impact point
 	var shell := _cannon_scene.instantiate() as CannonShell
@@ -331,3 +347,34 @@ func _spawn_muzzle_flash(pos: Vector3) -> void:
 	tween.tween_property(flash, "scale", Vector3.ONE * 2.5, 0.12)
 	tween.tween_property(mat, "albedo_color:a", 0.0, 0.12)
 	tween.chain().tween_callback(flash.queue_free)
+
+
+## ---- Destruction ---------------------------------------------------------
+
+## True once the tank has been destroyed: a wreck nobody can board or drive.
+func is_wrecked() -> bool:
+	return _wrecked
+
+
+## The hull is gone: it blows up. The crew dies through PlayerController._on_vehicle_destroyed
+## (connected when they boarded); the blast kills everyone within DEATH_BLAST_RADIUS whichever
+## team they are on, so it is credited to nobody (an attacker's teammates would be spared).
+func _on_destroyed(_attacker: Node3D) -> void:
+	if _wrecked:
+		return
+	_wrecked = true
+	_fire_cooldown = INF
+	Explosion.detonate(self, global_position + global_transform.basis.y, DEATH_BLAST_RADIUS,
+			DEATH_BLAST_VEHICLE, DEATH_BLAST_INFANTRY, DEATH_BLAST_IMPULSE, null)
+	_scorch(self)
+
+
+## Darkens every mesh of the wreck.
+func _scorch(node: Node) -> void:
+	for child in node.get_children():
+		if child is MeshInstance3D:
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Color(0.08, 0.08, 0.08)
+			mat.roughness = 1.0
+			(child as MeshInstance3D).material_override = mat
+		_scorch(child)

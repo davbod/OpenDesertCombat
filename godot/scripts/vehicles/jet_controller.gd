@@ -377,10 +377,7 @@ func _fire_gun() -> void:
 	if result:
 		var body: Object = result.get("collider")
 		GameplayAudio.play_impact(self, result.position, body, -6.0)
-		if body is Node:
-			var hc: HealthComponent = (body as Node).find_child("HealthComponent", true, false) as HealthComponent
-			if hc:
-				hc.take_damage(gun_damage, occupant if occupant else self)
+		Damage.deal(body, gun_damage, occupant if occupant else self, Damage.Kind.HEAVY, forward)  # 20 mm cannon
 
 	var tracer := _tracer_scene.instantiate() as Node3D
 	var scene_root: Node = get_tree().current_scene if get_tree().current_scene else get_tree().root

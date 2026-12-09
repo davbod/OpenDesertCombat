@@ -394,12 +394,9 @@ func _fire_rifle() -> void:
 	Sfx.play_3d(self, GameplayAudio.rifle_id(team), origin + forward * GameplayAudio.MUZZLE_OFFSET)
 	var collider: Object = result.get("collider") if result else null
 	if result:
-		# Apply the rifle's damage to any HealthComponent on the hit body
+		# The rifle's damage to whatever it hit: small arms, so armour stops it
 		var body: Object = result.get("collider")
-		if body is Node:
-			var hc: HealthComponent = (body as Node).find_child("HealthComponent", true, false) as HealthComponent
-			if hc:
-				hc.take_damage(damage, self)
+		Damage.deal(body, damage, self, Damage.Kind.SMALL_ARMS, forward)
 
 		GameplayAudio.play_impact(self, result.position, body)
 

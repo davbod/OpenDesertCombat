@@ -377,12 +377,37 @@ Signals: `damaged(amount, attacker)`, `healed(amount)`, `died(attacker)`,
 
 **Health pools:** Player 100 (kit 75–110), utility vehicle 200, jet 250, helicopter 300, APC 350, tank 500.
 
+**Armour** ([`damage.gd`](../godot/scripts/game/damage.gd),
+[`armour_profile.gd`](../godot/scripts/game/armour_profile.gd), profiles in `data/armour/`).
+Every weapon hit goes through `Damage.deal(body, amount, attacker, kind, direction)` with a
+kind: **small arms** (rifles, 7.62 mm), **heavy** (12.7 / 14.5 mm, 20–25 mm cannon: the APC
+guns, the jet cannon), **AT** (SMAW, RPG-7, helicopter rockets, bombs) or **HE** (the tank's HE
+shell, and the splash of every blast). An armoured vehicle (`armour` set: the tank and both
+APCs) ignores `amount` and takes `max_health / hits` for the kind and the facing struck, so it
+dies on exactly that many hits:
+
+| Hit by | Tank | APC |
+|---|---|---|
+| Small arms | never | never |
+| Heavy | 50 | 25 |
+| AT | front 4, side 2, rear / roof 1 | front 2, side 1, rear 1 |
+| HE (direct) | front 16, side 8, rear 4 | front 4, side 2, rear 1 |
+
+The facing comes from the way the round travelled, in the hull's frame: within 45° of head-on
+the front, within 45° of straight up the back the rear, otherwise the side; a round coming down
+at more than ≈ 50° hits the roof and counts as the rear (air beats armour). HE splash on armour
+is the HE hit for the facing (from the blast centre) times the falloff. Unarmoured bodies
+(soldiers, the utility vehicle, helicopter and jet) take `amount` as before. Crashes, a suicide
+and a crew killed with its vehicle still call `take_damage()` directly; armour ignores them.
+A destroyed tank blows up: everyone within 5 m dies, whatever their team (the blast is credited
+to nobody), and the wreck can't be boarded.
+
 **Damage sources:**
 
 | Source | Damage | Delivery | Can hit |
 |---|---|---|---|
-| Rifle | 25 per shot, every 0.11 s | Hitscan 300 m, ray mask World + Players + Vehicles | Everything; 4 hits kill a 100 hp soldier (3–5 by kit health) |
-| RPG | Direct hit: 120 to a vehicle / 80 to a soldier. Splash: the same × falloff over 8 m | `RocketProjectile`, 95 m/s, 2.5 m/s² drop, flight ray World + Players + Vehicles | Everything |
+| Rifle | 25 per shot, every 0.11 s | Hitscan 300 m, ray mask World + Players + Vehicles | Soldiers and unarmoured vehicles (small arms: not the tank or APCs); 4 hits kill a 100 hp soldier (3–5 by kit health) |
+| RPG | Direct hit: 120 to a vehicle / 80 to a soldier (AT on armour, see above). Splash: the same × falloff over 8 m | `RocketProjectile`, 95 m/s, 2.5 m/s² drop, flight ray World + Players + Vehicles | Everything |
 | Helicopter rockets | as RPG | Alternate wing pods every 0.22 s | as RPG |
 | Tank cannon (HE) | Direct hit: 250. Splash: 150 to soldiers / 40 to vehicles × falloff over 6 m | Hitscan 1,800 m, ray mask World + Players + Vehicles, every 3.5 s | Everything; kills a soldier on a direct hit or within ≈ 2 m |
 | Jet 20 mm | 18 per round, every 0.07 s | Hitscan 1.5 km, ray mask World + Players + Vehicles | Everything |
@@ -403,7 +428,7 @@ Signals: `damaged(amount, attacker)`, `healed(amount)`, `died(attacker)`,
   with several collision shapes is hit once.
 - `RigidBody3D`s in the radius are pushed away and slightly up with the same falloff:
   rockets 12,000, tank shells 15,000, bombs 60,000 N·s.
-- All damage goes through `HealthComponent.take_damage()` with the shooter as attacker, so
+- All damage goes through `Damage.deal()` (then `HealthComponent.take_damage()`) with the shooter as attacker, so
   friendly fire stays off and the shooter gets the kill. For vehicle weapons the attacker is
   the occupant: the tank passes its occupant when it fires, and a rocket or bomb takes its
   vehicle's occupant at launch. A pilot who bails out, or whose vehicle is destroyed, before
@@ -1036,7 +1061,7 @@ Script: [`tank_controller.gd`](../godot/scripts/vehicles/tank_controller.gd) ·
 Scene: [`tank.tscn`](../godot/scenes/vehicles/tank.tscn) ·
 Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
 
-`RigidBody3D`, 62,000 kg, health 500. Shown in game as "Main Battle Tank".
+`RigidBody3D`, 62,000 kg, health 500 behind tank armour (see [Armour](#7-health--damage): rifles never, heavy rounds 50 hits, a rocket 4 / 2 / 1 on the front / side / rear). Destroyed, it blows up, killing everyone within 5 m, and stays a scorched wreck nobody can board. Shown in game as "Main Battle Tank".
 
 **Tracks as forces.** The hull and track boxes have a frictionless `PhysicsMaterial`, and the
 body's damping is replaced with 0, so neither ground friction nor damping decides how the tank
@@ -1275,7 +1300,7 @@ Test: [`apc_test.gd`](../godot/tests/apc_test.gd)
 
 An 8×8 armoured personnel carrier for each side: our own low-poly models, one script. A
 `VehicleBody3D` tuned like the utility vehicle (§ 11) but heavier: 12,000 kg, centre of mass at
-(0, −0.45, 0), health 350 (three RPG hits), eight `VehicleWheel3D`s on four axles (radius 0.6 m,
+(0, −0.45, 0), health 350 (armour: two rockets on the front, one on the side or rear; rifles do nothing), eight `VehicleWheel3D`s on four axles (radius 0.6 m,
 the front axle steers, all eight drive), stiffness 14, dampers 1.0 / 4.0, `suspension_max_force`
 75,000 N (≈ 5 × a wheel's share of the weight), friction slip 1.3, roll influence 1.0.
 
