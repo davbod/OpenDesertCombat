@@ -107,8 +107,9 @@ func fog_at(point: Vector3) -> float:
 
 
 ## Metres of full-strength fog along the line from `a` to `b`: fog_at() summed over samples at
-## most SIGHT_SAMPLE apart (a quick check skips banks the line can't touch).
-func fog_along(a: Vector3, b: Vector3) -> float:
+## most SIGHT_SAMPLE apart (a quick check skips banks the line can't touch). Stops adding once
+## past `stop_at` (a sight check only needs to know that).
+func fog_along(a: Vector3, b: Vector3, stop_at: float = INF) -> float:
 	var length := a.distance_to(b)
 	if length < 0.01 or banks.is_empty():
 		return 0.0
@@ -125,6 +126,8 @@ func fog_along(a: Vector3, b: Vector3) -> float:
 	var total := 0.0
 	for i in range(steps):
 		total += fog_at(a.lerp(b, (i + 0.5) / steps)) * step_len
+		if total > stop_at:
+			break
 	return total
 
 

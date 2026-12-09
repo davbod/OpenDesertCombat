@@ -42,6 +42,7 @@ func _run() -> void:
 	await _test_humvee()
 	_release_all()
 	await _test_tank_crew()
+	await _test_roof_gunner()
 	await _test_apc_crew()
 	await _test_car_crew()
 	await _test_wreck_ends_crew()
@@ -333,6 +334,49 @@ func _test_tank_crew() -> void:
 	_check(tank.crew_count() == 0, "and the tank is empty")
 	bot.queue_free()
 	await _ticks(2)
+
+
+func _test_roof_gunner() -> void:
+	print("\n-- A bot on the tank's roof gun: soldiers, not armour")
+	var mm := _find("MatchManager") as MatchManager
+	await _place(tank, LANE + Vector3(0, 1.5, 0))
+	tank.shells = {TankController.Shell.HE: 0, TankController.Shell.AP: 0}  # Main gun silent
+	tank.set_roof_gun(0.0, 0.0)
+	var driver_bot := await _new_bot(Teams.USMC, LANE + Vector3(-8, 0, 0))
+	var crew := BotCrew.new(tank, Teams.USMC, mm, 29)
+	crew.add(driver_bot)
+	_check(crew.wants_roof_gunner(), "a crewed tank with an empty roof gun wants a gunner")
+	var gunner := await _new_bot(Teams.USMC, LANE + Vector3(-8, 0, 4))
+	_check(crew.add(gunner) and tank.occupants[TankController.SEAT_ROOF] == gunner and not crew.wants_roof_gunner(),
+			"the second bot takes the roof gun")
+	# An enemy tank close by and a soldier farther off, both to the right
+	var opfor_tank := _find("OPFORTank") as TankController
+	var opfor_home := opfor_tank.global_transform  # The director test needs it back at its spawn
+	await _place(opfor_tank, LANE + Vector3(35, 1.5, -10))
+	var enemy_tank := mm.register(opfor_tank, "Enemy tank", Teams.OPFOR)
+	enemy_tank.alive = true
+	var soldier := _make_soldier(Teams.OPFOR, LANE + Vector3(70, 0, 25))
+	await _run_crew(crew, 2.0, func() -> bool: return crew.roof_target != null)
+	_check(crew.roof_target == soldier, "it takes the soldier, not the enemy tank (%s)" % (crew.roof_target.name if crew.roof_target else "nothing"))
+	await _run_crew(crew, 10.0, func() -> bool: return _hc(soldier).current_health < 100.0)
+	_check(crew.roof_shots > 0 and _hc(soldier).current_health < 100.0,
+			"it swings the gun round and hits him (%d rounds, %.0f hp left)" % [crew.roof_shots, _hc(soldier).current_health])
+	var barrel := -tank.roof_muzzle.global_transform.basis.z
+	var to_him := soldier.global_position + Vector3.UP - tank.roof_muzzle.global_position
+	_check(rad_to_deg(barrel.angle_to(to_him)) < 4.0, "the roof gun points at him (%.1f° off)" % rad_to_deg(barrel.angle_to(to_him)))
+	_hc(gunner).take_damage(1000.0, null)
+	await _run_crew(crew, 0.5)
+	_check(not crew.is_done() and driver_bot.is_in_vehicle and crew.wants_roof_gunner(),
+			"the roof gunner killed: the tank fights on, the seat free again")
+	crew.end_round()
+	enemy_tank.alive = false
+	for b: Node in [soldier, driver_bot, gunner]:
+		if is_instance_valid(b):
+			b.queue_free()
+	await _ticks(2)
+	tank.shells = {TankController.Shell.HE: 20, TankController.Shell.AP: 20}
+	tank.set_roof_gun(0.0, 0.0)
+	await _place(opfor_tank, opfor_home.origin, opfor_home.basis.get_euler().y)
 
 
 func _test_apc_crew() -> void:

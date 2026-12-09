@@ -78,7 +78,7 @@ static func blocks_sight(context: Node, from: Vector3, to: Vector3) -> bool:
 	var fog := context.get_tree().get_first_node_in_group(GROUP) as FogBanks
 	if fog == null or fog.weather.banks.is_empty():
 		return false
-	return fog.weather.fog_along(from, to) > SIGHT_FOG_METRES
+	return fog.weather.fog_along(from, to, SIGHT_FOG_METRES) > SIGHT_FOG_METRES
 
 
 ## The farthest flag's distance from `centre`, across the ground.
