@@ -4,29 +4,7 @@
 [ext_resource type="Script" uid="uid://bf2bjpyx22nxc" path="res://scripts/game/health_component.gd" id="2_health"]
 
 [sub_resource type="BoxShape3D" id="chassis_col"]
-size = Vector3(2.1, 1.1, 4.5)
-
-[sub_resource type="StandardMaterial3D" id="tan_mat"]
-albedo_color = Color(0.74, 0.65, 0.45, 1)
-roughness = 0.8
-
-[sub_resource type="BoxMesh" id="body_mesh"]
-material = SubResource("tan_mat")
-size = Vector3(2.1, 0.9, 4.5)
-
-[sub_resource type="BoxMesh" id="cab_mesh"]
-material = SubResource("tan_mat")
-size = Vector3(1.85, 0.7, 2.2)
-
-[sub_resource type="StandardMaterial3D" id="tire_mat"]
-albedo_color = Color(0.14, 0.14, 0.14, 1)
-roughness = 0.9
-
-[sub_resource type="CylinderMesh" id="wheel_mesh"]
-material = SubResource("tire_mat")
-top_radius = 0.46
-bottom_radius = 0.46
-height = 0.34
+size = Vector3(2.1, 1.44, 4.6)
 
 [node name="Humvee" type="VehicleBody3D" unique_id=2045516797]
 collision_layer = 4
@@ -41,19 +19,13 @@ script = ExtResource("2_health")
 max_health = 200.0
 
 [node name="ChassisCollision" type="CollisionShape3D" parent="." unique_id=833181686]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.47, 0.17)
 shape = SubResource("chassis_col")
 
 [node name="BodyMesh" type="MeshInstance3D" parent="." unique_id=719644936]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 0)
-mesh = SubResource("body_mesh")
-
-[node name="CabMesh" type="MeshInstance3D" parent="." unique_id=1964002519]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0.1)
-mesh = SubResource("cab_mesh")
 
 [node name="WheelFL" type="VehicleWheel3D" parent="." unique_id=1400997825]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.05, -0.1, -1.45)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.91, -0.1, -1.65)
 use_as_traction = true
 use_as_steering = true
 wheel_radius = 0.46
@@ -67,10 +39,9 @@ damping_relaxation = 5.5
 
 [node name="Mesh" type="MeshInstance3D" parent="WheelFL" unique_id=2029781457]
 transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0)
-mesh = SubResource("wheel_mesh")
 
 [node name="WheelFR" type="VehicleWheel3D" parent="." unique_id=1794169925]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.05, -0.1, -1.45)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.91, -0.1, -1.65)
 use_as_traction = true
 use_as_steering = true
 wheel_radius = 0.46
@@ -84,10 +55,9 @@ damping_relaxation = 5.5
 
 [node name="Mesh" type="MeshInstance3D" parent="WheelFR" unique_id=375679752]
 transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0)
-mesh = SubResource("wheel_mesh")
 
 [node name="WheelRL" type="VehicleWheel3D" parent="." unique_id=775313895]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.05, -0.1, 1.45)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.91, -0.1, 1.65)
 use_as_traction = true
 wheel_radius = 0.46
 wheel_rest_length = 0.22
@@ -100,10 +70,9 @@ damping_relaxation = 5.5
 
 [node name="Mesh" type="MeshInstance3D" parent="WheelRL" unique_id=211972861]
 transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0)
-mesh = SubResource("wheel_mesh")
 
 [node name="WheelRR" type="VehicleWheel3D" parent="." unique_id=1042709973]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.05, -0.1, 1.45)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.91, -0.1, 1.65)
 use_as_traction = true
 wheel_radius = 0.46
 wheel_rest_length = 0.22
@@ -116,4 +85,3 @@ damping_relaxation = 5.5
 
 [node name="Mesh" type="MeshInstance3D" parent="WheelRR" unique_id=550952180]
 transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0)
-mesh = SubResource("wheel_mesh")

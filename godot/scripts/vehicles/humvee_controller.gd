@@ -7,6 +7,8 @@
 ## patch below the lowered centre of mass (the body leans out of a turn, not into it), and
 ## wheel_friction_slip 1.2 (about 1 g of grip, so a hard throw slides), and dampers soft on
 ## compression and firm on rebound (1.5 / 5.5) so ground creases don't jolt the body into roll.
+## The look is an M1025-style armament carrier built in code (HmmwvModel): the scene's BodyMesh
+## and wheel Mesh nodes get their meshes in _ready. The roof gun is scenery for now (one seat).
 
 extends VehicleBody3D
 class_name HumveeController
@@ -29,6 +31,7 @@ var _drive_brake: float = 0.0
 
 
 func _ready() -> void:
+	HmmwvModel.apply(self)
 	VehicleEngineAudio.attach(self, VehicleEngineAudio.Kind.HMMWV)
 	DustTrail.attach_to_wheels(self)
 
