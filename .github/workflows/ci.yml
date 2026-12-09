@@ -19,7 +19,13 @@ env:
 
 jobs:
   tests:
-    name: Headless import + test suites
+    # The suites split into 3 balanced shards that run side by side (run_all.sh SHARD=I/N);
+    # every shard runs the import first. All three must pass.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    name: Headless import + test suites (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 30  # the full suite takes ≈ 16 min (40 suites)
     steps:
@@ -57,6 +63,8 @@ jobs:
           "$bin" --headless --version
           echo "GODOT=$bin" >> "$GITHUB_ENV"
 
-      # Import + every suite; a hung suite is killed after SUITE_TIMEOUT (default 180 s)
+      # Import + this shard's suites; a hung suite is killed after SUITE_TIMEOUT (default 180 s)
       - name: Run test suites
+        env:
+          SHARD: ${{ matrix.shard }}/3
         run: godot/tests/run_all.sh

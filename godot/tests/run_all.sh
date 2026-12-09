@@ -18,6 +18,7 @@ suites, e.g. "match_test") and prints a summary. Exits non-zero if anything fail
 Environment:
   GODOT          Godot 4.7.2 binary (required)
   SUITE_TIMEOUT  seconds before a hung import or suite is killed (default 180)
+  SHARD          I/N: run only the I-th of N balanced parts of the suites (CI runs 3)
 EOF
 }
 
@@ -87,6 +88,68 @@ fi
 if [ ${#SUITES[@]} -eq 0 ]; then
 	echo "run_all.sh: no *_test.gd suites found in $TESTS_DIR" >&2
 	exit 1
+fi
+
+# --- Shards: SHARD=I/N runs the I-th of N parts (CI runs the parts side by side) ---
+
+# Rough seconds per suite (a full local run, 2026-12-07); a suite not listed counts as
+# DEFAULT_SUITE_SECONDS. Only the balance between shards depends on these, never which
+# suites run: every suite lands in exactly one shard.
+DEFAULT_SUITE_SECONDS=15
+suite_seconds() {
+	case "$1" in
+		bot_transport_test) echo 133 ;;
+		bot_crew_test) echo 127 ;;
+		cover_test) echo 112 ;;
+		bot_transport_edge_test) echo 95 ;;
+		apc_test) echo 79 ;;
+		handling_test) echo 75 ;;
+		bots_test) echo 60 ;;
+		jet_flight_test) echo 48 ;;
+		suppression_test | tank_crew_test | combat_test) echo 25 ;;
+		*) echo "$DEFAULT_SUITE_SECONDS" ;;
+	esac
+}
+
+if [ -n "${SHARD:-}" ]; then
+	case "$SHARD" in
+		[1-9]/[1-9] | [1-9]/[1-9][0-9] | [1-9][0-9]/[1-9][0-9]) ;;
+		*)
+			echo "run_all.sh: SHARD must look like 2/3: $SHARD" >&2
+			exit 2
+			;;
+	esac
+	SHARD_INDEX="${SHARD%/*}"
+	SHARD_COUNT="${SHARD#*/}"
+	if [ "$SHARD_INDEX" -gt "$SHARD_COUNT" ]; then
+		echo "run_all.sh: SHARD index is past the count: $SHARD" >&2
+		exit 2
+	fi
+	# Longest first, each to the least-loaded shard (ties: the lowest shard): the same split on
+	# every machine for the same suite list.
+	LOADS=()
+	for ((i = 1; i <= SHARD_COUNT; i++)); do
+		LOADS[i]=0
+	done
+	MINE=" "
+	while read -r secs name; do
+		best=1
+		for ((i = 2; i <= SHARD_COUNT; i++)); do
+			[ "${LOADS[i]}" -lt "${LOADS[best]}" ] && best=$i
+		done
+		LOADS[best]=$((LOADS[best] + secs))
+		[ "$best" -eq "$SHARD_INDEX" ] && MINE="$MINE$name "
+	done < <(for name in "${SUITES[@]}"; do echo "$(suite_seconds "$name") $name"; done | LC_ALL=C sort -k1,1nr -k2,2)
+	KEPT=()
+	for name in "${SUITES[@]}"; do
+		case "$MINE" in *" $name "*) KEPT+=("$name") ;; esac
+	done
+	echo "Shard $SHARD: ${#KEPT[@]} of ${#SUITES[@]} suites, about ${LOADS[SHARD_INDEX]} s"
+	if [ ${#KEPT[@]} -eq 0 ]; then
+		echo "run_all.sh: shard $SHARD has no suites (more shards than suites)" >&2
+		exit 0
+	fi
+	SUITES=("${KEPT[@]}")
 fi
 
 # --- Plumbing: temp logs, Ctrl-C, timeouts ---

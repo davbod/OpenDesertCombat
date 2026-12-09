@@ -70,6 +70,7 @@ request and push to `master`.
 ```bash
 godot/tests/run_all.sh              # all suites
 godot/tests/run_all.sh match_test   # just one
+SHARD=1/3 godot/tests/run_all.sh    # a third of them (CI runs all three side by side)
 ```
 
 A single suite can also run directly (exit code 0 = pass):
