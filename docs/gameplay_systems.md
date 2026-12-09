@@ -453,6 +453,27 @@ Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
   Measured (identical on Godot 4.4.1 and 4.7.2, Godot Physics and Jolt): walk 5.00 m/s, sprint 8.50 m/s, jump apex 1.07 m.
 - **Weapons:** slot `1` rifle, slot `2` launcher, `R` reloads. See
   [Weapons, ammo & resupply](#8a-weapons-ammo--resupply) and [Health & damage](#7-health--damage).
+- **Recoil** ([`recoil.gd`](../godot/scripts/weapons/recoil.gd), test
+  [`recoil_test.gd`](../godot/tests/recoil_test.gd)):
+  - *Knock-back:* a shot fired while a move key is held knocks the soldier back along the aim
+    (flat) at `recoil_knock_fraction` (0.8) × their walking speed, 4 m/s for most kits, on top of
+    the walk. It fades with a 0.1 s time constant, so one shot costs about 0.4 m. Bots too.
+    Standing still, shots don't move a soldier at all.
+  - *View kick:* every shot tips a person's camera up and it recovers on its own (time constant
+    0.09 s, at most 8° stacked). On foot the rifle aims along the camera, so a long burst climbs
+    a little. Bots get no kick (their aim has its own cone). Vehicle guns kick their shooter's
+    view too; the gun aims itself there, so it's only felt.
+
+    | Weapon | Kick |
+    |---|---|
+    | Rifle | 0.4° |
+    | Launcher | 2.5° |
+    | Tank main gun | 2° |
+    | Tank coax | 0.15° |
+    | Tank roof MG, BTR-60PB MG | 0.3° |
+    | LAV-25 25 mm | 0.45° |
+    | Helicopter rocket | 0.5° |
+    | Jet 20 mm | 0.12° |
 - **Team look:** the capsule's tan uniform is tinted 55 % toward the team colour.
 - **Vehicles:** the 6 m `InteractionRay` finds anything with `enter_vehicle()`. Entering
   hides the player, disables its collision and moves `CameraPivot` into the vehicle (chase

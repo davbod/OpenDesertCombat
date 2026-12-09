@@ -374,6 +374,7 @@ func _fire_gun() -> void:
 	query.exclude = [get_rid()]
 	var result := space_state.intersect_ray(query)
 	Sfx.play_3d(self, Sfx.JET_CANNON, origin)
+	Recoil.kick_view(occupant, Recoil.JET_GUN)
 	if result:
 		var body: Object = result.get("collider")
 		GameplayAudio.play_impact(self, result.position, body, -6.0)

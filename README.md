@@ -99,6 +99,7 @@ up automatically: name them `*_test.gd` and extend `res://tests/test_base.gd` (s
 | `scoreboard_test.gd` | Scoreboard sorting, highlighting and live updates; round-end screen, restart and back to menu |
 | `graybox_map_test.gd` | Desert Outpost from the main menu: bases and flags with their owners and distances, spawns and vehicles on the ground and clear of buildings, map area, terrain collision vs mesh, driveable routes and steep ridges, buildings and cover, deploy spawns per team, soldiers landing at each base, ticket bleed with five flags |
 | `weapons_test.gd` | Weapon inventory: magazine and reserve, reload timing (tactical and empty), dry fire, fire rate, fire modes and the M16A2 burst, Engineer-only launcher, weapon switching, per-team loadouts (M16A2 / AKM, SMAW / RPG-7), input gating, respawn loadout |
+| `recoil_test.gd` | Recoil: no knock-back standing still; on the move each shot knocks the soldier back along the aim at 0.8 × walking speed (also while strafing), gone in half a second; the view kick, its recovery and cap; launcher kick; no kick for bots; tank main gun, roof gun and APC gun kick their shooter and knock nobody |
 | `resupply_test.gd` | Flag resupply: 10 s in an owned flag zone, reset on leaving, contest, loss, death or a vehicle, no loop after completion, `resupply_time` option |
 | `bots_test.gd` | Bot brain: picks a target at once, closes in, steers round a wall, gets unstuck, fires only with line of sight, poor aim at range and good aim up close, reloads, heads for a flag with nobody to fight, resets on death, leaves the camera and HUD alone |
 | `bot_match_test.gd` | Bot director: kill-switch, zero bots, filling both teams, squads of at most four, deploying at team spawns, spawn and kit choice, respawn timing, kill credit and ticket cost, a full 16-a-team scoreboard |
@@ -322,6 +323,7 @@ OpenDesertCombat/
 │   │   └── weapons/
 │   │       ├── cannon_shell.gd             # Tracer (visual only)
 │   │       ├── explosion.gd                # Shared blast: direct hit, splash, push, flash
+│   │       ├── recoil.gd                   # View kick per weapon (knock-back is the soldier's)
 │   │       └── rocket_projectile.gd        # Ray-swept rocket / bomb that detonates an Explosion
 │   └── tests/
 │       ├── run_all.sh                      # Import + every suite + summary table (used by CI)
