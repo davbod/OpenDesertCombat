@@ -462,6 +462,7 @@ func _fire_rifle() -> void:
 		Damage.deal(body, damage, self, Damage.Kind.SMALL_ARMS, forward)
 
 		GameplayAudio.play_impact(self, result.position, body)
+		FxPool.impact(self, result.position, result.normal, body)
 
 		# Spark VFX
 		var spark := MeshInstance3D.new()

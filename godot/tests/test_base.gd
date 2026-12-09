@@ -41,6 +41,7 @@ func _initialize() -> void:
 	# bot_match_test and bots_e2e_test switch it on and reset it in their teardown.
 	BotDirector.enabled = false
 	BotDirector.crew_default = false  # Vehicle crews only in the suites that ask for them
+	FogBanks.enabled = false  # Random fog weather only where asked (fx_test)
 	# No suite makes noise unasked; audio_test turns it on and restores it.
 	Sfx.enabled = false
 	Music.enabled = false

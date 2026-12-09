@@ -14,7 +14,7 @@ long-range battles — it also happens to be open source.
 > reloads and flag resupply. Soldiers and weapons are low-poly placeholders built in code, and
 > every sound is an AI-generated draft of unconfirmed licence (see
 > [audio credits](godot/assets/audio/CREDITS.md)). Not there yet: multiplayer (Sprint 6),
-> anti-air, particle effects and real character models. See the [roadmap](docs/roadmap.md).
+> anti-air, burning wrecks and real character models. Smoke, dust and fog banks are in, untuned. See the [roadmap](docs/roadmap.md).
 
 ODC is an independent, original game. It is not affiliated with or endorsed by Electronic
 Arts, DICE or the original *Desert Combat* team, and contains no assets from their games
@@ -110,6 +110,7 @@ up automatically: name them `*_test.gd` and extend `res://tests/test_base.gd` (s
 | `suppress_feedback_test.gd` | The local player's suppression feedback: whiz-by at the nearest path point, vignette following the value, cleared on death and respawn |
 | `cover_test.gd` | Cover finding and the brain's take-cover and peek behaviour, orders from a squad |
 | `tracer_test.gd` | Tracers: one streak per shot, lifetime, the cap and reuse, team colours, no leaks |
+| `fx_test.gd` | Smoke, dust and fog: the effect pool's fixed emitters and distance skip; explosion smoke and dust from rockets and the tank gun, tank muzzle smoke, rifle dust off sand and none off soldiers or metal; rocket trails left behind on impact, none on bombs; vehicle dust only while moving on the ground; an hour of fog weather (banks come and go, drift east across the battlefield, at most five, first fog within minutes); fog volumes on a copied Environment, volumetric fog only with banks, thicker with the camera inside; both kill-switches |
 | `tactics_e2e_test.gd` | All of it together: a squad in formation, a pinned squad in cover, two squads fighting with bounding, suppression and tracers |
 | `audio_test.gd` | Sound bank ids, buses and limiter, volume settings, the Sfx pool and its voice cap, loops |
 | `gameplay_audio_test.gd` | Shot, impact, explosion, footstep, hit/death and engine sounds triggered from real gameplay |

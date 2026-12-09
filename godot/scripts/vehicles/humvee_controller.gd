@@ -30,6 +30,7 @@ var _drive_brake: float = 0.0
 
 func _ready() -> void:
 	VehicleEngineAudio.attach(self, VehicleEngineAudio.Kind.HMMWV)
+	DustTrail.attach_to_wheels(self)
 
 
 func _physics_process(delta: float) -> void:

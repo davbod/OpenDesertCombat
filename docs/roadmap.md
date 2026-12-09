@@ -81,7 +81,7 @@ Every milestone should end with something people can watch, play or talk about.
 
 ### C1 — Shareable by default
 - [ ] Visual baseline before the first devlog: CC0 low-poly soldier and vehicle models (e.g. Kenney, Quaternius) with an `ASSETS.md` credits file — grey boxes don't travel. *Today the weapons and soldiers are original primitives built in code (`WeaponModel`, `SoldierModel`), and play-testers read the soldiers as blocky. Next: pick the route (CC0 / CC-BY rigged characters with animations, or original Blender models), then a skeleton, animations and weapon attachment*
-- [ ] Minimum "juice" pulled forward from Sprint 7: explosion/impact particles, muzzle flash, smoke trails, core weapon/engine sounds — clips without them don't travel. *Today: tracers, a first-person muzzle flash and draft sounds; no particle effects yet*
+- [ ] Minimum "juice" pulled forward from Sprint 7: explosion/impact particles, muzzle flash, smoke trails, core weapon/engine sounds — clips without them don't travel. *Today: tracers, a first-person muzzle flash, draft sounds, and first-draft smoke, dust and fog (untuned)*
 - [x] Capture rig: `tests/visual/capture_flyby.gd` flies scripted camera shots (`flyover`, `orbit`, `runway`) with the HUD hidden under Godot Movie Maker (`--write-movie`, `--fixed-fps 60`), so any milestone clip re-records identically; ffmpeg turns the AVI into MP4/GIF (README "Clips for devlogs")
 - [ ] Photo/spectator mode: free camera, hide HUD, screenshot key — so players make content too (the death view's spectator camera exists, but the player cannot steer it)
 - [x] Release builds: CI exports Linux/Windows/macOS on `v*` tags → GitHub pre-release with checksums (`.github/workflows/release.yml`); dry-run builds on PRs that touch the export setup
@@ -312,7 +312,8 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 - [x] Night match option: Time of day switch in Match Options darkens the sky on Test Desert and Desert Outpost (`EnvironmentTimeOfDay`)
 - [ ] Open: night flares, illumination rounds and night vision goggles; the night match has only the dim moon and the ambient floor
 - [ ] Mobile AA vehicle + fixed AA emplacements, guided SAM projectile
-- [ ] Full particle pass beyond the Community-track basics (rotor downwash, vehicle dust trails, burning wrecks)
+- [x] Smoke, dust and fog: explosion smoke and dust, impact dust, tank muzzle smoke, rocket trails, dust behind vehicles, drifting fog banks (`FxPool`, `DustTrail`, `FogBanks`); untuned, awaiting a play-test
+- [ ] Full particle pass beyond that (rotor downwash, burning wrecks, smoke grenades); bots should not see through smoke and fog
 - [ ] Rest of the audio pass: doppler and the items under Audio (the rotor loop, engine loops and desert wind are in)
 
 ## Known issues
@@ -327,7 +328,7 @@ italic note says which milestone fixes it.*
 - [x] **Rockets and bombs lose their pilot in flight** — they credited the helicopter or jet, whose team and occupant were looked up on impact. If the pilot bailed out (or the vehicle was destroyed) first, the blast hurt teammates with friendly fire off and nobody got the kill. *Fixed in Hardening: the occupant is the attacker, fixed at launch.*
 - [x] **Ticket bleed is flat** — `ceil(bleed_rate × difference / total)` was 1 ticket/s for *any* flag deficit. *Fixed in Hardening: fractional accumulator.*
 - [ ] **Kits differ only a little** — each team has its own rifle and only the Engineer has the launcher, but the Medic and Sniper carry the team rifle and no kit has gadgets (mines, C4, grenades, medkits). *5.1 kit loadouts, weapons phase 2*
-- [ ] **No particle effects** — explosions, impacts and smoke have none; clips look flat. *C1*
+- [ ] **Particle effects are first drafts** — explosions, impacts, rocket trails and vehicles now raise smoke and dust, and fog banks drift in, but none of it has been tuned by eye yet. *C1*
 - [ ] **No anti-air** — the counter-loop's "AA beats air" is missing, and OPFOR has no jet. *Sprint 7*
 - [x] **The tank can't move** — its hull and track boxes sat on the ground with the default friction (1.0), which holds 62 t with about 600 kN; `drive_force` was 220 kN and `turn_torque` 180 kNm, so it stayed at 0 m/s and 0°/s. *Fixed in Physics: Jolt + vehicle fixes: frictionless hull, track forces in the controller.*
 - [x] **`W` drives the utility vehicle tail first** — `VehicleBody3D` drives toward its +Z, but the scene, seat and chase camera treat −Z as the front, so from the player's view `W` reversed and `A` / `D` steered like a car in reverse. *Fixed in Physics: Jolt + vehicle fixes: the engine force is negated.*

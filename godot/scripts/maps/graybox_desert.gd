@@ -12,3 +12,4 @@ func _ready() -> void:
 	var version: String = ProjectSettings.get_setting("application/config/version", "")
 	print("OpenDesertCombat v%s — Desert Outpost (graybox) loaded" % version)
 	EnvironmentTimeOfDay.apply_from_match(self)
+	FogBanks.attach(self)
