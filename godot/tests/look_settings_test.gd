@@ -100,10 +100,10 @@ func _test_look_scaling() -> void:
 	_check_scaling("tank turret", _tank_look, Vector2(-MOTION.x * ts, -MOTION.y * ts))
 	tank.leave(player)
 
-	heli.is_occupied = true
+	heli.occupy(player, HelicopterController.SEAT_PILOT)  # the cyclic answers a person flying
 	var hs := heli.cyclic_sensitivity
 	_check_scaling("helicopter cyclic", _heli_look, Vector2(-MOTION.x * hs, MOTION.y * hs))
-	heli.is_occupied = false
+	heli.leave(player)
 	heli.cyclic_roll = 0.0
 	heli.cyclic_pitch = 0.0
 

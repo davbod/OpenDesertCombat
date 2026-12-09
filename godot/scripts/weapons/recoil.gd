@@ -16,6 +16,7 @@ const TANK_GUN: float = 2.0
 const COAX: float = 0.15  ## Tank 7.62 mm
 const HEAVY_MG: float = 0.3  ## Tank roof and AAVP7A1 12.7 mm, BTR-60PB 14.5 mm
 const HELI_ROCKET: float = 0.5
+const HELI_GUN: float = 0.15  ## The attack helicopter's 20 mm chin gun
 const JET_GUN: float = 0.12
 
 

@@ -387,6 +387,13 @@ func _test_helicopter(heli: HelicopterController) -> void:
 	player._enter_vehicle(heli)
 	await _ticks(15)
 	_check(heli.altitude_agl < 1.5, "the helicopter stays on the ground at idle")
+	# The rotor comes up to speed first (5 s, timed in helicopter_crew_test): the climb is measured
+	# from a rotor at flying speed and the engine at idle, as before the spin-up existed
+	for i in range(int(heli.rotor_spin_up_time * 60.0) + 60):
+		if heli.is_spun_up():
+			break
+		await _ticks(1)
+	_check(heli.is_spun_up() and heli.altitude_agl < 1.5, "the rotor spins up on the ground")
 
 	# Full collective for 4 s from the ground
 	Input.action_press("heli_collective_up")
