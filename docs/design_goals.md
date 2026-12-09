@@ -80,7 +80,7 @@ bots.*
 |---|---|
 | AA beats air | ❌ No AA yet |
 | Air beats armour | ✅ Helicopter rockets, jet bombs |
-| Armour beats infantry | ✅ Tank HE shell (a direct hit or a shell within ≈ 2 m kills a soldier); APC guns (LAV-25 25 mm cannon, BTR-60PB heavy machine gun) |
+| Armour beats infantry | ✅ Tank HE shell (a direct hit or a shell within ≈ 2.5 m kills a soldier); APC guns (LAV-25 25 mm cannon, BTR-60PB heavy machine gun) |
 | Infantry beats armour | ✅ SMAW / RPG-7 on the Engineer (bots do not use them yet; no AT mines or C4) |
 | Infantry vs infantry | ✅ M16A2 (burst) / AKM (auto) rifles and the launchers; 3–5 hits kill, by kit health |
 

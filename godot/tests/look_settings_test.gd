@@ -95,10 +95,10 @@ func _test_look_scaling() -> void:
 	var ps := player.mouse_sensitivity
 	_check_scaling("soldier", _player_look, Vector2(-MOTION.x * ps, -MOTION.y * ps))
 
-	tank.is_occupied = true
+	tank.occupy(player, TankController.SEAT_DRIVER)  # The mouse reaches the turret from a person in the driver's seat
 	var ts := tank.turret_mouse_sensitivity
 	_check_scaling("tank turret", _tank_look, Vector2(-MOTION.x * ts, -MOTION.y * ts))
-	tank.is_occupied = false
+	tank.leave(player)
 
 	heli.is_occupied = true
 	var hs := heli.cyclic_sensitivity
