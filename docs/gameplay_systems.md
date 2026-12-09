@@ -408,7 +408,8 @@ to nobody), and the wreck can't be boarded.
 |---|---|---|---|
 | Rifle | 25 per shot, every 0.11 s | Hitscan 300 m, ray mask World + Players + Vehicles | Soldiers and unarmoured vehicles (small arms: not the tank or APCs); 4 hits kill a 100 hp soldier (3–5 by kit health) |
 | RPG | Direct hit: 120 to a vehicle / 80 to a soldier (AT on armour, see above). Splash: the same × falloff over 8 m | `RocketProjectile`, 95 m/s, 2.5 m/s² drop, flight ray World + Players + Vehicles | Everything |
-| Helicopter rockets | as RPG | Alternate wing pods every 0.22 s | as RPG |
+| Helicopter rockets | as RPG | Alternate wing pods every 0.22 s (the pilot) | as RPG |
+| Helicopter 20 mm (chin gun) | 18 per round, every 0.082 s | Hitscan 1 km along the barrels (the gunner), tracer in the team colour | Everything |
 | Tank gun, HE shell | Direct hit: 250 (HE on armour). Splash: 200 to soldiers / 40 to vehicles × falloff over 5 m | Hitscan 1,800 m, ray mask World + Players + Vehicles, every 3.5 s; 20 shells | Everything; kills a soldier on a direct hit or within ≈ 2.5 m |
 | Tank gun, AP shell | Direct hit: 300 (AT on armour: a rocket's worth). Splash: 60 to soldiers × falloff over 1.5 m | as HE; 20 shells | Everything; meant for vehicles |
 | Tank coaxial MG (7.62 mm) | 22 per round, every 0.09 s | Hitscan 800 m at the crosshair | Soldiers and unarmoured vehicles (small arms) |
@@ -472,6 +473,7 @@ Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
     | Tank coax | 0.15° |
     | Tank roof MG, AAVP7A1 and BTR-60PB MGs | 0.3° |
     | Helicopter rocket | 0.5° |
+    | Helicopter 20 mm | 0.15° |
     | Jet 20 mm | 0.12° |
 - **Team look:** the capsule's tan uniform is tinted 55 % toward the team colour.
 - **Vehicles:** the 6 m `InteractionRay` finds anything with `enter_vehicle()`. Entering
@@ -1128,10 +1130,36 @@ the utility vehicle):
 ## 10. Helicopter
 
 Script: [`helicopter_controller.gd`](../godot/scripts/vehicles/helicopter_controller.gd) ·
-Scene: [`helicopter.tscn`](../godot/scenes/vehicles/helicopter.tscn) ·
-Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
+Scenes: [`helicopter.tscn`](../godot/scenes/vehicles/helicopter.tscn) (USMC **AH-1W**),
+[`helicopter_opfor.tscn`](../godot/scenes/vehicles/helicopter_opfor.tscn) (OPFOR, the first
+prototype's look until it gets its own helicopter) ·
+Tests: [`handling_test.gd`](../godot/tests/handling_test.gd),
+[`helicopter_crew_test.gd`](../godot/tests/helicopter_crew_test.gd)
 
-`RigidBody3D`, 5,000 kg, health 300. Shown in game as "Attack Helicopter".
+`RigidBody3D`, 5,000 kg, health 300, a crew of two. The USMC's is the AH-1W as flown in 1991,
+built in code by [`ah1w_model.gd`](../godot/scripts/vehicles/ah1w_model.gd) (through the scene's
+`code_model`, with [`low_poly_builder.gd`](../godot/scripts/vehicles/low_poly_builder.gd)): the
+slim tandem fuselage (gunner in front, pilot behind and higher), stub wings with a rocket pod
+and a TOW launcher a side, twin engines, the swept fin with the tail rotor on its right, skids,
+a two-blade main rotor and the three-barrel 20 mm in a chin turret. Five meshes (body, main
+rotor, tail rotor, turret, gun), one draw call each, ≈ 970 triangles, at the real 13.67 m
+fuselage, 0.97 m wide, 3.28 m across the stub wings, a 14.6 m main rotor and a 2.97 m tail
+rotor. A second box covers the tail boom and fin as a hitbox; the centre of mass (0, 0.1, 0.5)
+and inertia are pinned to the main box's values, so the flight is unchanged.
+
+- **Seats:** 0 pilot, 1 gunner, through the APC's seat API (`free_seat`, `occupy`, `leave`,
+  `change_seat`, `can_enter`, `seat_of`, `crew_count`, `occupant_changed`). `E` takes the pilot's
+  seat first; keys `1`–`2` change seat. Anyone may board an empty helicopter; once crewed, only
+  the crew's team. The keys and mouse reach the controls of the seat a person holds (`is_bot`
+  false), so a gunner alone can neither start the rotor nor fly. A crew member killed aboard
+  frees the seat; a wreck takes nobody and flies nothing.
+- **Rotor spin-up:** a stopped rotor takes `rotor_spin_up_time` = 5 s to come up to speed once a
+  pilot is aboard (`rotor_rpm` 0 → 1). Until then the engine follows the rotor at idle
+  (`idle_thrust_fraction × rotor_rpm`), the collective does nothing and the cyclic and tail rotor
+  have only the rotor's share of authority: idle thrust is below the weight even in ground
+  effect, so it cannot lift off. The pilot's HUD shows `Pilot · rotor spinning up NN %`. With no
+  pilot the rotor runs down over 20 s, so a pilot who hops out and back in is at speed again at
+  once.
 
 - **Collective & engine spool:** `max_thrust = 85 kN` (≈1.73 thrust-to-weight),
   `idle_thrust_fraction = 0.42`, `engine_spool_rate = 1.2/s`. Holding `W` spools power to
@@ -1146,11 +1174,17 @@ Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
 - **Stability & drag:** quadratic drag (0.35); angular damping
   `−angular_velocity × 1.4 × mass`; gentle auto-level (4,500) when the cyclic is centred and
   tilt exceeds 0.08 rad.
-- **Weapons:** `LMB` fires unguided rockets (`RocketProjectile`) alternately from the wing
-  pods at (±2.1, −0.25, −1.2) every 0.22 s, inheriting the helicopter's velocity. The pilot
-  is credited for each rocket (see [Explosions](#7-health--damage)).
-- **Seats & camera:** two seat positions are defined but only the pilot seat is used; chase
-  camera at (0, 4, 13).
+- **Pilot's rockets:** `LMB` in the pilot's seat fires unguided rockets (`RocketProjectile`)
+  alternately from the `rocket_pods` (the AH-1W's inboard pods, (±0.98, −0.05, −0.7)) every
+  0.22 s, inheriting the helicopter's velocity. The pilot is credited for each rocket (see
+  [Explosions](#7-health--damage)).
+- **Gunner's chin gun:** the mouse turns the turret ±100° and elevates the gun from −50° to
+  +10° (the real turret's limits); `LMB` fires the 20 mm: hitscan 1 km along the barrels, 18
+  damage every 0.082 s (≈ 730 rounds a minute), 0.006 rad spread, heavy, tracer in the team
+  colour, credit to the gunner. The gunner's chase camera swings and dips with the gun; the
+  sight view (`V`) sits on the gun.
+- **Camera:** the pilot's chase camera at (0, 5, 17); the cockpit views at the pilot's and
+  gunner's eyes.
 
 **Measured handling** (`handling_test.gd`, identical on Godot Physics and Jolt): climbing at
 20.7 m/s after 4 s of full collective from the ground; hands-off from the top of the climb it

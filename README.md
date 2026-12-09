@@ -88,6 +88,7 @@ up automatically: name them `*_test.gd` and extend `res://tests/test_base.gd` (s
 | `apc_test.gd` | The AAVP7A1 and BTR-60PB: a spawn per team at its base on both maps, the seat API and team lock, driving, turret limits and gun, boarding with camera and HUD, number keys changing seat, destruction and respawn, no leaks |
 | `hmmwv_model_test.gd` | The utility vehicle's look (`HmmwvModel`): one shared body mesh, the M1025's proportions (high hood, short windscreen, fenders clear of the tyres, flush wheels), the wheels at the real 3.3 m wheelbase and 1.82 m track, the roof inside the collision box, the tyres on the ground at rest |
 | `aavp7a1_model_test.gd` | The USMC APC's look (`Aavp7a1Model`): hull, weapon station and guns as three shared meshes, the real 7.94 × 3.27 m size, roof and weapon-station heights, the scene's pivots and muzzle where the model puts them, hidden physics wheels, the tracks on the ground at rest, the BTR-60PB unchanged |
+| `helicopter_crew_test.gd` | The attack helicopter: the AH-1W's model at the real size and the scene's pivots, rocket pods and seats where the model puts them, OPFOR's own look, the 5 s rotor spin-up before liftoff with the collective held (and a warm rotor back at once), pilot and gunner each with their own controls and weapon, the chin turret's limits and sight, the team lock, a death freeing the seat |
 | `armour_test.gd` | Typed hits against armour: facings from the round's direction (the roof counts as rear), hits to kill per kind and facing for the tank and APC, unarmoured bodies at face value, a real rocket, APC gun, rifle and HE blast, the tank's 5 m death blast and unboardable wreck |
 | `soldier_model_test.gd` | The four class models (Assault, Engineer, Medic, Sniper) on both teams: size, gear, uniforms, leg swing, hands on the weapon grips, bots follow kit and team changes, the local body stays hidden |
 | `tank_crew_test.gd` | The tank's driver and roof-gunner seats and the seat keys, the roof gun on its own mount (a heavy round), the exposed roof gunner's hitbox, the coaxial machine gun (right mouse, small arms), 20 HE and 20 AP shells with `B` and the HUD, refills parked in a friendly zone, the recoil slide and rock, the crew lost with the tank |
@@ -151,12 +152,15 @@ Scripts in `tests/visual/` open a window, so `run_all.sh` and CI skip them.
 | | Switch weapon (rifle / launcher, Engineer only) | `1` / `2` |
 | | Fire mode (M16A2 burst / single, AKM auto / single) | `B` |
 | | Enter / exit vehicle | `E` |
-| **Any vehicle with seats** (APC) | Move to seat 1–6 (driver, gunner, passengers) when free | `1`–`6` |
-| **Helicopter** | Collective up / down | `W` / `S` |
+| **Any vehicle with seats** (APC, helicopter) | Move to a free seat (APC: 1 driver, 2 gunner, 3–6 passengers; helicopter: 1 pilot, 2 gunner) | `1`–`6` |
+| **Helicopter** (pilot) | Collective up / down (after the 5 s rotor spin-up) | `W` / `S` |
 | | Yaw left / right | `A` / `D` |
 | | Cyclic pitch / roll | `Mouse` |
 | | Fire rockets | `Left Mouse` |
 | | Toggle chase / cockpit camera | `V` |
+| **Helicopter** (gunner) | Aim the chin turret | `Mouse` |
+| | Fire the 20 mm | `Left Mouse` |
+| | Toggle chase / gun sight camera | `V` |
 | **Utility vehicle** | Throttle / reverse | `W` / `S` |
 | | Steer left / right | `A` / `D` |
 | | Handbrake | `Space` |
@@ -271,7 +275,8 @@ OpenDesertCombat/
 │   │   │   ├── scoreboard.tscn             # Hold-Tab scores
 │   │   │   └── round_end_screen.tscn       # Victory/defeat, final scores, Restart / Back to menu
 │   │   ├── vehicles/
-│   │   │   ├── helicopter.tscn             # Attack helicopter (RigidBody3D)
+│   │   │   ├── helicopter.tscn             # USMC AH-1W attack helicopter (RigidBody3D, dressed by Ah1wModel)
+│   │   │   ├── helicopter_opfor.tscn       # OPFOR attack helicopter (the prototype's look)
 │   │   │   ├── humvee.tscn                 # 4×4 utility vehicle (VehicleBody3D)
 │   │   │   ├── jet.tscn                    # Multirole fighter (RigidBody3D + gear)
 │   │   │   └── tank.tscn                   # Main battle tank (RigidBody3D)
@@ -321,7 +326,8 @@ OpenDesertCombat/
 │   │   │   ├── suppression_vignette.gd     # Dark vignette that follows the local player's suppression
 │   │   │   └── ui_style.gd                 # Shared colours, font sizes, button and panel styles
 │   │   ├── vehicles/
-│   │   │   ├── helicopter_controller.gd    # 6-DOF flight model + rocket pods
+│   │   │   ├── ah1w_model.gd               # The AH-1W built in code (body, rotors, chin turret and gun)
+│   │   │   ├── helicopter_controller.gd    # 6-DOF flight model, rotor spin-up, pilot (rockets) and gunner (chin gun) seats
 │   │   │   ├── humvee_controller.gd        # Wheeled driving
 │   │   │   ├── jet_controller.gd           # Lift/stall/drag model, fly-by-wire, cannon + bombs
 │   │   │   └── tank_controller.gd          # Tracks, turret, HE/AP gun, coax, roof gun, two seats

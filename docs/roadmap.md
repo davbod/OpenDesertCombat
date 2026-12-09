@@ -303,6 +303,13 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 - [x] Bots board and drive APCs to flags and combat zones (`BotTransport` and `BotDriver`; gameplay systems § 8b). Open: gunner bots (the gunner's seat stays empty), vehicle ammunition, bots using launchers against armour, a navmesh so a long wall cannot defeat the driver
 - [ ] An APC cannon sound of its own (it reuses the jet cannon), seat switching without leaving, a turret stabiliser
 
+## Helicopters
+
+- [x] The USMC's attack helicopter is the AH-1W (2026-12-09): built in code by `Ah1wModel` at the real size, a crew of two (the pilot flies and fires the rockets, the gunner aims the chin turret and fires the 20 mm), a 5 s rotor spin-up before liftoff, a tail hitbox with the flight's mass and inertia pinned. OPFOR keeps the prototype's look and gets the same crew rules (gameplay systems § 10)
+- [ ] OPFOR's own attack helicopter, as different from the AH-1W as the BTR-60PB is from the AAVP7A1 (the Iraqi Army flew the Mi-25, the export Mi-24D)
+- [ ] USMC UH-1N utility helicopter: a twin-engine transport for a squad, door guns; built in code like the AH-1W. *Later*
+- [ ] Bots in helicopters (pilot and gunner), a chin-gun sound of its own (it reuses the jet cannon), helicopter ammunition and rearming at a helipad
+
 ## Sprint 6: Multiplayer & Linux Release
 - [ ] Headless dedicated server mode (`--headless`)
 - [ ] Server-authoritative vehicle ownership, hit registration (damage applied by the server, not the shooter), and `MultiplayerSynchronizer` replication
@@ -341,7 +348,7 @@ italic note says which milestone fixes it.*
 - [ ] **Damage is applied by whoever fires** (hitscan in the shooter's script, blasts in `Explosion.detonate()` called by the projectile or tank) — fine single-player, not authoritative for multiplayer. *Sprint 6*
 - [x] `Teams.friendly_fire` was a static, global setting. *Fixed in 4.3: it is a `MatchSettings` option, applied through `MatchManager.allows_damage`.*
 - [x] Unused tank exports `linear_damping_ground` and `turret_turn_speed`. *Removed in Hardening.*
-- [ ] The helicopter's second seat position is defined but unused. *When multi-seat vehicles arrive*
+- [x] The helicopter's second seat position was defined but unused. *Fixed 2026-12-09: the gunner's seat (the AH-1W's chin gun)*
 
 ### Repo & tooling
 - [x] **No CI** — four headless suites (~100 s) only ran by hand; test helpers were copy-pasted between suites. *Fixed in Hardening: `test_base.gd`, `run_all.sh` and GitHub Actions CI.*

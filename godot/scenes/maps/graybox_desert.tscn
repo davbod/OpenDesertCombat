@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://scripts/maps/graybox_desert.gd" id="1_map"]
 [ext_resource type="PackedScene" path="res://scenes/infantry/player.tscn" id="2_player"]
 [ext_resource type="PackedScene" path="res://scenes/vehicles/helicopter.tscn" id="3_heli"]
+[ext_resource type="PackedScene" path="res://scenes/vehicles/helicopter_opfor.tscn" id="3_heli_opfor"]
 [ext_resource type="Script" path="res://scripts/game/conquest_manager.gd" id="4_conquest"]
 [ext_resource type="PackedScene" path="res://scenes/game/capture_point.tscn" id="5_flag"]
 [ext_resource type="Shader" path="res://assets/materials/desert_terrain.gdshader" id="6_shader"]
@@ -202,6 +203,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 1.5, 1392)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 60, 1.4, 1400)
 script = ExtResource("12_vspawn")
 usmc_vehicle_scene = ExtResource("3_heli")
+opfor_vehicle_scene = ExtResource("3_heli_opfor")
 vehicle_name = "Helicopter"
 capture_point = NodePath("../BaseUSMC")
 respawn_delay = 45.0
@@ -240,6 +242,7 @@ capture_point = NodePath("../BaseUSMC")
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -60, 1.4, -1400)
 script = ExtResource("12_vspawn")
 usmc_vehicle_scene = ExtResource("3_heli")
+opfor_vehicle_scene = ExtResource("3_heli_opfor")
 vehicle_name = "OPFORHelicopter"
 capture_point = NodePath("../BaseOPFOR")
 respawn_delay = 45.0
