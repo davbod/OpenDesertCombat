@@ -22,7 +22,7 @@
 2. ✅ **Godot 4.7.2 upgrade** — its own PR, with CI green
 3. ✅ **Physics: Jolt + vehicle fixes** — its own PR, alongside 4.3; play-tested
 4. ✅ **4.3 Menus**
-5. **4.4 Large maps** — the Desert Outpost graybox is done; Terrain3D, the HUD minimap and the out-of-bounds zone come later
+5. **4.4 Large maps** — the Desert Outpost graybox is done; a Terrain3D trial, roads and towns, the HUD minimap and the out-of-bounds zone come later; breakable walls with Destroy Anything ([Destruction](#destruction))
 6. **Sprint 5** — controls split (minimal), bots, squad tactics, APC rides, weapons phase 2, audio, weapon and soldier models: built, being play-tested and merged (#15–#23)
 7. **Consolidation** (next) — see [below](#consolidation--next)
 8. **C1 visual baseline** — real soldier and vehicle models and particle effects, then the first devlog
@@ -197,8 +197,14 @@ From the 2026-11-27 review; fixes the [Known issues](#known-issues) marked *Hard
 ### 4.4 Large maps (in progress: the graybox is done)
 - [x] Graybox first: lay out the first original map — two main bases (airfield/helipad + armour), flags 600–1,200 m apart. Done as **Desert Outpost** (`graybox_desert.tscn`, [Gameplay Systems § 14](gameplay_systems.md#14-maps)): bases 2.8 km apart (kept under 3 km while there are no bots, so it plays on foot), 5 flags 658–1,000 m apart — a forward flag per team (Depot, Ridge) and 3 neutral (Quarry, Town, Oasis) — on generated terrain (`GrayboxTerrain`: hills, ridges, wadis and flat pads as data, mesh + heightfield at load) with a town, walled compounds and seeded cover along the routes. Test: `tests/graybox_map_test.gd` (62 checks)
 - [ ] Tune the graybox in play-tests: distances, flag count, vehicle mix, bleed rate (300 tickets last ≈ 17 min at a one-flag lead), how much cover; then decide the Terrain3D move. First play-tests (2026-12-04/05): the distances and the small towns feel right for this stage; the ground went from 8 m to 4 m facets (the creases jolted the utility vehicle) and is drawn in culled chunks; then 2 m (≈ 8.4 M triangles, on Jolt), which played smoothly with no noticeable load. Vehicle mix, bleed rate and cover still need bots or more players to judge
-- [ ] Terrain3D 1.1.x (MIT GDExtension): sculpted/painted heightmap terrain, `Full / Game` collision so far-off vehicles and bots don't fall through, ≥ 2 m vertex spacing; Git LFS for region data
+- [ ] Terrain3D 1.1.x (MIT GDExtension): sculpted/painted heightmap terrain, `Full / Game` collision so far-off vehicles and bots don't fall through, ≥ 2 m vertex spacing; Git LFS for region data. Picked over TerraBrush in the engine-assets review (2026-12-09; TerraBrush is a beta with one main maintainer and no normal query, so the ground would no longer match its collision triangle for triangle). Terrain3D is stable, with Linux x86_64 / macOS universal / Windows builds, and an API that maps onto `GrayboxTerrain` (`get_height`, `get_normal`, `get_mesh_vertex`, collision modes, navmesh source geometry). In steps:
+  - [ ] Trial branch (1–2 days): vendor a trimmed `addons/terrain_3d` (no `csharp/`, no `demo/`, only the platforms we ship), credit it in `ASSETS.md`. Go only if it loads in 4.7.2 and under `--headless` in CI, a test finds its heights, normals and downward rays match today's `height_at` / `normal_at`, and the Dell runs it at least as fast as the chunked terrain of #35 (try `lightweight.gdshader`, no terrain shadows, tuned `mesh_lods` / `mesh_size`)
+  - [ ] Procedural heights through Terrain3D: `GrayboxTerrain` keeps `compute_heights()` and imports them at load (`import_images`, `vertex_spacing` 2, regions of 1024), collision `FullGame`; its API becomes a facade over `Terrain3DData`, so callers and tests don't change; the outer ground stays. No region files committed yet
+  - [ ] Bake and sculpt: save the regions, add Git LFS (`.gitattributes`, `lfs: true` in both workflows), then sculpt and paint in the editor; tests that read `heights[]` move to the facade
+  - [ ] Look: the desert shader on Terrain3D's material, original or CC0 textures, scrub and rocks through its instancer
+  - Risks: native code we can't rebuild (a Godot upgrade can break it), LFS quota, fragment cost on integrated graphics
 - [ ] Sculpt and paint the grayboxed layout: dunes and wadis for cover, a few dense points of interest (town, airfield, bunkers)
+- [ ] Roads and towns: the road pieces of Kenney's City Builder kit (CC0 models, 54–154 triangles, 1-tile pieces) recoloured for the desert by swapping their shared 512 px palette texture; towns laid out on a `GridMap` (as the kit's `builder.gd` builds its `MeshLibrary`), which draws a whole town in few draw calls. The kit's buildings, trees and lawns don't fit 1991 Iraq; its CC0 click sounds may serve the UI
 - [ ] Out-of-bounds zone with return-to-battle warning
 - [ ] HUD minimap built on the 4.3 map overview (flags, own position/heading, friendly vehicles)
 
@@ -302,6 +308,27 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 - [x] One 8x8 APC per side: USMC LAV-25 (25 mm cannon) and OPFOR BTR-60PB (heavy MG), `VehicleBody3D` with eight wheels, 90 km/h, strong brakes; seats for a driver, a gunner and four passengers behind one seat API (`free_seat`, `occupy`, `leave`, `is_full`, `occupant_changed`, `drive`, `aim_at`, `fire_gun`) that people and bots share; team-locked; hull health 350, wreck and respawn like the other vehicles; spawns at both main bases (two per team on Desert Outpost). See [Gameplay Systems § 15](gameplay_systems.md#15-apc). Play-test needed (handling, seat comfort, the gunner's view)
 - [x] Bots board and drive APCs to flags and combat zones (`BotTransport` and `BotDriver`; gameplay systems § 8b). Open: gunner bots (the gunner's seat stays empty), vehicle ammunition, bots using launchers against armour, a navmesh so a long wall cannot defeat the driver
 - [ ] An APC cannon sound of its own (it reuses the jet cannon), seat switching without leaving, a turret stabiliser
+- [ ] USMC APC becomes the **AAVP7A1** amphibious assault vehicle (the "amtrac"), as the Marines drove it into Kuwait in 1991; the OPFOR BTR-60PB stays as it is, so the two sides look and drive differently. Planned 2026-12-09:
+  - Real figures: 7.9 m long, 3.3 m wide, 3.3 m tall, about 23 t (26 t loaded), tracked, 72 km/h on roads, 3 crew and 21 troops; the 1991 weapon station carries a 12.7 mm machine gun and a 40 mm grenade launcher. No bolted-on applique armour (that came after 1991)
+  - Model: built in code like the utility vehicle's (`HmmwvModel`): one vertex-coloured mesh with a boxy hull, the raked scow bow with its headlight clusters, six road wheels, the sprocket, idler and a track band a side, the weapon station front right, the driver's and commander's hatches front left, roof cargo hatches, the rear ramp outline and whip antennas. Proportions from public-domain US military photos (Wikimedia Commons); no image goes into the repository
+  - Drive, first step: keep `ApcController`'s `VehicleBody3D` with hidden wheels under the tracks, so bots, `BotTransport` and the APC tests keep working (it turns like a wheeled vehicle). Later, if play-tests want pivot turns: the tank's track forces shared with the APC
+  - Guns: the gunner's seat gets the 12.7 mm (primary) and the 40 mm grenade launcher (secondary: lobbed rounds with a small blast through `Explosion`) in place of the 25 mm cannon; its own armour profile (aluminium hull: rifles never, heavy rounds and rockets sooner than the tank)
+  - Tests: the APC suites unchanged; a model check (one surface, triangle budget, tracks on the ground, guns on the weapon station)
+
+## Destruction
+
+Destroy Anything (CC BY 4.0, Blythe Rutherford), chosen in the engine-assets review (2026-12-09).
+It cuts a model into pieces once (Voronoi); in play a blast only hides pieces and switches their
+collision off, so nothing is cut at runtime. Debris comes from a pool on its own layer (bot rays
+pass through it), and the broken pieces are the same on every machine (host-authoritative sync
+is built in, for Sprint 6).
+
+- [ ] Trial: vendor only `runtime/`, `core/`, `icons/` and `LICENSE` under `addons/destructible_maker/` (the path its code expects). Leave out `editor/` and `plugin.gd`: the editor part checks GitHub daily and overwrites the addon with no checksum, adds an autoload and can load a test from our `res://tests/`. Check the headless import stays warning-clean (some of its code is untyped) and time cutting one of our code-built wall boxes into pieces. Credit "Blythe Rutherford" and note the changes, as CC BY 4.0 requires
+- [ ] First PR, breakable walls: wall runs in `graybox_buildings.gd` become 4 m panels (one shared piece set per panel height); rockets and tank HE break them through `explosion.gd` (the tank's death blast less or not at all); a `Destruction.enabled` kill-switch, off in `test_base`. Tests: a blast breaks pieces, a World-mask ray passes through a gap a tick later, debris never blocks bot rays, the same blast breaks the same pieces, debris stays within the pool and is gone after its lifetime, the kill-switch works, and no updater or `HTTPRequest` code is under `addons/`
+- [ ] Budget for integrated graphics (to check on the Dell): pool ≤ 24 pieces, ≤ 4 per blast, ≤ 3 s, debris without shadows, 16–32 pieces per panel, no bullet damage, a blast under 1 ms
+- [ ] Then: building shells, sandbags and bunkers. Bots: a destroyed cover object leaves `CoverFinder.GROUP`, and a bot drops a cover spot that broke
+- Not for: vehicle wrecks (the scorched wreck stays), rocks and berms, the "fall and stay" rubble mode (its rubble blocks sight and isn't synced). Breakable tracks are a tank mobility state, not mesh breaking
+- Rejected: GAMS Mesh Shatterer 0.1.0 (new bodies every blast, fragments on the World layer that block bot sight, kept forever by default, random per machine)
 
 ## Sprint 6: Multiplayer & Linux Release
 - [ ] Headless dedicated server mode (`--headless`)
