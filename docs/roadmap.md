@@ -299,7 +299,7 @@ carry the M16A2 and SMAW, OPFOR the AKM and RPG-7.
 
 ## APCs
 
-- [x] One 8x8 APC per side: USMC LAV-25 (25 mm cannon) and OPFOR BTR-60PB (heavy MG), `VehicleBody3D` with eight wheels, 90 km/h, strong brakes; seats for a driver, a gunner and four passengers behind one seat API (`free_seat`, `occupy`, `leave`, `is_full`, `occupant_changed`, `drive`, `aim_at`, `fire_gun`) that people and bots share; team-locked; hull health 350, wreck and respawn like the other vehicles; spawns at both main bases (two per team on Desert Outpost). See [Gameplay Systems § 15](gameplay_systems.md#15-apc). Play-test needed (handling, seat comfort, the gunner's view)
+- [x] One APC per side: USMC AAVP7A1 (tracked, 12.7 mm MG; replaced the LAV-25 on 2026-12-09, built in code by `Aavp7a1Model`, on hidden wheels for now) and OPFOR BTR-60PB (8x8, heavy MG), `VehicleBody3D` with eight wheels, 90 km/h, strong brakes; seats for a driver, a gunner and four passengers behind one seat API (`free_seat`, `occupy`, `leave`, `is_full`, `occupant_changed`, `drive`, `aim_at`, `fire_gun`) that people and bots share; team-locked; hull health 350, wreck and respawn like the other vehicles; spawns at both main bases (two per team on Desert Outpost). See [Gameplay Systems § 15](gameplay_systems.md#15-apc). Play-test needed (handling, seat comfort, the gunner's view)
 - [x] Bots board and drive APCs to flags and combat zones (`BotTransport` and `BotDriver`; gameplay systems § 8b). Open: gunner bots (the gunner's seat stays empty), vehicle ammunition, bots using launchers against armour, a navmesh so a long wall cannot defeat the driver
 - [ ] An APC cannon sound of its own (it reuses the jet cannon), seat switching without leaving, a turret stabiliser
 

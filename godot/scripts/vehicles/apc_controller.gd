@@ -1,6 +1,9 @@
-## ApcController — wheeled armoured personnel carrier (8x8): USMC LAV-25, OPFOR BTR-60PB.
+## ApcController — armoured personnel carrier: USMC AAVP7A1 (tracked; its look comes from
+## Aavp7a1Model through code_model), OPFOR BTR-60PB (8x8, scene meshes).
 ## A VehicleBody3D tuned like the utility vehicle (see humvee_controller.gd), heavier and
-## slower: 8 wheels on four axles (the front axle steers), a 90 km/h governor, strong brakes.
+## slower: 8 wheels on four axles (the front axle steers), a governor (max_speed), strong brakes.
+## The AAVP7A1 runs on the same 8 wheels, hidden under its tracks: it steers like a wheeled
+## vehicle for now (no pivot turns).
 ##
 ## Seats (indices): 0 driver, 1 gunner (the turret), 2..5 passengers (inside, they fire nothing).
 ## One API for humans and bots, none of it needs Input:
@@ -28,13 +31,16 @@ const GUN_HIT_MASK: int = 7  ## World (1) + Players (2) + Vehicles (4)
 const PARKED_BRAKE: float = 100.0  ## Brake with nobody driving: holds it on a slope (see max_brake_force)
 
 ## --- Vehicle contract (same names as the other vehicles) ---
-@export var vehicle_name: String = "LAV-25"
+@export var vehicle_name: String = "AAVP7A1"
 @export_enum("Neutral", "USMC", "OPFOR") var owner_team: int = 1  ## Only this team may board
 @export var seat_names: PackedStringArray = ["Driver", "Gunner", "Passenger", "Passenger", "Passenger", "Passenger"]
 @export var seat_positions: Array[Vector3] = [
 	Vector3(-0.6, 0.75, -1.6), Vector3(0.0, 1.45, -0.6),
 	Vector3(-0.7, 0.55, 0.3), Vector3(0.7, 0.55, 0.3), Vector3(-0.7, 0.55, 1.5), Vector3(0.7, 0.55, 1.5)]
 @export var chase_camera_offset: Vector3 = Vector3(0.0, 3.6, 9.5)
+## A model built in code (a script with a static apply(vehicle)) that fills the scene's empty
+## MeshInstance3D nodes in _ready; null when the scene carries its own meshes.
+@export var code_model: GDScript = null
 
 ## --- Drive ---
 @export var max_engine_force: float = 5200.0  ## N per wheel (all eight pull)
@@ -60,7 +66,7 @@ const PARKED_BRAKE: float = 100.0  ## Brake with nobody driving: holds it on a s
 @export var gun_spread: float = 0.004  ## rad
 @export var gun_sound: StringName = Sfx.JET_CANNON
 @export var gun_sound_db: float = -5.0
-@export var gun_kick_deg: float = Recoil.AUTOCANNON  ## The gunner's view kick per round (see Recoil)
+@export var gun_kick_deg: float = Recoil.HEAVY_MG  ## The gunner's view kick per round (see Recoil)
 ## Hits to kill by kind and facing (Damage.deal): rifles never, heavy rounds 25, AT 2 / 1 / 1.
 @export var armour: ArmourProfile = preload("res://data/armour/apc.tres")
 
@@ -91,6 +97,8 @@ var _wrecked: bool = false
 
 func _ready() -> void:
 	add_to_group(GROUP)
+	if code_model:
+		code_model.call(&"apply", self)
 	occupants.resize(seat_count)
 	VehicleEngineAudio.attach(self, VehicleEngineAudio.Kind.APC)
 	DustTrail.attach_to_wheels(self)
@@ -416,7 +424,7 @@ func fire_gun() -> bool:
 		var body: Object = result.get("collider")
 		GameplayAudio.play_impact(self, result.position, body, -6.0)
 		FxPool.impact(self, result.position, result.normal, body)
-		Damage.deal(body, gun_damage, shooter, Damage.Kind.HEAVY, forward)  # 25 mm cannon / 14.5 mm MG
+		Damage.deal(body, gun_damage, shooter, Damage.Kind.HEAVY, forward)  # 12.7 mm MG (AAVP7A1) / 14.5 mm MG (BTR-60PB)
 	if TracerPool.enabled:
 		var pool := TracerPool.pool_for(self)
 		if pool:

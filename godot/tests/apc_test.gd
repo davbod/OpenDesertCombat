@@ -1,4 +1,4 @@
-## APC test: the wheeled armoured personnel carriers (USMC LAV-25, OPFOR BTR-60PB).
+## APC test: the armoured personnel carriers (USMC AAVP7A1, tracked; OPFOR BTR-60PB, 8x8).
 ## One per team at its main base on both maps; the seat API (occupy, leave, full, free_seat,
 ## team lock, signal); the driver's controls move it on flat ground (bot path drive() and a
 ## person's keys); turret limits and the gunner's weapon; boarding and the camera / HUD hooks
@@ -9,7 +9,7 @@
 extends "res://tests/test_base.gd"
 
 const GRAYBOX := "res://scenes/maps/graybox_desert.tscn"
-const LAV_SCENE := "res://scenes/vehicles/apc_lav25.tscn"
+const AAV_SCENE := "res://scenes/vehicles/apc_aavp7a1.tscn"
 const BTR_SCENE := "res://scenes/vehicles/apc_btr60pb.tscn"
 const LANE := Vector3(-1200, 0, 600)  ## Open desert, as in handling_test.gd
 const TICK_RATE := 60.0
@@ -60,16 +60,16 @@ func _spawns_of(scene_path: String) -> Array[VehicleSpawn]:
 
 
 func _check_team_apcs(label: String, base_usmc: String, base_opfor: String) -> void:
-	var usmc := _spawns_of(LAV_SCENE)
+	var usmc := _spawns_of(AAV_SCENE)
 	var opfor := _spawns_of(BTR_SCENE)
-	_check(not usmc.is_empty(), "%s: the USMC has an LAV-25 spawn" % label)
+	_check(not usmc.is_empty(), "%s: the USMC has an AAVP7A1 spawn" % label)
 	_check(not opfor.is_empty(), "%s: OPFOR has a BTR-60PB spawn" % label)
 	for spawn in usmc:
 		var apc := spawn.vehicle as ApcController
 		_check(spawn.capture_point != null and spawn.capture_point.name == base_usmc,
 				"%s: %s is at the USMC main base" % [label, spawn.name])
-		_check(apc != null and apc.owner_team == Teams.USMC and apc.vehicle_name == "LAV-25",
-				"%s: %s holds a USMC LAV-25 at the start" % [label, spawn.name])
+		_check(apc != null and apc.owner_team == Teams.USMC and apc.vehicle_name == "AAVP7A1",
+				"%s: %s holds a USMC AAVP7A1 at the start" % [label, spawn.name])
 		if apc:
 			_check(apc.global_position.distance_to(spawn.global_position) < 2.5 and apc.linear_velocity.length() < 1.0,
 					"%s: %s stands on its spawn" % [label, spawn.name])
@@ -95,7 +95,7 @@ func _test_spawns_graybox() -> void:
 		return
 	await _ticks(90)
 	_check_team_apcs("graybox_desert", "BaseUSMC", "BaseOPFOR")
-	_check(_spawns_of(LAV_SCENE).size() >= 1 and _spawns_of(BTR_SCENE).size() >= 1,
+	_check(_spawns_of(AAV_SCENE).size() >= 1 and _spawns_of(BTR_SCENE).size() >= 1,
 			"graybox_desert: both teams have an APC spawn")
 
 
@@ -244,8 +244,8 @@ func _test_driving() -> void:
 			% [time_to_15, top, max_roll, max_pitch])
 	_check(travel.z < -150.0 and absf(travel.x) < 5.0,
 			"full throttle drives it nose first, toward -Z (moved %.0f m)" % travel.z)
-	_check(top > 22.0 and top <= apc.max_speed + 1.0,
-			"it reaches about 90 km/h and the governor holds it there (%.1f m/s)" % top)
+	_check(top > apc.max_speed - 3.0 and top <= apc.max_speed + 1.0,
+			"it reaches its top speed (%.0f km/h) and the governor holds it there (%.1f m/s)" % [apc.max_speed * 3.6, top])
 	_check(time_to_15 > 2.5 and time_to_15 < 10.0, "a heavy vehicle: 0-15 m/s takes %.1f s" % time_to_15)
 	_check(max_roll < 3.0 and max_pitch < 4.0, "the body stays level under power (roll %.1f, pitch %.1f deg)" % [max_roll, max_pitch])
 
@@ -388,7 +388,7 @@ func _test_person_aboard() -> void:
 	# The other team's player is refused and stays on foot
 	player.set_team(Teams.OPFOR)
 	player._enter_vehicle(apc)
-	_check(not player.is_in_vehicle and apc.crew_count() == 0, "an OPFOR player cannot board the LAV-25")
+	_check(not player.is_in_vehicle and apc.crew_count() == 0, "an OPFOR player cannot board the AAVP7A1")
 	player.set_team(Teams.USMC)
 	player._enter_vehicle(btr)
 	_check(not player.is_in_vehicle and btr.crew_count() == 0, "a USMC player cannot board the BTR-60PB")
@@ -408,7 +408,7 @@ func _test_person_aboard() -> void:
 	# HUD vehicle panel
 	if player.hud:
 		player._process(0.016)
-		_check(player.hud.vehicle_indicator.text == "LAV-25", "the HUD vehicle panel shows LAV-25 (\"%s\")" % player.hud.vehicle_indicator.text)
+		_check(player.hud.vehicle_indicator.text == "AAVP7A1", "the HUD vehicle panel shows AAVP7A1 (\"%s\")" % player.hud.vehicle_indicator.text)
 		_check(player.hud.status_label != null and player.hud.status_label.text.begins_with("Driver")
 				and player.hud.status_label.text.contains("keys 1–6: seat"),
 				"and the seat, Driver, with the seat keys (\"%s\")" % (player.hud.status_label.text if player.hud.status_label else ""))
@@ -475,7 +475,8 @@ func _test_person_aboard() -> void:
 	await _seconds(0.6)
 	Input.action_release("fire")
 	var hits := (foe_hc.max_health - foe_hc.current_health) / apc.gun_damage
-	_check(hits >= 2.0 and hits <= 4.0, "holding fire sends rounds at the target (%.0f hits in 0.6 s)" % hits)
+	var expected := 0.6 / apc.gun_interval  # the first round leaves at once
+	_check(hits >= expected - 1.0 and hits <= expected + 1.5, "holding fire sends rounds at the target (%.0f hits in 0.6 s, about %.0f expected)" % [hits, expected])
 	foe.queue_free()
 	player._exit_vehicle()
 	apc.leave(bot_driver)
@@ -555,9 +556,9 @@ func _press_key(key: Key) -> void:
 func _test_destruction_and_respawn() -> void:
 	print("\n-- Destruction: crew lost, wreck; respawn through the VehicleSpawn")
 	var spawn: VehicleSpawn = null
-	for s: VehicleSpawn in _spawns_of(LAV_SCENE):
+	for s: VehicleSpawn in _spawns_of(AAV_SCENE):
 		spawn = s
-	_check(spawn != null and spawn.vehicle == lav, "the LAV-25 belongs to its spawn")
+	_check(spawn != null and spawn.vehicle == lav, "the AAVP7A1 belongs to its spawn")
 	spawn.wreck_time = 0.3
 	spawn.respawn_delay = 0.5
 	var attacker := _make_actor(Teams.OPFOR)
@@ -599,7 +600,7 @@ func _test_destruction_and_respawn() -> void:
 		return spawn.has_vehicle() and spawn.vehicle.get_instance_id() != old_id, 8.0)
 	await _ticks(5)
 	var fresh := spawn.vehicle as ApcController
-	_check(fresh != null and fresh != old, "a new LAV-25 respawned")
+	_check(fresh != null and fresh != old, "a new AAVP7A1 respawned")
 	_check(not is_instance_valid(old) or old.is_queued_for_deletion(), "the wreck was removed")
 	if fresh:
 		var fresh_hc := fresh.find_child("HealthComponent", true, false) as HealthComponent

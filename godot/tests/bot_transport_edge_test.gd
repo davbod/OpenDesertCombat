@@ -218,7 +218,7 @@ func _test_no_leaks() -> void:
 	await _wait_for(func() -> bool: return squad.living().size() == 4, 15.0)
 	director.transport_enabled = false
 	await _ticks(10)
-	var scene := load(LAV_SCENE) as PackedScene
+	var scene := load(AAV_SCENE) as PackedScene
 	var objects_before := Performance.get_monitor(Performance.OBJECT_COUNT)
 	var nodes_before := Performance.get_monitor(Performance.OBJECT_NODE_COUNT)
 	for i in range(6):

@@ -68,7 +68,7 @@ bots.*
 
 | Pillar | Already built | Missing |
 |---|---|---|
-| Combined arms | Infantry in 4 kits with each team's rifle (M16A2 / AKM) and an anti-armour launcher for the Engineer (SMAW / RPG-7); utility vehicle, tank, LAV-25 and BTR-60PB APCs with six seats, attack helicopter, jet; bot squads ride APCs to far flags | AA vehicle and emplacements, transport helicopter, Medic and Sniper weapons, gadgets (AT mines, C4, grenades, medkits); bots never use launchers, man a gun or drive anything but the APC |
+| Combined arms | Infantry in 4 kits with each team's rifle (M16A2 / AKM) and an anti-armour launcher for the Engineer (SMAW / RPG-7); utility vehicle, tank, AAVP7A1 and BTR-60PB APCs with six seats, attack helicopter, jet; bot squads ride APCs to far flags | AA vehicle and emplacements, transport helicopter, Medic and Sniper weapons, gadgets (AT mines, C4, grenades, medkits); bots never use launchers, man a gun or drive anything but the APC |
 | Air superiority | An attack helicopter per team with rockets; a jet (lift/stall model, cannon, bombs, runway take-off) | AA counter, an OPFOR jet, landing and rearming on the runway |
 | Big desert maps | Desert Outpost, an original graybox: generated hills, ridges and wadis, main bases 2.8 km apart, five flags, a town and walled compounds; the 8 × 8 km test map; a map overview on the deploy screen | Sculpted and painted terrain (Terrain3D), HUD minimap, out-of-bounds zone |
 | Conquest tension | Red vs blue teams; flags that neutralise then capture; uncapturable main bases; spawning at held flags; vehicles that belong to flags; ticket bleed that grows with the flag lead, and death cost; respawn timer; scoreboard and round end; bots that fill both teams and fight in squads | Multiplayer; bleed rate and vehicle mix tuned on Desert Outpost |
@@ -80,7 +80,7 @@ bots.*
 |---|---|
 | AA beats air | ❌ No AA yet |
 | Air beats armour | ✅ Helicopter rockets, jet bombs |
-| Armour beats infantry | ✅ Tank HE shell (a direct hit or a shell within ≈ 2.5 m kills a soldier); APC guns (LAV-25 25 mm cannon, BTR-60PB heavy machine gun) |
+| Armour beats infantry | ✅ Tank HE shell (a direct hit or a shell within ≈ 2.5 m kills a soldier); APC guns (AAVP7A1 12.7 mm and BTR-60PB 14.5 mm heavy machine guns) |
 | Infantry beats armour | ✅ SMAW / RPG-7 on the Engineer (bots do not use them yet; no AT mines or C4) |
 | Infantry vs infantry | ✅ M16A2 (burst) / AKM (auto) rifles and the launchers; 3–5 hits kill, by kit health |
 

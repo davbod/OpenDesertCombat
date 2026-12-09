@@ -380,7 +380,7 @@ Signals: `damaged(amount, attacker)`, `healed(amount)`, `died(attacker)`,
 **Armour** ([`damage.gd`](../godot/scripts/game/damage.gd),
 [`armour_profile.gd`](../godot/scripts/game/armour_profile.gd), profiles in `data/armour/`).
 Every weapon hit goes through `Damage.deal(body, amount, attacker, kind, direction)` with a
-kind: **small arms** (rifles, 7.62 mm), **heavy** (12.7 / 14.5 mm, 20–25 mm cannon: the APC
+kind: **small arms** (rifles, 7.62 mm), **heavy** (12.7 / 14.5 mm, the 20 mm cannon: the APC
 guns, the jet cannon), **AT** (SMAW, RPG-7, helicopter rockets, bombs) or **HE** (the tank's HE
 shell, and the splash of every blast). An armoured vehicle (`armour` set: the tank and both
 APCs) ignores `amount` and takes `max_health / hits` for the kind and the facing struck, so it
@@ -416,7 +416,7 @@ to nobody), and the wreck can't be boarded.
 | Jet 20 mm | 18 per round, every 0.07 s | Hitscan 1.5 km, ray mask World + Players + Vehicles | Everything |
 | Jet bomb | Direct hit: 450 to a vehicle / 200 to a soldier. Splash: the same × falloff over 16 m | `RocketProjectile` with `speed = 0` and full gravity | Everything |
 | Jet crash | 40 + 12 per m/s of velocity change beyond 15 m/s within 0.15 s while touching something, once per impact | `JetController` | The jet |
-| APC gun (LAV-25 25 mm / BTR-60PB heavy MG) | 40 per round every 0.22 s / 22 per round every 0.10 s | Hitscan 1 km along the barrel, ray mask World + Players + Vehicles, tracer in the team colour | Everything |
+| APC gun (AAVP7A1 12.7 mm / BTR-60PB 14.5 mm heavy MG) | 18 per round every 0.11 s / 22 per round every 0.10 s | Hitscan 1 km along the barrel, ray mask World + Players + Vehicles, tracer in the team colour | Everything |
 | Vehicle destroyed | Kills the occupant (credited to the vehicle's attacker) | `PlayerController._on_vehicle_destroyed` | Occupant |
 | *Suicide* (pause menu) | All remaining health, attacker = self | `MatchManager.request_suicide()` | Self (counts as a death) |
 
@@ -470,8 +470,7 @@ Test: [`handling_test.gd`](../godot/tests/handling_test.gd)
     | Launcher | 2.5° |
     | Tank main gun | 2° |
     | Tank coax | 0.15° |
-    | Tank roof MG, BTR-60PB MG | 0.3° |
-    | LAV-25 25 mm | 0.45° |
+    | Tank roof MG, AAVP7A1 and BTR-60PB MGs | 0.3° |
     | Helicopter rocket | 0.5° |
     | Jet 20 mm | 0.12° |
 - **Team look:** the capsule's tan uniform is tinted 55 % toward the team colour.
@@ -1121,7 +1120,7 @@ the utility vehicle):
 | `OPFORTankSpawn` | `OPFORTank` | OPFOR base | 60 s |
 | `OPFORHumveeSpawn` | `OPFORHumvee` | OPFOR base | 30 s |
 | `AlphaHumveeSpawn` | `AlphaHumvee` | Alpha (whoever holds it) | 30 s |
-| `APCSpawn` | `APC` (LAV-25) | USMC base | 60 s |
+| `APCSpawn` | `APC` (AAVP7A1) | USMC base | 60 s |
 | `OPFORAPCSpawn` | `OPFORAPC` (BTR-60PB) | OPFOR base | 60 s |
 
 ---
@@ -1399,7 +1398,7 @@ bots: bases 2.8 km apart, every flag within 1 km of its neighbours.
 
 | Flag | Position (x, z) | Ground | At start | Around it | Vehicles |
 |---|---|---|---|---|---|
-| USMC Base | (0, 1400) | 0 m | USMC, uncapturable | 5 base buildings, helipad, runway 450 m east (z 1000–1900) | Helicopter, Jet, Tank, 2 utility vehicles, 2 LAV-25 |
+| USMC Base | (0, 1400) | 0 m | USMC, uncapturable | 5 base buildings, helipad, runway 450 m east (z 1000–1900) | Helicopter, Jet, Tank, 2 utility vehicles, 2 AAVP7A1 |
 | Depot | (−150, 700) | +6 m | **USMC** | Walled compound 80 × 80 m, gates north and south | Utility vehicle |
 | Quarry | (−650, −100) | −5 m (pit) | neutral | Sheds | Utility vehicle |
 | Town | (0, 0) | 0 m | neutral | Town of 6 × 6 lots (≈ 20 buildings) around a 34 m square | — |
@@ -1497,19 +1496,32 @@ vehicle spawns. `graybox_map_test.gd` checks the result.
 ## 15. APC
 
 Script: [`apc_controller.gd`](../godot/scripts/vehicles/apc_controller.gd) ·
-Scenes: [`apc_lav25.tscn`](../godot/scenes/vehicles/apc_lav25.tscn) (USMC **LAV-25**, 25 mm cannon),
+Scenes: [`apc_aavp7a1.tscn`](../godot/scenes/vehicles/apc_aavp7a1.tscn) (USMC **AAVP7A1**, 12.7 mm MG),
 [`apc_btr60pb.tscn`](../godot/scenes/vehicles/apc_btr60pb.tscn) (OPFOR **BTR-60PB**, heavy MG) ·
 Test: [`apc_test.gd`](../godot/tests/apc_test.gd)
 
-An 8×8 armoured personnel carrier for each side: our own low-poly models, one script. A
-`VehicleBody3D` tuned like the utility vehicle (§ 11) but heavier: 12,000 kg, centre of mass at
+An armoured personnel carrier for each side, one script, and deliberately unlike each other: the
+USMC **AAVP7A1** amphibious assault vehicle, tracked, as the Marines drove it in 1991 (no applique
+armour yet), and the OPFOR **BTR-60PB**, an 8×8 with its own low-poly scene meshes. The
+AAVP7A1's look is built in code by
+[`aavp7a1_model.gd`](../godot/scripts/vehicles/aavp7a1_model.gd) (through the scene's
+`code_model`, with [`low_poly_builder.gd`](../godot/scripts/vehicles/low_poly_builder.gd)): three
+meshes, one draw call each (hull with tracks, six road wheels a side, sprocket and idler; the
+weapon station front right; its 12.7 mm MG and 40 mm grenade launcher), 7.94 m long, 3.27 m wide,
+the roof at 2.42 m and the weapon station's top at 3.08 m, the real vehicle's figures. Tested in
+[`aavp7a1_model_test.gd`](../godot/tests/aavp7a1_model_test.gd).
+
+Both drive the same way for now: a
+`VehicleBody3D` tuned like the utility vehicle (§ 11) but heavier: 12,000 kg (the real AAVP7A1
+weighs about 23 t; to tune after a play-test), centre of mass at
 (0, −0.45, 0), health 350 (armour: two rockets on the front, one on the side or rear; rifles do nothing), eight `VehicleWheel3D`s on four axles (radius 0.6 m,
-the front axle steers, all eight drive), stiffness 14, dampers 1.0 / 4.0, `suspension_max_force`
+the front axle steers, all eight drive; on the AAVP7A1 they are hidden under the tracks, so it
+steers like a wheeled vehicle, without pivot turns), stiffness 14, dampers 1.0 / 4.0, `suspension_max_force`
 75,000 N (≈ 5 × a wheel's share of the weight), friction slip 1.3, roll influence 1.0.
 
 | Behaviour | Value (measured on flat ground, Jolt) |
 |---|---|
-| Top speed | 25 m/s (90 km/h), governed over the last 3 m/s; reverse 8 m/s |
+| Top speed | BTR-60PB 25 m/s (90 km/h); AAVP7A1 20 m/s (72 km/h, its real road speed); governed over the last 3 m/s; reverse 8 m/s |
 | 0 → 15 m/s | ≈ 5.7 s (5,200 N per wheel) |
 | Steering | 0.5 rad at a standstill, 0.16 rad at top speed; full lock at speed turns ≈ 18°/s with ≈ 2° of roll |
 | Brakes | `max_brake_force` 250 (≈ 1 g): ≈ 22 m from 23 m/s. Brake values are impulses per wheel per tick, so deceleration ≈ force × 8 × 60 / mass |
@@ -1531,7 +1543,7 @@ the front axle steers, all eight drive), stiffness 14, dampers 1.0 / 4.0, `suspe
 | `aim_at(point)`, `is_aimed(tol)`, `fire_gun() -> bool` | The gunner seat for a bot: the turret slews onto a world point (1.6 rad/s yaw, 1.0 rad/s elevation); `fire_gun` honours `gun_interval` |
 | `set_turret(yaw, pitch)` | Direct set; yaw wraps with no stop, elevation −8° … +40° |
 
-Only the owning team may board (`owner_team`: LAV-25 USMC, BTR-60PB OPFOR); the interaction
+Only the owning team may board (`owner_team`: AAVP7A1 USMC, BTR-60PB OPFOR); the interaction
 prompt does not appear for the other team and `enter_vehicle` returns `-1`. While nobody is
 aboard `team` is `NONE`, like every vehicle, so an empty APC can be shot by anyone.
 
@@ -1543,12 +1555,13 @@ brake; `V` toggles the chase camera as for any vehicle. A person in seat 1 turns
 elevates the gun with the mouse and fires with the fire button (held: automatic); the gunner's
 chase camera rides on the turret and the sight view (`V`) on the gun. The turret is not
 stabilised: it turns with the hull. Passengers see the chase view only (and a seat view inside
-the hull). The HUD vehicle panel shows `LAV-25` / `BTR-60PB` with the person's seat under the
+the hull). The HUD vehicle panel shows `AAVP7A1` / `BTR-60PB` with the person's seat under the
 speed, followed by `keys 1–6: seat`. Anyone seated through the API who is not a person (a bot) is driven through the calls
 above; whether a seat is held by a person is decided by `is_bot` on the soldier.
 
 **Gun:** hitscan along the barrel from the muzzle, ray mask World + Players + Vehicles, credit
-to the gunner. LAV-25: 40 damage, 0.22 s, 0.004 rad spread. BTR-60PB: 22 damage, 0.10 s, 0.009 rad.
+to the gunner. AAVP7A1 (12.7 mm machine gun): 18 damage, 0.11 s, 0.006 rad spread; its 40 mm grenade
+launcher is modelled but does not fire yet. BTR-60PB (14.5 mm): 22 damage, 0.10 s, 0.009 rad.
 Sound is the jet cannon's at −5 dB (a placeholder until an APC cannon sound is cut); the tracer
 is the shared `TracerPool` streak (USMC red, OPFOR green).
 

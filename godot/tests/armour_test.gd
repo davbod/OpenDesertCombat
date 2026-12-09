@@ -65,7 +65,7 @@ func _test_facings() -> void:
 func _test_profiles_loaded() -> void:
 	print("\n-- The tank and both APCs carry their profiles; the light vehicles none")
 	_check(tank.armour != null and tank.armour.heavy_hits == 50, "the tank has the tank profile")
-	_check(apc.armour != null and apc.armour.heavy_hits == 25, "the LAV-25 has the APC profile")
+	_check(apc.armour != null and apc.armour.heavy_hits == 25, "the AAVP7A1 has the APC profile")
 	var btr := _find("OPFORAPC") as ApcController
 	_check(btr != null and btr.armour != null and btr.armour.heavy_hits == 25, "the BTR-60PB has the APC profile")
 	_check(Damage.armour_of(humvee) == null and Damage.armour_of(_find("Helicopter")) == null and Damage.armour_of(_find("Jet")) == null,
