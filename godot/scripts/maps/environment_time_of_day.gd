@@ -16,7 +16,8 @@ const MOON_DISC_ANGLE := 2.0
 const NIGHT_AMBIENT_COLOR := Color(0.30, 0.36, 0.50)
 const NIGHT_AMBIENT_ENERGY := 0.55  ## The floor that keeps soldiers visible
 const NIGHT_FOG_COLOR := Color(0.05, 0.06, 0.09)
-const NIGHT_FOG_DENSITY := 0.0006
+const NIGHT_FOG_BEGIN := 150.0  ## m: the haze closes in at night (depth fog, see RenderBudget)
+const NIGHT_FOG_END := 800.0
 const MOON_COLOR := Color(0.62, 0.70, 0.90)
 const MOON_ENERGY := 0.3
 
@@ -53,7 +54,8 @@ static func apply(map: Node, time_of_day: int) -> bool:
 	env.ambient_light_color = NIGHT_AMBIENT_COLOR
 	env.ambient_light_energy = NIGHT_AMBIENT_ENERGY
 	env.fog_light_color = NIGHT_FOG_COLOR
-	env.fog_density = NIGHT_FOG_DENSITY
+	env.fog_depth_begin = NIGHT_FOG_BEGIN
+	env.fog_depth_end = NIGHT_FOG_END
 	env.glow_enabled = true
 
 	sun.light_color = MOON_COLOR

@@ -25,6 +25,11 @@ const UPPER_ARM: float = 0.32  ## Shoulder to elbow
 const FOREARM: float = 0.36  ## Elbow to the middle of the hand
 const DEFAULT_RIGHT_HAND: Vector3 = Vector3(0.12, -0.12, -0.285)  ## In the carry pivot's frame
 const DEFAULT_LEFT_HAND: Vector3 = Vector3(0.12, -0.04, -0.53)
+## Small parts that are a pixel or two past DETAIL_RANGE m: the renderer skips them there (a
+## distance model, as 2003-era games had), so a far soldier costs fewer draw calls. The shoulder
+## patch is not one of them: it tells the sides apart at range.
+const DETAIL_PARTS: Array[String] = ["Boot", "Hand", "Shovel", "HelmetTape", "Plate", "Bar1", "Bar2", "ShoulderL", "ShoulderR"]
+const DETAIL_RANGE: float = 60.0
 
 static var _materials: Dictionary = {}
 
@@ -336,7 +341,8 @@ func _sniper(vest_mat: StandardMaterial3D, helmet_mat: StandardMaterial3D) -> vo
 	_box(ghillie, "ShoulderR", Vector3(0.16, 0.05, 0.2), Vector3(0.27, 0.6, 0.0), leaf)
 
 
-## A box part: adds a MeshInstance3D under `parent` with a shared material, no shadows.
+## A box part: adds a MeshInstance3D under `parent` with a shared material, no shadows; a detail
+## part (DETAIL_PARTS, the ghillie strips) is drawn only within DETAIL_RANGE.
 func _box(parent: Node3D, part: String, size: Vector3, pos: Vector3, mat: StandardMaterial3D) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = part
@@ -346,5 +352,7 @@ func _box(parent: Node3D, part: String, size: Vector3, pos: Vector3, mat: Standa
 	mi.material_override = mat
 	mi.position = pos
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if part in DETAIL_PARTS or part.begins_with("Strip"):
+		mi.visibility_range_end = DETAIL_RANGE
 	parent.add_child(mi)
 	return mi

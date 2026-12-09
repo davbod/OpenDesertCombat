@@ -60,6 +60,7 @@ built before starting new features.
 - [ ] v0.2.0: tag, `CHANGELOG.md` and a "Bots alpha" pre-release (the release workflow builds
   Linux, Windows and macOS on the tag), once the audio licences are settled
 - [ ] A frame-time check for 16 bots a side on Desert Outpost (today the frame rate is judged by eye)
+- [ ] Check the render budget on the Linux laptop (Intel graphics, 5–10 fps on master): fps at the horizon on foot and from a jet; then try `--rendering-method mobile` and `gl_compatibility` (on the M2 both were faster again: about 8.5 and 6.4 ms against Forward+'s 12 ms at 6K)
 - [ ] Clean-up, with the owner's OK: merged remote branches, leftover workflow worktrees, the main
   checkout's old branch
 - [ ] Decide how soldiers get real models (see C1): CC0 / CC-BY rigged characters, or original

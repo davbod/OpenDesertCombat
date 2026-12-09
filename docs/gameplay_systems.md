@@ -1054,13 +1054,15 @@ the weather, `FogBanks` draws it on the map:
   first fog arrives within about two minutes.
 - Each bank is a `FogVolume` of volumetric fog, seen from outside as a low white wall.
   Volumetric fog is on only while there are banks, and reaches 600 m from the camera. As the
-  weather thickens the map's ordinary distance fog thickens too (up to three times), and with
-  the camera inside a bank it closes in to tens of metres.
+  weather thickens the map's depth fog (the render budget's haze) closes in, to 1 / 1.6 of its
+  distances in full fog, and with the camera inside a bank it ends at about 120 m. A pilot's own
+  copy of the Environment follows it, pushed out to the 2 km view.
 - It works on a copy of the map's Environment, after the time of day: at night the banks are
   dark.
 - **Bots can't see through it.** Before a bot soldier or a bot crew's gunner sees anyone, it
   adds up the fog along the line of sight as metres of full-strength fog
-  (`FogBanks.blocks_sight`, sampled every 10 m); past 60 m (`SIGHT_FOG_METRES`) the target is
+  (`FogBanks.blocks_sight`, sampled every 10 m, only over the stretch of the line inside a
+  bank, each bank's ellipsoid clipped exactly); past 60 m (`SIGHT_FOG_METRES`) the target is
   hidden. Deep in a bank that is roughly 60 to 100 m of sight, a few metres into its thin edge
   hardly anything. A bot soldier keeps engaging a target it saw in the last 4 s
   (`ENGAGE_MEMORY`), as it does when the target ducks behind a wall.
@@ -1421,15 +1423,35 @@ At the start each team holds two (base + forward flag), so nothing bleeds. A one
 drains 300 tickets in ≈ 17 min, all five flags (1.43 ticket/s) in ≈ 3.5 min.
 
 **Terrain** (`GrayboxTerrain`, the `Terrain` node): a 2049 × 2049 grid, 2 m apart (4,096 m
-square, ≈ 8.4 M triangles), built at load (≈ 1.9 s headless; unnoticeable in play) from the
+square, ≈ 8.4 M triangles), built at load (≈ 2.7 s headless on an M2 with the four detail levels, 1.9 s before them) from the
 shape lists in the scene, then a flat frame out to 8 km. Mesh and `HeightMapShape3D` share the
-heights and the triangle split. The mesh is cut into chunks of 128 × 128 cells so the renderer
-culls what is out of view; normals come from the whole grid, so chunk edges match. History:
+heights and the triangle split. The mesh is cut into chunks of 64 × 64 cells, and each chunk has
+four detail levels (every 1st, 2nd, 4th and 8th vertex) that the renderer swaps by distance
+(visibility ranges, switching at 250, 500 and 900 m from the chunk centre, with 10 m of
+hysteresis): the full grid near the camera, 16 m facets far off, in the haze. A coarse level
+strays from the true ground by at most 0.3 m (4 m facets), 0.8 m (8 m) and 2.4 m (16 m). A skirt hangs from every chunk
+edge to hide the slits between levels. The ground casts no shadow. Normals come from the whole
+grid, so chunk edges match. History:
 the first cut was 8 m apart, and in a play-test the creases between its facets jolted the
 utility vehicle into roll on the hills (4 m roughly halved the jolt); 2 m then played smoothly.
 It needs Jolt: on Godot Physics some vehicles fell through a heightfield this size. Hills are capsules
 (a point, or a segment for a ridge) with profile `height × (1 − (d / radius)²)²`; the steepest
 slope is ≈ atan(1.54 × height / radius). Pads then flatten bases, flags and the runway.
+
+**Render budget** (`RenderBudget`, 2026-12-08): what a frame may draw, set the way 2003-era
+engines set it, so the game runs on integrated graphics (a laptop on Intel graphics ran master at
+5–10 fps looking at the horizon). The camera sees 1,200 m; depth fog starts at 300 m and has
+swallowed everything, the sky included, by 1,150 m (curve 2: clear to the middle distance), so
+the edge of the world never shows. In a jet or helicopter the camera sees 2,000 m with the haze
+pushed out to match, on a copy of the Environment that the camera alone carries. Sun shadows
+reach 150 m in two splits (atlas 2048, soft filter very low); FXAA replaces MSAA; no SSAO.
+The fog banks' volumetric fog runs on a 48 × 48 × 32 grid (Godot's default is 64 × 64 × 64:
+2.7 times the cells, for no visible difference on banks this soft).
+Soldiers drop their small parts (boots, hands, gear details) beyond 60 m; the shoulder patch
+stays. Measured on an M2 at 5760 × 3240 looking from the USMC base across the map: 4.48 M
+primitives and 27 ms a frame before, 0.20 M and 12 ms after; from 300 m up with the pilot's
+2 km view, 3.9 M and 46 ms before, 0.15 M and 13 ms after.
+Night pulls the haze in to 150–800 m.
 
 | Shapes (each also mirrored through the town) | Radius | Height | Steepest |
 |---|---|---|---|

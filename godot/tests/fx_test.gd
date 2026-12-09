@@ -276,15 +276,27 @@ func _test_fog_banks() -> void:
 	fog.weather.advance(30.0)
 	fog.sync()
 	_check((v.material as FogMaterial).density > thin, "thickening as it fades in")
-	_check(fog.environment.fog_density > fog.base_fog_density, "the air hazes over as fog comes in")
+	_check(RenderBudget.environment_ok(fog.environment) and fog.environment.fog_depth_end < fog.base_fog_end - 100.0,
+			"the haze closes in as fog comes in (ends at %.0f m, %.0f m clear)" % [fog.environment.fog_depth_end, fog.base_fog_end])
 	var cam := map.get_viewport().get_camera_3d()
-	var outside := fog.environment.fog_density
+	var outside := fog.environment.fog_depth_end
 	var cam_pos := cam.global_position
 	cam.global_position = b.position
 	fog.sync()
-	_check(fog.camera_fog > 0.3 and fog.environment.fog_density > outside + 0.005,
-			"with the camera in the bank the fog closes in (%.2f deep, density %.4f)" % [fog.camera_fog, fog.environment.fog_density])
+	_check(fog.camera_fog > 0.3 and fog.environment.fog_depth_end < outside - 100.0,
+			"with the camera in the bank the fog closes in (%.2f deep, haze ends at %.0f m)" % [fog.camera_fog, fog.environment.fog_depth_end])
 	cam.global_position = cam_pos
+	fog.sync()
+	# A pilot's own copy of the Environment follows the weather, its haze pushed out
+	RenderBudget.apply_view(cam, true)
+	var air := cam.environment
+	fog.weather.advance(30.0)
+	fog.sync()
+	var stretch := RenderBudget.AIR_VIEW_DISTANCE / RenderBudget.VIEW_DISTANCE
+	_check(air != null and air != fog.environment and air.volumetric_fog_enabled == fog.environment.volumetric_fog_enabled
+			and is_equal_approx(air.fog_depth_end, fog.environment.fog_depth_end * stretch),
+			"a pilot's view follows the fog (haze to %.0f m, volumetric %s)" % [air.fog_depth_end if air else 0.0, str(air.volumetric_fog_enabled if air else false)])
+	RenderBudget.apply_view(cam, false)
 	fog.weather.banks.clear()
 	fog.sync()
 	await _ticks(2)
@@ -338,6 +350,36 @@ func _test_fog_sight() -> void:
 	fog.weather.banks.clear()
 	bot.queue_free()
 	await _ticks(2)
+	_check_fog_along_matches_full_walk()
+
+
+## fog_along() samples only where the line is inside a bank; on random long lines through a
+## foggy hour it must add up the same fog as a walk of every sample, and be quicker.
+func _check_fog_along_matches_full_walk() -> void:
+	var w := FogWeather.new(7, 1.0)
+	w.spread = 900.0
+	w.advance(400.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var worst := 0.0
+	var fast_us := 0
+	var full_us := 0
+	for k in range(300):
+		var a := Vector3(rng.randf_range(-1000, 1000), rng.randf_range(2.0, 40.0), rng.randf_range(-1000, 1000))
+		var b := a + Vector3(rng.randf_range(-1500, 1500), rng.randf_range(-20.0, 20.0), rng.randf_range(-1500, 1500))
+		var t0 := Time.get_ticks_usec()
+		var fast := w.fog_along(a, b)
+		var t1 := Time.get_ticks_usec()
+		var steps := maxi(1, ceili(a.distance_to(b) / FogWeather.SIGHT_SAMPLE))
+		var full := 0.0
+		for i in range(steps):
+			full += w.fog_at(a.lerp(b, (i + 0.5) / steps)) * a.distance_to(b) / steps
+		full_us += Time.get_ticks_usec() - t1
+		fast_us += t1 - t0
+		worst = maxf(worst, absf(fast - full))
+	_check(w.banks.size() > 0 and worst < 0.01,
+			"fog_along matches a walk of every sample on 300 long lines (%d banks, worst %.4f m)" % [w.banks.size(), worst])
+	print("  info  fog_along %d us, full walk %d us for 300 lines" % [fast_us, full_us])
 
 
 func _test_switches() -> void:

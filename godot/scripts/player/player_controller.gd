@@ -609,6 +609,7 @@ func _apply_vehicle_camera_offset() -> void:
 			seat_pos = current_vehicle.seat_positions[current_seat]
 		camera_pivot.position = seat_pos
 		camera_pivot.rotation = Vector3.ZERO
+	RenderBudget.apply_view(camera, RenderBudget.is_aircraft(current_vehicle))
 
 
 func _exit_vehicle() -> void:
@@ -623,6 +624,7 @@ func _exit_vehicle() -> void:
 	add_child(camera_pivot)
 	camera_pivot.position = Vector3(0, 0.6, 0)
 	camera_pivot.rotation = Vector3.ZERO
+	RenderBudget.apply_view(camera, false)
 
 	# Place player safely beside vehicle
 	var side_offset: Vector3 = current_vehicle.global_transform.basis.x * 3.5
