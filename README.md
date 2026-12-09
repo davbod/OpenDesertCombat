@@ -9,7 +9,7 @@ long-range battles — it also happens to be open source.
 > bleed, and the menus (match options, deploy screen with a map, pause, settings, scoreboard,
 > round end). Bots fill both teams, fight in squads with fire and manoeuvre, suppression and
 > cover, and ride APCs to far flags. You can drive the utility vehicle, the main battle tank,
-> the LAV-25 and BTR-60PB armoured personnel carriers, the attack helicopter and the multirole
+> the AAVP7A1 and BTR-60PB armoured personnel carriers, the attack helicopter and the multirole
 > fighter jet. Each side has its 1991 weapons (M16A2 / AKM, SMAW / RPG-7) with magazines,
 > reloads and flag resupply. Soldiers and weapons are low-poly placeholders built in code, and
 > every sound is an AI-generated draft of unconfirmed licence (see
@@ -85,7 +85,9 @@ up automatically: name them `*_test.gd` and extend `res://tests/test_base.gd` (s
 | `jet_flight_test.gd` | Jet takeoff, climb, cruise, hard turn, stall, gentle landing, crash |
 | `combat_test.gd` | Rifle and RPG against soldiers, friendly fire, tank HE direct hit and splash, helicopter rocket and bomb credit after the pilot bails out, splash on a multi-shape vehicle, bomb direct hit, ticket bleed rate |
 | `handling_test.gd` | Handling baseline: soldier walk, sprint and jump; utility vehicle, tank and helicopter speeds, braking, turn rates, climb and tilt, each checked against a pass band measured on Jolt; driving direction of the utility vehicle and tank; the tank holding on a slope; the utility vehicle crossing a ground crease without a hard roll jolt |
-| `apc_test.gd` | The LAV-25 and BTR-60PB: a spawn per team at its base on both maps, the seat API and team lock, driving, turret limits and gun, boarding with camera and HUD, number keys changing seat, destruction and respawn, no leaks |
+| `apc_test.gd` | The AAVP7A1 and BTR-60PB: a spawn per team at its base on both maps, the seat API and team lock, driving, turret limits and gun, boarding with camera and HUD, number keys changing seat, destruction and respawn, no leaks |
+| `hmmwv_model_test.gd` | The utility vehicle's look (`HmmwvModel`): one shared body mesh, the M1025's proportions (high hood, short windscreen, fenders clear of the tyres, flush wheels), the wheels at the real 3.3 m wheelbase and 1.82 m track, the roof inside the collision box, the tyres on the ground at rest |
+| `aavp7a1_model_test.gd` | The USMC APC's look (`Aavp7a1Model`): hull, weapon station and guns as three shared meshes, the real 7.94 × 3.27 m size, roof and weapon-station heights, the scene's pivots and muzzle where the model puts them, hidden physics wheels, the tracks on the ground at rest, the BTR-60PB unchanged |
 | `armour_test.gd` | Typed hits against armour: facings from the round's direction (the roof counts as rear), hits to kill per kind and facing for the tank and APC, unarmoured bodies at face value, a real rocket, APC gun, rifle and HE blast, the tank's 5 m death blast and unboardable wreck |
 | `soldier_model_test.gd` | The four class models (Assault, Engineer, Medic, Sniper) on both teams: size, gear, uniforms, leg swing, hands on the weapon grips, bots follow kit and team changes, the local body stays hidden |
 | `tank_crew_test.gd` | The tank's driver and roof-gunner seats and the seat keys, the roof gun on its own mount (a heavy round), the exposed roof gunner's hitbox, the coaxial machine gun (right mouse, small arms), 20 HE and 20 AP shells with `B` and the HUD, refills parked in a friendly zone, the recoil slide and rock, the crew lost with the tank |

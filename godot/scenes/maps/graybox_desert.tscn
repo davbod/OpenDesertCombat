@@ -8,7 +8,7 @@
 [ext_resource type="Shader" path="res://assets/materials/desert_terrain.gdshader" id="6_shader"]
 [ext_resource type="PackedScene" path="res://scenes/vehicles/humvee.tscn" id="7_humvee"]
 [ext_resource type="PackedScene" path="res://scenes/vehicles/tank.tscn" id="8_tank"]
-[ext_resource type="PackedScene" path="res://scenes/vehicles/apc_lav25.tscn" id="apc_lav"]
+[ext_resource type="PackedScene" path="res://scenes/vehicles/apc_aavp7a1.tscn" id="apc_usmc"]
 [ext_resource type="PackedScene" path="res://scenes/vehicles/apc_btr60pb.tscn" id="apc_btr"]
 [ext_resource type="PackedScene" path="res://scenes/vehicles/jet.tscn" id="9_jet"]
 [ext_resource type="Script" path="res://scripts/game/match_manager.gd" id="10_match"]
@@ -382,7 +382,7 @@ script = ExtResource("17_cover")
 [node name="APCSpawn" type="Marker3D" parent="." node_paths=PackedStringArray("capture_point")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -60, 1.5, 1355)
 script = ExtResource("12_vspawn")
-usmc_vehicle_scene = ExtResource("apc_lav")
+usmc_vehicle_scene = ExtResource("apc_usmc")
 vehicle_name = "APC"
 capture_point = NodePath("../BaseUSMC")
 respawn_delay = 60.0
@@ -390,7 +390,7 @@ respawn_delay = 60.0
 [node name="APC2Spawn" type="Marker3D" parent="." node_paths=PackedStringArray("capture_point")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -74, 1.5, 1355)
 script = ExtResource("12_vspawn")
-usmc_vehicle_scene = ExtResource("apc_lav")
+usmc_vehicle_scene = ExtResource("apc_usmc")
 vehicle_name = "APC2"
 capture_point = NodePath("../BaseUSMC")
 respawn_delay = 60.0

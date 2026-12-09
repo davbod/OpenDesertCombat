@@ -1,5 +1,5 @@
 ## Headless test for bot APC transport (BotTransport, BotDriver, the squad and director hooks),
-## part 1: a USMC squad at its main base boards the LAV-25 when its objective is far, the seats it
+## part 1: a USMC squad at its main base boards the AAVP7A1 when its objective is far, the seats it
 ## takes (up to capacity, the rest walk), the drive (the distance closes, faster than a sprint,
 ## round a wall), the dismount (near the objective, or on contact with the squad then fighting),
 ## a dead driver, a destroyed APC and a respawned bot boarding a new one.
@@ -12,7 +12,7 @@
 
 extends "res://tests/test_base.gd"
 
-const LAV_SCENE := "res://scenes/vehicles/apc_lav25.tscn"
+const AAV_SCENE := "res://scenes/vehicles/apc_aavp7a1.tscn"
 const FLAG := Vector3(-100.0, 0.0, 262.0)  ## ~250 m from the USMC base (> 220 m), open desert, inside the MapArea
 const STEP: int = 6  ## Physics ticks per poll
 
@@ -372,7 +372,7 @@ func _test_destroyed_and_reboard() -> void:
 			seated += 1
 	_check(seated == 0 and apc.crew_count() == 0, "nobody is left in the wreck")
 	# A second APC at the base; the respawned squad should take it
-	var fresh := (load(LAV_SCENE) as PackedScene).instantiate() as ApcController
+	var fresh := (load(AAV_SCENE) as PackedScene).instantiate() as ApcController
 	fresh.name = "SecondAPC"
 	map.add_child(fresh)
 	fresh.global_position = Vector3(-10.0, 1.5, 36.0)

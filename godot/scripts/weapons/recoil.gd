@@ -14,8 +14,7 @@ const RIFLE: float = 0.4  ## Degrees per shot
 const LAUNCHER: float = 2.5
 const TANK_GUN: float = 2.0
 const COAX: float = 0.15  ## Tank 7.62 mm
-const HEAVY_MG: float = 0.3  ## Tank roof 12.7 mm, BTR-60PB 14.5 mm
-const AUTOCANNON: float = 0.45  ## LAV-25 25 mm
+const HEAVY_MG: float = 0.3  ## Tank roof and AAVP7A1 12.7 mm, BTR-60PB 14.5 mm
 const HELI_ROCKET: float = 0.5
 const JET_GUN: float = 0.12
 
