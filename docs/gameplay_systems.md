@@ -1190,11 +1190,13 @@ above the ground), health 200, four `VehicleWheel3D`s (radius 0.46 m). Shown in 
 
 **Measured handling** (`handling_test.gd`, Jolt): 0 → 15 m/s in 3.3 s, 33.6 m/s after 10 s
 at full throttle; the handbrake stops it from 15 m/s in 12.4 m; full steer from 10 m/s yaws at
-80°/s and scrubs the speed to ≈ 8.4 m/s; in that turn it leans 2.6° out of the turn with all
+78°/s and scrubs the speed to ≈ 8.4 m/s; in that turn it leans 3.5° out of the turn with all
 four wheels down, and once the steering is released the roll is back within 0.5° of level in
 1.0 s without swinging past level (the time is the slide recovering, not a bounce). At most
-0.9° of pitch under throttle or the handbrake. A probe found the same ≈ 2.5° in a slalom and
-in a full-lock throw at 20 m/s (which slides down to ≈ 10 m/s), with all four wheels down.
+0.7° of pitch under throttle or the handbrake. Wheels at the real M1025's 3.3 m wheelbase and
+1.82 m track since its model (2026-12-09); before, on a 2.9 m × 2.1 m stance, it leaned 2.6°,
+and a probe then found the same ≈ 2.5° in a slalom and in a full-lock throw at 20 m/s (which
+slides down to ≈ 10 m/s), with all four wheels down.
 
 Before the suspension fix: 3.4 s, 32.4 m/s, 11.9 m, 89°/s at a steady 10 m/s (1.6 g),
 13.5° of roll *into* the turn that stayed at ≈ 12° the other way after the turn, 6.9° of

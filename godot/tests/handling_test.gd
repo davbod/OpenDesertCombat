@@ -19,7 +19,10 @@ extends "res://tests/test_base.gd"
 # "JoltPhysics3D" setting was never a valid name). Switching to Jolt left the soldier and the
 # helicopter identical and moved the utility vehicle by at most 2.1 % (pitch); its bands
 # then moved on purpose with its direction fix, and the tank's are new (it never moved before).
-# The utility vehicle's moved on purpose again with its suspension fix (see below).
+# The utility vehicle's moved on purpose again with its suspension fix (see below), and again
+# with its real-proportion model (2026-12-09: wheels moved to the real 3.3 m wheelbase and 1.82 m
+# track): the narrower track leans 3.5° in the full-lock turn instead of 2.6° (still under the
+# 5° limit), the longer wheelbase pitches 0.70° instead of 0.91° and yaws 78 instead of 80°/s.
 # If an engine or physics upgrade moves a value out of its band, don't just widen the band:
 # re-measure on the new engine, decide on purpose whether the new handling is acceptable (or
 # retune the vehicle's exports to get the old feel back), then update the baseline and tolerance
@@ -34,12 +37,12 @@ const SOLDIER_JUMP_APEX := Vector2(1.07, 0.08)  ## m above standing height
 const HUMVEE_TIME_TO_15 := Vector2(3.32, 0.23)  ## s, 0 → 15 m/s at full throttle
 const HUMVEE_SPEED_10S := Vector2(33.64, 2.35)  ## m/s after 10 s at full throttle
 const HUMVEE_STOP_DIST_15 := Vector2(12.40, 0.87)  ## m, handbrake from 15 m/s to a stop
-const HUMVEE_YAW_RATE_10 := Vector2(80.11, 5.61)  ## deg/s, full steer at ~10 m/s
-const HUMVEE_MAX_ROLL := Vector2(2.61, 0.18)  ## deg, largest roll in all of the above
-const HUMVEE_MAX_PITCH := Vector2(0.91, 0.06)  ## deg, largest pitch in all of the above
-const HUMVEE_TURN_ROLL := Vector2(2.61, 0.18)  ## deg, largest roll in the full-lock turn at ~10 m/s
+const HUMVEE_YAW_RATE_10 := Vector2(78.44, 5.49)  ## deg/s, full steer at ~10 m/s
+const HUMVEE_MAX_ROLL := Vector2(3.49, 0.24)  ## deg, largest roll in all of the above
+const HUMVEE_MAX_PITCH := Vector2(0.70, 0.05)  ## deg, largest pitch in all of the above
+const HUMVEE_TURN_ROLL := Vector2(3.49, 0.24)  ## deg, largest roll in the full-lock turn at ~10 m/s
 const HUMVEE_TURN_ROLL_LIMIT := 5.0  ## deg: "a few degrees" for a light 4×4, whatever the band says
-const HUMVEE_ROLL_SETTLE := Vector2(1.00, 0.07)  ## s, steering released until the roll stays within ROLL_SETTLED_DEG
+const HUMVEE_ROLL_SETTLE := Vector2(0.97, 0.07)  ## s, steering released until the roll stays within ROLL_SETTLED_DEG
 const ROLL_SETTLED_DEG := 0.5
 # Crossing a ground crease at 15 m/s (flat into an 8° slope, at 45° to the path, so one side's
 # wheels hit it first). With compression damping close to rebound (4.0 / 4.5) every crease of a

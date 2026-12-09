@@ -4,7 +4,7 @@
 [ext_resource type="Script" uid="uid://bf2bjpyx22nxc" path="res://scripts/game/health_component.gd" id="2_health"]
 
 [sub_resource type="BoxShape3D" id="chassis_col"]
-size = Vector3(2.1, 1.44, 4.5)
+size = Vector3(2.1, 1.44, 4.6)
 
 [node name="Humvee" type="VehicleBody3D" unique_id=2045516797]
 collision_layer = 4
@@ -19,13 +19,13 @@ script = ExtResource("2_health")
 max_health = 200.0
 
 [node name="ChassisCollision" type="CollisionShape3D" parent="." unique_id=833181686]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.47, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.47, 0.17)
 shape = SubResource("chassis_col")
 
 [node name="BodyMesh" type="MeshInstance3D" parent="." unique_id=719644936]
 
 [node name="WheelFL" type="VehicleWheel3D" parent="." unique_id=1400997825]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.05, -0.1, -1.45)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.91, -0.1, -1.65)
 use_as_traction = true
 use_as_steering = true
 wheel_radius = 0.46
@@ -41,7 +41,7 @@ damping_relaxation = 5.5
 transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0)
 
 [node name="WheelFR" type="VehicleWheel3D" parent="." unique_id=1794169925]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.05, -0.1, -1.45)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.91, -0.1, -1.65)
 use_as_traction = true
 use_as_steering = true
 wheel_radius = 0.46
@@ -57,7 +57,7 @@ damping_relaxation = 5.5
 transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0)
 
 [node name="WheelRL" type="VehicleWheel3D" parent="." unique_id=775313895]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.05, -0.1, 1.45)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.91, -0.1, 1.65)
 use_as_traction = true
 wheel_radius = 0.46
 wheel_rest_length = 0.22
@@ -72,7 +72,7 @@ damping_relaxation = 5.5
 transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0)
 
 [node name="WheelRR" type="VehicleWheel3D" parent="." unique_id=1042709973]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.05, -0.1, 1.45)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.91, -0.1, 1.65)
 use_as_traction = true
 wheel_radius = 0.46
 wheel_rest_length = 0.22

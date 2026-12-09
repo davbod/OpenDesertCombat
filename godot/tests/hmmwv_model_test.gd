@@ -41,8 +41,8 @@ func _test_meshes() -> void:
 
 	var box := body.get_aabb()
 	var ground := HmmwvModel.GROUND_Y
-	_check(is_equal_approx(HmmwvModel.HALF_WIDTH * 2.0, 2.4) and box.size.x < 2.8, "2.4 m across the fenders, under 2.8 m across the mirrors (%.2f)" % box.size.x)
-	_check(box.size.z > 4.3 and box.size.z < 4.7, "about 4.5 m long (%.2f)" % box.size.z)
+	_check(is_equal_approx(HmmwvModel.HALF_WIDTH * 2.0, 2.16) and box.size.x < 2.5, "2.16 m across the fenders, under 2.5 m across the mirrors (%.2f)" % box.size.x)
+	_check(box.size.z > 4.5 and box.size.z < 4.7, "about the real 4.6 m long (%.2f)" % box.size.z)
 	_check(box.position.y > ground + 0.3, "the frame clears the ground (%.2f m)" % (box.position.y - ground))
 	# Roof: its rear corner, clear of the ring and the gun
 	var roof := _highest_at(body, Vector2(-HmmwvModel.CAB_HALF, HmmwvModel._z(2.88)))
@@ -67,7 +67,9 @@ func _test_meshes() -> void:
 	for v: Vector3 in verts:
 		var h := v.y - ground
 		var ax := absf(v.x)
-		if ax > 0.89 and ax < 1.21 and h < 0.95 and absf(absf(v.z) - HmmwvModel.AXLE_Z) < 0.46:
+		var t0 := HmmwvModel.TRACK_HALF - HmmwvModel.TYRE_WIDTH * 0.5 - 0.01
+		var t1 := HmmwvModel.TRACK_HALF + HmmwvModel.TYRE_WIDTH * 0.5 + 0.01
+		if ax > t0 and ax < t1 and h < 0.95 and absf(absf(v.z) - HmmwvModel.AXLE_Z) < 0.46:
 			in_tyre += 1
 	_check(in_tyre == 0, "the fenders clear the tyres (%d body points inside)" % in_tyre)
 	# The gun stands on the ring above the roof
@@ -109,6 +111,8 @@ func _test_scene() -> void:
 		var tyre := w.get_node_or_null("Mesh") as MeshInstance3D
 		_check(tyre != null and tyre.mesh == HmmwvModel.wheel(), "%s shows the shared wheel" % w.name)
 		_check(is_equal_approx(w.wheel_radius, 0.46), "%s keeps its 0.46 m radius" % w.name)
+		_check(is_equal_approx(absf(w.position.x), HmmwvModel.TRACK_HALF) and is_equal_approx(absf(w.position.z), HmmwvModel.AXLE_Z),
+			"%s stands at the real track and wheelbase, under the model's fenders" % w.name)
 		# Fully extended the tyre reaches below the model's ground: the springs sag that much at rest
 		var sag := HmmwvModel.GROUND_Y - (w.position.y - w.wheel_rest_length - w.wheel_radius)
 		_check(sag > 0.05 and sag < 0.2, "%s sags %.2f m onto the model's ground" % [w.name, sag])
